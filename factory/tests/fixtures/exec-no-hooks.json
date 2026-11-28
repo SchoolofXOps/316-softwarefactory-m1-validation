@@ -1,0 +1,1282 @@
+[
+  {
+    "type": "system",
+    "subtype": "init",
+    "cwd": "/work",
+    "session_id": "<id>",
+    "tools": [
+      "Task",
+      "Bash",
+      "CronCreate",
+      "CronDelete",
+      "CronList",
+      "Edit",
+      "EnterWorktree",
+      "ExitWorktree",
+      "Glob",
+      "Grep",
+      "ListAgents",
+      "Monitor",
+      "NotebookEdit",
+      "Read",
+      "RemoteTrigger",
+      "ReportFindings",
+      "ScheduleWakeup",
+      "SendMessage",
+      "Skill",
+      "TaskStop",
+      "ToolSearch",
+      "WebFetch",
+      "WebSearch",
+      "Workflow",
+      "Write"
+    ],
+    "mcp_servers": [],
+    "model": "<model>",
+    "permissionMode": "acceptEdits",
+    "slash_commands": [
+      "deep-research",
+      "dataviz",
+      "update-config",
+      "verify",
+      "debug",
+      "code-review",
+      "simplify",
+      "batch",
+      "fewer-permission-prompts",
+      "doctor",
+      "loop",
+      "schedule",
+      "claude-api",
+      "workflow-authoring",
+      "run",
+      "run-skill-generator",
+      "plugin-authoring",
+      "agents",
+      "auto-mode-setup",
+      "autocompact",
+      "clear",
+      "color",
+      "compact",
+      "config",
+      "output-style",
+      "context",
+      "effort",
+      "fast",
+      "focus",
+      "heapdump",
+      "init",
+      "mcp",
+      "model",
+      "__remote-workflow",
+      "workflow-launch-exec",
+      "reload-plugins",
+      "reload-skills",
+      "rename",
+      "security-review",
+      "usage",
+      "insights",
+      "recap",
+      "goal",
+      "list-agents",
+      "team-onboarding"
+    ],
+    "terminal_slash_commands": [
+      "doctor",
+      "color",
+      "focus",
+      "reload-plugins"
+    ],
+    "apiKeySource": "none",
+    "claude_code_version": "2.1.332",
+    "output_style": "default",
+    "agents": [
+      "claude",
+      "Explore",
+      "general-purpose",
+      "Plan",
+      "statusline-setup"
+    ],
+    "skills": [
+      "deep-research",
+      "dataviz",
+      "update-config",
+      "verify",
+      "debug",
+      "code-review",
+      "simplify",
+      "batch",
+      "fewer-permission-prompts",
+      "doctor",
+      "loop",
+      "schedule",
+      "claude-api",
+      "workflow-authoring",
+      "run",
+      "run-skill-generator",
+      "plugin-authoring"
+    ],
+    "plugins": [
+      {
+        "name": "cc-plugin-agents-md",
+        "path": "builtin",
+        "source": "cc-plugin-agents-md@builtin"
+      },
+      {
+        "name": "cc-plugin-privacy",
+        "path": "builtin",
+        "source": "cc-plugin-privacy@builtin"
+      },
+      {
+        "name": "cc-plugin-plugin-authoring",
+        "path": "builtin",
+        "source": "cc-plugin-plugin-authoring@builtin"
+      }
+    ],
+    "capabilities": [
+      "interrupt_receipt_v1",
+      "interrupt_cancel_queued_v1",
+      "interrupt_send_now_v1",
+      "interrupt_requeue_taken_v1",
+      "msg_lifecycle_v1",
+      "request_marker_lists_v1",
+      "ask_user_question_unanswered_v1",
+      "lifecycle_wakeup_source_v1",
+      "sdk_mcp_tools_list_changed",
+      "sdk_mcp_manifests",
+      "mcp_read_resource_v1",
+      "mcp_tool_ui_meta_v1",
+      "ui_surface_v1",
+      "mcp_call_result_not_for_model_v1",
+      "mcp_call_soft_error_result_v1",
+      "mcp_call_check_permissions_v1",
+      "voice_call_talk_line_v1",
+      "withdrawn_files_note_v2",
+      "withdrawn_tools_v1",
+      "ui_pane_widget_v1",
+      "reload_plugins_refuse_if_busy_v1",
+      "get_usage_detached_v1",
+      "silent_resend_files_v1"
+    ],
+    "analytics_disabled": true,
+    "product_feedback_disabled": false,
+    "served_by_anthropic": true,
+    "uuid": "<id>",
+    "sandbox_enabled": false,
+    "memory_paths": {
+      "auto": "/home/agent/.claude/projects/-work/memory/"
+    },
+    "original_cwd": "/work",
+    "additional_directories": [],
+    "messaging_socket_path": "/tmp/cc-socks/31.sock",
+    "fast_mode_state": "off",
+    "fast_mode_disabled_reason": "sdk_opt_in_required",
+    "per_turn_effort_active": true,
+    "ultrathink_available": false,
+    "ultrathink_typed_raises": false,
+    "view_mode": "default"
+  },
+  {
+    "type": "assistant",
+    "message": {
+      "model": "<model>",
+      "id": "msg_011ChVCPMg2bUur6ZSugnaJw",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "tool_use",
+          "id": "toolu_<id>",
+          "name": "Bash",
+          "input": {
+            "command": "ls migrations tests && cat app/db.py && cat docs/architecture.md && ls docs/decisions && cat tests/conftest.py && ls tests/test_migrations.py"
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ],
+      "container": null,
+      "stop_reason": null,
+      "stop_sequence": null,
+      "stop_details": null,
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 4848,
+        "cache_read_input_tokens": 14931,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 4848
+        },
+        "output_tokens": 16,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+      },
+      "input_transformations": [],
+      "diagnostics": null,
+      "context_management": null
+    },
+    "parent_tool_use_id": null,
+    "session_id": "<id>",
+    "uuid": "<id>",
+    "timestamp": "2026-11-28T10:50:18.243Z",
+    "request_id": "req_011ChVCPMYqW2ZEm93HYyBEa"
+  },
+  {
+    "type": "user",
+    "message": {
+      "role": "user",
+      "content": [
+        {
+          "type": "tool_result",
+          "content": "Exit code 2\nmigrations:\n0001_initial.sql\nREADME.md\n\ntests:\n__init__.py\nconftest.py\nknown_bugs\ntest_bookings.py\ntest_health.py\ntest_logging.py\ntest_ui.py\ntest_workshops.py\n\"\"\"Tiny SQLite helper. One connection per call, run in a worker thread.\"\"\"\n\nimport asyncio\nimport sqlite3\n\nSCHEMA = \"\"\"\nCREATE TABLE IF NOT EXISTS users (\n    id TEXT PRIMARY KEY,\n    name TEXT NOT NULL,\n    role TEXT NOT NULL CHECK (role IN ('learner', 'organizer'))\n);\nCREATE TABLE IF NOT EXISTS workshops (\n    id INTEGER PRIMARY KEY,\n    title TEXT NOT NULL,\n    starts_on TEXT NOT NULL,\n    capacity INTEGER NOT NULL CHECK (capacity > 0)\n);\nCREATE TABLE IF NOT EXISTS bookings (\n    id INTEGER PRIMARY KEY AUTOINCREMENT,\n    workshop_id INTEGER NOT NULL REFERENCES workshops(id),\n    user_id TEXT NOT NULL REFERENCES users(id),\n    status TEXT NOT NULL DEFAULT 'confirmed',\n    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP\n);\nCREATE TABLE IF NOT EXISTS audit_log (\n    id INTEGER PRIMARY KEY AUTOINCREMENT,\n    event TEXT NOT NULL,\n    workshop_id INTEGER,\n    user_id TEXT,\n    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP\n);\n\"\"\"\n\nSEED_USERS = [\n    (\"alice\", \"Alice\", \"learner\"),\n    (\"bob\", \"Bob\", \"learner\"),\n    (\"carol\", \"Carol\", \"learner\"),\n    (\"dave\", \"Dave\", \"learner\"),\n    (\"olivia\", \"Olivia\", \"organizer\"),\n]\nSEED_WORKSHOPS = [\n    (1, \"Python Basics\", \"2026-03-10\", 5),\n    (2, \"Docker Fundamentals\", \"2026-03-17\", 2),\n    (3, \"Code Review Clinic\", \"2026-03-24\", 1),\n]\n\n\nclass Database:\n    def __init__(self, path: str):\n        self.path = path\n        with self._connect() as conn:\n            conn.executescript(SCHEMA)\n            if conn.execute(\"SELECT COUNT(*) FROM workshops\").fetchone()[0] == 0:\n                conn.executemany(\"INSERT INTO users VALUES (?, ?, ?)\", SEED_USERS)\n                conn.executemany(\"INSERT INTO workshops VALUES (?, ?, ?, ?)\", SEED_WORKSHOPS)\n\n    def _connect(self) -> sqlite3.Connection:\n        conn = sqlite3.connect(self.path, timeout=10)\n        conn.row_factory = sqlite3.Row\n        return conn\n\n    def _run(self, sql: str, params: tuple, write: bool):\n        conn = self._connect()\n        try:\n            with conn:\n                cur = conn.execute(sql, params)\n                return cur.lastrowid if write else [dict(r) for r in cur.fetchall()]\n        finally:\n            conn.close()\n\n    async def fetch_all(self, sql: str, *params) -> list[dict]:\n        return await asyncio.to_thread(self._run, sql, params, False)\n\n    async def fetch_one(self, sql: str, *params) -> dict | None:\n        rows = await self.fetch_all(sql, *params)\n        return rows[0] if rows else None\n\n    async def execute(self, sql: str, *params) -> int:\n        return await asyncio.to_thread(self._run, sql, params, True)\n# Architecture\n\nCourseFlow is one Python process: a FastAPI app on top of one SQLite file. There is no queue, no\ncache and no second service. This page describes the code as it is.\n\n```mermaid\nflowchart LR\n  browser[\"Browser or API client\"] --> routes[\"app/main.py<br/>routes, logging, pages\"]\n  routes -->|\"booking requests\"| bookings[\"app/bookings.py<br/>book_seat, BookingError\"]\n  routes -->|\"reads\"| db[\"app/db.py<br/>Database helper\"]\n  bookings --> db\n  db --> file[(\"SQLite file<br/>courseflow.db\")]\n  routes --> logs[\"app/logs.py<br/>JSON log lines\"]\n```\n\n## Layers\n\n| Layer | File | Job | May not |\n|---|---|---|---|\n| Routes | `app/main.py` | Map HTTP to function calls, return JSON or HTML, write one log line per request and per booking decision. `create_app()` builds the app and one `Database`. | Write to the database. Hold booking rules. |\n| Rules | `app/bookings.py` | `book_seat` decides whether a booking is allowed (workshop exists, not booked twice, not full) and writes the `audit_log` row and the booking. Raises `BookingError(status_code, detail)`. | Know about HTTP responses. |\n| Storage | `app/db.py` | `SCHEMA`, seed data, and `Database` with `fetch_all`, `fetch_one`, `execute`. Each call opens its own short connection in a worker thread. | Hold business rules. |\n| Logging | `app/logs.py` | `log_event` prints one JSON object per line; `Timer` measures request time. | |\n\nOnly `app/db.py` imports `sqlite3`. Only `app/bookings.py` writes bookings.\n\n## How a booking request flows\n\n1. `POST /api/workshops/{id}/bookings` reaches `create_booking` in `app/main.py`. The `current_user`\n   dependency reads the `X-User` header and checks the user exists (401 if not).\n2. `create_booking` calls `book_seat(db, workshop_id, user)`.\n3. `book_seat` reads the workshop, checks for an earlier booking by the same user, counts confirmed\n   bookings against capacity, then inserts an `audit_log` row and the booking. Each statement is a\n   separate call to `Database`, so there is no transaction around the check and the insert.\n4. A `BookingError` is logged as a rejected `booking_decision`, re-raised, and turned into a JSON\n   response by the exception handler. Success is logged as a confirmed decision and returned.\n\nThat missing transaction in step 3 is the known last-seat bug (`tests/known_bugs/`). Fixing it\nbelongs in `app/bookings.py`, in one place, because of the decision in\n`docs/decisions/0001-bookings-go-through-one-function.md`.\n\n## Data\n\nFour tables: `users`, `workshops`, `bookings`, `audit_log`. A fresh database is created from `SCHEMA`\nin `app/db.py` and seeded if it has no workshops. `migrations/` holds the numbered history of schema\nchanges for databases that already exist; the app does not run them itself.\n\n## Tests\n\n`tests/conftest.py` gives every test its own database in a temporary folder (`app` and `client`\nfixtures). Tests call the app through `httpx.ASGITransport`, not through a real server.\n0001-bookings-go-through-one-function.md\nimport httpx\nimport pytest\n\nfrom app.main import create_app\n\n\n@pytest.fixture\ndef app(tmp_path):\n    return create_app(str(tmp_path / \"test.db\"))\n\n\n@pytest.fixture\nasync def client(app):\n    transport = httpx.ASGITransport(app=app)\n    async with httpx.AsyncClient(transport=transport, base_url=\"http://test\") as c:\n        yield c\nls: cannot access 'tests/test_migrations.py': No such file or directory",
+          "is_error": true,
+          "tool_use_id": "toolu_<id>"
+        }
+      ]
+    },
+    "parent_tool_use_id": null,
+    "session_id": "<id>",
+    "uuid": "<id>",
+    "timestamp": "2026-11-28T10:50:18.662Z",
+    "tool_use_result": "Error: Exit code 2\nmigrations:\n0001_initial.sql\nREADME.md\n\ntests:\n__init__.py\nconftest.py\nknown_bugs\ntest_bookings.py\ntest_health.py\ntest_logging.py\ntest_ui.py\ntest_workshops.py\n\"\"\"Tiny SQLite helper. One connection per call, run in a worker thread.\"\"\"\n\nimport asyncio\nimport sqlite3\n\nSCHEMA = \"\"\"\nCREATE TABLE IF NOT EXISTS users (\n    id TEXT PRIMARY KEY,\n    name TEXT NOT NULL,\n    role TEXT NOT NULL CHECK (role IN ('learner', 'organizer'))\n);\nCREATE TABLE IF NOT EXISTS workshops (\n    id INTEGER PRIMARY KEY,\n    title TEXT NOT NULL,\n    starts_on TEXT NOT NULL,\n    capacity INTEGER NOT NULL CHECK (capacity > 0)\n);\nCREATE TABLE IF NOT EXISTS bookings (\n    id INTEGER PRIMARY KEY AUTOINCREMENT,\n    workshop_id INTEGER NOT NULL REFERENCES workshops(id),\n    user_id TEXT NOT NULL REFERENCES users(id),\n    status TEXT NOT NULL DEFAULT 'confirmed',\n    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP\n);\nCREATE TABLE IF NOT EXISTS audit_log (\n    id INTEGER PRIMARY KEY AUTOINCREMENT,\n    event TEXT NOT NULL,\n    workshop_id INTEGER,\n    user_id TEXT,\n    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP\n);\n\"\"\"\n\nSEED_USERS = [\n    (\"alice\", \"Alice\", \"learner\"),\n    (\"bob\", \"Bob\", \"learner\"),\n    (\"carol\", \"Carol\", \"learner\"),\n    (\"dave\", \"Dave\", \"learner\"),\n    (\"olivia\", \"Olivia\", \"organizer\"),\n]\nSEED_WORKSHOPS = [\n    (1, \"Python Basics\", \"2026-03-10\", 5),\n    (2, \"Docker Fundamentals\", \"2026-03-17\", 2),\n    (3, \"Code Review Clinic\", \"2026-03-24\", 1),\n]\n\n\nclass Database:\n    def __init__(self, path: str):\n        self.path = path\n        with self._connect() as conn:\n            conn.executescript(SCHEMA)\n            if conn.execute(\"SELECT COUNT(*) FROM workshops\").fetchone()[0] == 0:\n                conn.executemany(\"INSERT INTO users VALUES (?, ?, ?)\", SEED_USERS)\n                conn.executemany(\"INSERT INTO workshops VALUES (?, ?, ?, ?)\", SEED_WORKSHOPS)\n\n    def _connect(self) -> sqlite3.Connection:\n        conn = sqlite3.connect(self.path, timeout=10)\n        conn.row_factory = sqlite3.Row\n        return conn\n\n    def _run(self, sql: str, params: tuple, write: bool):\n        conn = self._connect()\n        try:\n            with conn:\n                cur = conn.execute(sql, params)\n                return cur.lastrowid if write else [dict(r) for r in cur.fetchall()]\n        finally:\n            conn.close()\n\n    async def fetch_all(self, sql: str, *params) -> list[dict]:\n        return await asyncio.to_thread(self._run, sql, params, False)\n\n    async def fetch_one(self, sql: str, *params) -> dict | None:\n        rows = await self.fetch_all(sql, *params)\n        return rows[0] if rows else None\n\n    async def execute(self, sql: str, *params) -> int:\n        return await asyncio.to_thread(self._run, sql, params, True)\n# Architecture\n\nCourseFlow is one Python process: a FastAPI app on top of one SQLite file. There is no queue, no\ncache and no second service. This page describes the code as it is.\n\n```mermaid\nflowchart LR\n  browser[\"Browser or API client\"] --> routes[\"app/main.py<br/>routes, logging, pages\"]\n  routes -->|\"booking requests\"| bookings[\"app/bookings.py<br/>book_seat, BookingError\"]\n  routes -->|\"reads\"| db[\"app/db.py<br/>Database helper\"]\n  bookings --> db\n  db --> file[(\"SQLite file<br/>courseflow.db\")]\n  routes --> logs[\"app/logs.py<br/>JSON log lines\"]\n```\n\n## Layers\n\n| Layer | File | Job | May not |\n|---|---|---|---|\n| Routes | `app/main.py` | Map HTTP to function calls, return JSON or HTML, write one log line per request and per booking decision. `create_app()` builds the app and one `Database`. | Write to the database. Hold booking rules. |\n| Rules | `app/bookings.py` | `book_seat` decides whether a booking is allowed (workshop exists, not booked twice, not full) and writes the `audit_log` row and the booking. Raises `BookingError(status_code, detail)`. | Know about HTTP responses. |\n| Storage | `app/db.py` | `SCHEMA`, seed data, and `Database` with `fetch_all`, `fetch_one`, `execute`. Each call opens its own short connection in a worker thread. | Hold business rules. |\n| Logging | `app/logs.py` | `log_event` prints one JSON object per line; `Timer` measures request time. | |\n\nOnly `app/db.py` imports `sqlite3`. Only `app/bookings.py` writes bookings.\n\n## How a booking request flows\n\n1. `POST /api/workshops/{id}/bookings` reaches `create_booking` in `app/main.py`. The `current_user`\n   dependency reads the `X-User` header and checks the user exists (401 if not).\n2. `create_booking` calls `book_seat(db, workshop_id, user)`.\n3. `book_seat` reads the workshop, checks for an earlier booking by the same user, counts confirmed\n   bookings against capacity, then inserts an `audit_log` row and the booking. Each statement is a\n   separate call to `Database`, so there is no transaction around the check and the insert.\n4. A `BookingError` is logged as a rejected `booking_decision`, re-raised, and turned into a JSON\n   response by the exception handler. Success is logged as a confirmed decision and returned.\n\nThat missing transaction in step 3 is the known last-seat bug (`tests/known_bugs/`). Fixing it\nbelongs in `app/bookings.py`, in one place, because of the decision in\n`docs/decisions/0001-bookings-go-through-one-function.md`.\n\n## Data\n\nFour tables: `users`, `workshops`, `bookings`, `audit_log`. A fresh database is created from `SCHEMA`\nin `app/db.py` and seeded if it has no workshops. `migrations/` holds the numbered history of schema\nchanges for databases that already exist; the app does not run them itself.\n\n## Tests\n\n`tests/conftest.py` gives every test its own database in a temporary folder (`app` and `client`\nfixtures). Tests call the app through `httpx.ASGITransport`, not through a real server.\n0001-bookings-go-through-one-function.md\nimport httpx\nimport pytest\n\nfrom app.main import create_app\n\n\n@pytest.fixture\ndef app(tmp_path):\n    return create_app(str(tmp_path / \"test.db\"))\n\n\n@pytest.fixture\nasync def client(app):\n    transport = httpx.ASGITransport(app=app)\n    async with httpx.AsyncClient(transport=transport, base_url=\"http://test\") as c:\n        yield c\nls: cannot access 'tests/test_migrations.py': No such file or directory",
+    "tool_result_meta": [
+      {
+        "id": "toolu_<id>",
+        "permission_decision": {
+          "decision": "accept",
+          "source": "config",
+          "reason_type": "subcommandResults"
+        }
+      }
+    ]
+  },
+  {
+    "type": "assistant",
+    "message": {
+      "model": "<model>",
+      "id": "msg_011ChVCPVGRc3U6NEz28CcDJ",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "tool_use",
+          "id": "toolu_<id>",
+          "name": "Bash",
+          "input": {
+            "command": "cat migrations/README.md; head -50 migrations/0001_initial.sql; grep -n \"db\\b\\|Database\" app/main.py | head"
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ],
+      "container": null,
+      "stop_reason": null,
+      "stop_sequence": null,
+      "stop_details": null,
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 2759,
+        "cache_read_input_tokens": 19779,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 2759
+        },
+        "output_tokens": 16,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+      },
+      "input_transformations": [],
+      "diagnostics": null,
+      "context_management": null
+    },
+    "parent_tool_use_id": null,
+    "session_id": "<id>",
+    "uuid": "<id>",
+    "timestamp": "2026-11-28T10:50:19.849Z",
+    "request_id": "req_011ChVCPV8VtAd9yX2ALCXow"
+  },
+  {
+    "type": "user",
+    "message": {
+      "role": "user",
+      "content": [
+        {
+          "tool_use_id": "toolu_<id>",
+          "type": "tool_result",
+          "content": "# migrations\n\nSchema changes for databases that already exist, one file per change, applied in numeric order\n(`0001_initial.sql`, `0002_...sql`, and so on).\n\nA fresh database is created from `SCHEMA` in `app/db.py`, so a schema change has two parts: the\nnew migration file, and the same change in `SCHEMA`.\n-- 0001_initial.sql\n-- The schema of CourseFlow as first released. Applied once to every database.\nCREATE TABLE IF NOT EXISTS users (\n    id TEXT PRIMARY KEY,\n    name TEXT NOT NULL,\n    role TEXT NOT NULL CHECK (role IN ('learner', 'organizer'))\n);\nCREATE TABLE IF NOT EXISTS workshops (\n    id INTEGER PRIMARY KEY,\n    title TEXT NOT NULL,\n    starts_on TEXT NOT NULL,\n    capacity INTEGER NOT NULL CHECK (capacity > 0)\n);\nCREATE TABLE IF NOT EXISTS bookings (\n    id INTEGER PRIMARY KEY AUTOINCREMENT,\n    workshop_id INTEGER NOT NULL REFERENCES workshops(id),\n    user_id TEXT NOT NULL REFERENCES users(id),\n    status TEXT NOT NULL DEFAULT 'confirmed',\n    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP\n);\nCREATE TABLE IF NOT EXISTS audit_log (\n    id INTEGER PRIMARY KEY AUTOINCREMENT,\n    event TEXT NOT NULL,\n    workshop_id INTEGER,\n    user_id TEXT,\n    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP\n);\n8:from app.db import Database\n22:def create_app(db_path: str = \"courseflow.db\") -> FastAPI:\n24:    db = Database(db_path)\n25:    app.state.db = db\n45:        user = await db.fetch_one(\"SELECT id FROM users WHERE id = ?\", x_user)\n56:        return await db.fetch_all(WORKSHOP_SQL + \" ORDER BY w.id\")\n60:        workshop = await db.fetch_one(WORKSHOP_SQL + \" WHERE w.id = ?\", workshop_id)\n68:            booking = await book_seat(db, workshop_id, user)\n89:        if await db.fetch_one(\"SELECT id FROM users WHERE id = ?\", user) is None:\n91:        return await db.fetch_all(",
+          "is_error": false
+        }
+      ]
+    },
+    "parent_tool_use_id": null,
+    "session_id": "<id>",
+    "uuid": "<id>",
+    "timestamp": "2026-11-28T10:50:20.027Z",
+    "tool_use_result": {
+      "stdout": "# migrations\n\nSchema changes for databases that already exist, one file per change, applied in numeric order\n(`0001_initial.sql`, `0002_...sql`, and so on).\n\nA fresh database is created from `SCHEMA` in `app/db.py`, so a schema change has two parts: the\nnew migration file, and the same change in `SCHEMA`.\n-- 0001_initial.sql\n-- The schema of CourseFlow as first released. Applied once to every database.\nCREATE TABLE IF NOT EXISTS users (\n    id TEXT PRIMARY KEY,\n    name TEXT NOT NULL,\n    role TEXT NOT NULL CHECK (role IN ('learner', 'organizer'))\n);\nCREATE TABLE IF NOT EXISTS workshops (\n    id INTEGER PRIMARY KEY,\n    title TEXT NOT NULL,\n    starts_on TEXT NOT NULL,\n    capacity INTEGER NOT NULL CHECK (capacity > 0)\n);\nCREATE TABLE IF NOT EXISTS bookings (\n    id INTEGER PRIMARY KEY AUTOINCREMENT,\n    workshop_id INTEGER NOT NULL REFERENCES workshops(id),\n    user_id TEXT NOT NULL REFERENCES users(id),\n    status TEXT NOT NULL DEFAULT 'confirmed',\n    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP\n);\nCREATE TABLE IF NOT EXISTS audit_log (\n    id INTEGER PRIMARY KEY AUTOINCREMENT,\n    event TEXT NOT NULL,\n    workshop_id INTEGER,\n    user_id TEXT,\n    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP\n);\n8:from app.db import Database\n22:def create_app(db_path: str = \"courseflow.db\") -> FastAPI:\n24:    db = Database(db_path)\n25:    app.state.db = db\n45:        user = await db.fetch_one(\"SELECT id FROM users WHERE id = ?\", x_user)\n56:        return await db.fetch_all(WORKSHOP_SQL + \" ORDER BY w.id\")\n60:        workshop = await db.fetch_one(WORKSHOP_SQL + \" WHERE w.id = ?\", workshop_id)\n68:            booking = await book_seat(db, workshop_id, user)\n89:        if await db.fetch_one(\"SELECT id FROM users WHERE id = ?\", user) is None:\n91:        return await db.fetch_all(",
+      "stderr": "",
+      "interrupted": false,
+      "isImage": false,
+      "noOutputExpected": false
+    },
+    "tool_result_meta": [
+      {
+        "id": "toolu_<id>",
+        "permission_decision": {
+          "decision": "accept",
+          "source": "config",
+          "reason_type": "subcommandResults"
+        }
+      }
+    ]
+  },
+  {
+    "type": "system",
+    "subtype": "thinking_tokens",
+    "estimated_tokens": 50,
+    "estimated_tokens_delta": 50,
+    "session_id": "<id>",
+    "uuid": "<id>"
+  },
+  {
+    "type": "system",
+    "subtype": "thinking_tokens",
+    "estimated_tokens": 238,
+    "estimated_tokens_delta": 188,
+    "session_id": "<id>",
+    "uuid": "<id>"
+  },
+  {
+    "type": "assistant",
+    "message": {
+      "model": "<model>",
+      "id": "msg_011ChVCPb6QzKPpwqkbE47dq",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "thinking",
+          "thinking": "",
+          "signature": "<omitted>"
+        }
+      ],
+      "container": null,
+      "stop_reason": null,
+      "stop_sequence": null,
+      "stop_details": null,
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 991,
+        "cache_read_input_tokens": 22538,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 991
+        },
+        "output_tokens": 3,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+      },
+      "input_transformations": [],
+      "diagnostics": null,
+      "context_management": null
+    },
+    "parent_tool_use_id": null,
+    "session_id": "<id>",
+    "uuid": "<id>",
+    "timestamp": "2026-11-28T10:50:21.580Z",
+    "request_id": "req_011ChVCPaxj8JCbidans4tfK",
+    "thinking_duration_ms": 520,
+    "thinking_display": "updates"
+  },
+  {
+    "type": "assistant",
+    "message": {
+      "model": "<model>",
+      "id": "msg_011ChVCPb6QzKPpwqkbE47dq",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "tool_use",
+          "id": "toolu_<id>",
+          "name": "Bash",
+          "input": {
+            "command": "cat > migrations/0002_bookings_workshop_status_index.sql <<'EOF'\n-- 0002_bookings_workshop_status_index.sql\n-- Speeds up the confirmed-seat counts per workshop.\nCREATE INDEX IF NOT EXISTS idx_bookings_workshop_status ON bookings (workshop_id, status);\nEOF\npython3 - <<'EOF'\np='app/db.py'\ns=open(p).read()\ns=s.replace('''CREATE TABLE IF NOT EXISTS audit_log''','''CREATE INDEX IF NOT EXISTS idx_bookings_workshop_status ON bookings (workshop_id, status);\nCREATE TABLE IF NOT EXISTS audit_log''',1)\nopen(p,'w').write(s)\nEOF\ncat > tests/test_migrations.py <<'EOF'\nimport sqlite3\nfrom pathlib import Path\n\nfrom app.main import create_app\n\nINDEX = \"idx_bookings_workshop_status\"\nMIGRATIONS = Path(__file__).resolve().parent.parent / \"migrations\"\n\n\ndef _index_columns(conn, name):\n    return [r[2] for r in conn.execute(f\"PRAGMA index_info({name})\")]\n\n\ndef test_migrations_create_index(tmp_path):\n    conn = sqlite3.connect(tmp_path / \"migrated.db\")\n    for path in sorted(MIGRATIONS.glob(\"*.sql\")):\n        conn.executescript(path.read_text())\n    row = conn.execute(\n        \"SELECT tbl_name FROM sqlite_master WHERE type = 'index' AND name = ?\", (INDEX,)\n    ).fetchone()\n    assert row == (\"bookings\",)\n    assert _index_columns(conn, INDEX) == [\"workshop_id\", \"status\"]\n    conn.close()\n\n\ndef test_fresh_app_has_index(tmp_path):\n    db_path = tmp_path / \"fresh.db\"\n    create_app(str(db_path))\n    conn = sqlite3.connect(db_path)\n    row = conn.execute(\n        \"SELECT tbl_name FROM sqlite_master WHERE type = 'index' AND name = ?\", (INDEX,)\n    ).fetchone()\n    assert row == (\"bookings\",)\n    assert _index_columns(conn, INDEX) == [\"workshop_id\", \"status\"]\n    conn.close()\nEOF\nuv run pytest -q 2>&1 | tail -8; uv run ruff check"
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ],
+      "container": null,
+      "stop_reason": null,
+      "stop_sequence": null,
+      "stop_details": null,
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 991,
+        "cache_read_input_tokens": 22538,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 991
+        },
+        "output_tokens": 3,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+      },
+      "input_transformations": [],
+      "diagnostics": null,
+      "context_management": null
+    },
+    "parent_tool_use_id": null,
+    "session_id": "<id>",
+    "uuid": "<id>",
+    "timestamp": "2026-11-28T10:50:25.635Z",
+    "request_id": "req_011ChVCPaxj8JCbidans4tfK"
+  },
+  {
+    "type": "system",
+    "subtype": "permission_denied",
+    "tool_name": "Bash",
+    "tool_use_id": "toolu_<id>",
+    "decision_reason_type": "subcommandResults",
+    "message": "This Bash command contains multiple operations. The following parts require approval: cat <<'EOF'\n-- 0002_bookings_workshop_status_index.sql\n-- Speeds up the confirmed-seat counts per workshop.\nCREATE INDEX IF NOT EXISTS idx_bookings_workshop_status ON bookings (workshop_id, status);\nEOF\npython3 - <<'EOF'\np='app/db.py'\ns=open(p).read()\ns=s.replace('''CREATE TABLE IF NOT EXISTS audit_log''','''CREATE INDEX IF NOT EXISTS idx_bookings_workshop_status ON bookings (workshop_id, status);\nCREATE TABLE IF NOT EXISTS audit_log''',1)\nopen(p,'w').write(s)\nEOF\ncat <<'EOF'\nimport sqlite3\nfrom pathlib import Path\n\nfrom app.main import create_app\n\nINDEX = \"idx_bookings_workshop_status\"\nMIGRATIONS = Path(__file__).resolve().parent.parent / \"migrations\"\n\n\ndef _index_columns(conn, name):\n    return [r[2] for r in conn.execute(f\"PRAGMA index_info({name})\")]\n\n\ndef test_migrations_create_index(tmp_path):\n    conn = sqlite3.connect(tmp_path / \"migrated.db\")\n    for path in sorted(MIGRATIONS.glob(\"*.sql\")):\n        conn.executescript(path.read_text())\n    row = conn.execute(\n        \"SELECT tbl_name FROM sqlite_master WHERE type = 'index' AND name = ?\", (INDEX,)\n    ).fetchone()\n    assert row == (\"bookings\",)\n    assert _index_columns(conn, INDEX) == [\"workshop_id\", \"status\"]\n    conn.close()\n\n\ndef test_fresh_app_has_index(tmp_path):\n    db_path = tmp_path / \"fresh.db\"\n    create_app(str(db_path))\n    conn = sqlite3.connect(db_path)\n    row = conn.execute(\n        \"SELECT tbl_name FROM sqlite_master WHERE type = 'index' AND name = ?\", (INDEX,)\n    ).fetchone()\n    assert row == (\"bookings\",)\n    assert _index_columns(conn, INDEX) == [\"workshop_id\", \"status\"]\n    conn.close()\nEOF\nuv run pytest -q 2>&1, tail -8; uv run ruff check",
+    "uuid": "<id>",
+    "session_id": "<id>"
+  },
+  {
+    "type": "user",
+    "message": {
+      "role": "user",
+      "content": [
+        {
+          "type": "tool_result",
+          "content": "This Bash command contains multiple operations. The following parts require approval: cat <<'EOF'\n-- 0002_bookings_workshop_status_index.sql\n-- Speeds up the confirmed-seat counts per workshop.\nCREATE INDEX IF NOT EXISTS idx_bookings_workshop_status ON bookings (workshop_id, status);\nEOF\npython3 - <<'EOF'\np='app/db.py'\ns=open(p).read()\ns=s.replace('''CREATE TABLE IF NOT EXISTS audit_log''','''CREATE INDEX IF NOT EXISTS idx_bookings_workshop_status ON bookings (workshop_id, status);\nCREATE TABLE IF NOT EXISTS audit_log''',1)\nopen(p,'w').write(s)\nEOF\ncat <<'EOF'\nimport sqlite3\nfrom pathlib import Path\n\nfrom app.main import create_app\n\nINDEX = \"idx_bookings_workshop_status\"\nMIGRATIONS = Path(__file__).resolve().parent.parent / \"migrations\"\n\n\ndef _index_columns(conn, name):\n    return [r[2] for r in conn.execute(f\"PRAGMA index_info({name})\")]\n\n\ndef test_migrations_create_index(tmp_path):\n    conn = sqlite3.connect(tmp_path / \"migrated.db\")\n    for path in sorted(MIGRATIONS.glob(\"*.sql\")):\n        conn.executescript(path.read_text())\n    row = conn.execute(\n        \"SELECT tbl_name FROM sqlite_master WHERE type = 'index' AND name = ?\", (INDEX,)\n    ).fetchone()\n    assert row == (\"bookings\",)\n    assert _index_columns(conn, INDEX) == [\"workshop_id\", \"status\"]\n    conn.close()\n\n\ndef test_fresh_app_has_index(tmp_path):\n    db_path = tmp_path / \"fresh.db\"\n    create_app(str(db_path))\n    conn = sqlite3.connect(db_path)\n    row = conn.execute(\n        \"SELECT tbl_name FROM sqlite_master WHERE type = 'index' AND name = ?\", (INDEX,)\n    ).fetchone()\n    assert row == (\"bookings\",)\n    assert _index_columns(conn, INDEX) == [\"workshop_id\", \"status\"]\n    conn.close()\nEOF\nuv run pytest -q 2>&1, tail -8; uv run ruff check",
+          "is_error": true,
+          "tool_use_id": "toolu_<id>"
+        }
+      ]
+    },
+    "parent_tool_use_id": null,
+    "session_id": "<id>",
+    "uuid": "<id>",
+    "timestamp": "2026-11-28T10:50:25.915Z",
+    "tool_use_result": "Error: This Bash command contains multiple operations. The following parts require approval: cat <<'EOF'\n-- 0002_bookings_workshop_status_index.sql\n-- Speeds up the confirmed-seat counts per workshop.\nCREATE INDEX IF NOT EXISTS idx_bookings_workshop_status ON bookings (workshop_id, status);\nEOF\npython3 - <<'EOF'\np='app/db.py'\ns=open(p).read()\ns=s.replace('''CREATE TABLE IF NOT EXISTS audit_log''','''CREATE INDEX IF NOT EXISTS idx_bookings_workshop_status ON bookings (workshop_id, status);\nCREATE TABLE IF NOT EXISTS audit_log''',1)\nopen(p,'w').write(s)\nEOF\ncat <<'EOF'\nimport sqlite3\nfrom pathlib import Path\n\nfrom app.main import create_app\n\nINDEX = \"idx_bookings_workshop_status\"\nMIGRATIONS = Path(__file__).resolve().parent.parent / \"migrations\"\n\n\ndef _index_columns(conn, name):\n    return [r[2] for r in conn.execute(f\"PRAGMA index_info({name})\")]\n\n\ndef test_migrations_create_index(tmp_path):\n    conn = sqlite3.connect(tmp_path / \"migrated.db\")\n    for path in sorted(MIGRATIONS.glob(\"*.sql\")):\n        conn.executescript(path.read_text())\n    row = conn.execute(\n        \"SELECT tbl_name FROM sqlite_master WHERE type = 'index' AND name = ?\", (INDEX,)\n    ).fetchone()\n    assert row == (\"bookings\",)\n    assert _index_columns(conn, INDEX) == [\"workshop_id\", \"status\"]\n    conn.close()\n\n\ndef test_fresh_app_has_index(tmp_path):\n    db_path = tmp_path / \"fresh.db\"\n    create_app(str(db_path))\n    conn = sqlite3.connect(db_path)\n    row = conn.execute(\n        \"SELECT tbl_name FROM sqlite_master WHERE type = 'index' AND name = ?\", (INDEX,)\n    ).fetchone()\n    assert row == (\"bookings\",)\n    assert _index_columns(conn, INDEX) == [\"workshop_id\", \"status\"]\n    conn.close()\nEOF\nuv run pytest -q 2>&1, tail -8; uv run ruff check",
+    "tool_result_meta": [
+      {
+        "id": "toolu_<id>",
+        "non_execution_kind": "user-rejected",
+        "permission_decision": {
+          "decision": "reject",
+          "source": "config"
+        }
+      }
+    ]
+  },
+  {
+    "type": "assistant",
+    "message": {
+      "model": "<model>",
+      "id": "msg_011ChVCQ2QBiNjod9nnKPxRF",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "text",
+          "text": "I'll use the file tools instead."
+        }
+      ],
+      "container": null,
+      "stop_reason": null,
+      "stop_sequence": null,
+      "stop_details": null,
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 1828,
+        "cache_read_input_tokens": 23529,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 1828
+        },
+        "output_tokens": 30,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+      },
+      "input_transformations": [],
+      "diagnostics": null,
+      "context_management": null
+    },
+    "parent_tool_use_id": null,
+    "session_id": "<id>",
+    "uuid": "<id>",
+    "timestamp": "2026-11-28T10:50:27.175Z",
+    "request_id": "req_011ChVCQ2GEpidHtKgNSUYN2"
+  },
+  {
+    "type": "assistant",
+    "message": {
+      "model": "<model>",
+      "id": "msg_011ChVCQ2QBiNjod9nnKPxRF",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "tool_use",
+          "id": "toolu_<id>",
+          "name": "Write",
+          "input": {
+            "file_path": "/work/migrations/0002_bookings_workshop_status_index.sql",
+            "content": "-- 0002_bookings_workshop_status_index.sql\n-- Speeds up the confirmed-seat counts per workshop.\nCREATE INDEX IF NOT EXISTS idx_bookings_workshop_status ON bookings (workshop_id, status);\n"
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ],
+      "container": null,
+      "stop_reason": null,
+      "stop_sequence": null,
+      "stop_details": null,
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 1828,
+        "cache_read_input_tokens": 23529,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 1828
+        },
+        "output_tokens": 30,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+      },
+      "input_transformations": [],
+      "diagnostics": null,
+      "context_management": null
+    },
+    "parent_tool_use_id": null,
+    "session_id": "<id>",
+    "uuid": "<id>",
+    "timestamp": "2026-11-28T10:50:27.918Z",
+    "request_id": "req_011ChVCQ2GEpidHtKgNSUYN2"
+  },
+  {
+    "type": "user",
+    "message": {
+      "role": "user",
+      "content": [
+        {
+          "tool_use_id": "toolu_<id>",
+          "type": "tool_result",
+          "content": "File created successfully at: /work/migrations/0002_bookings_workshop_status_index.sql (file state is current in your context — no need to Read it back)"
+        }
+      ]
+    },
+    "parent_tool_use_id": null,
+    "session_id": "<id>",
+    "uuid": "<id>",
+    "timestamp": "2026-11-28T10:50:28.043Z",
+    "tool_use_result": {
+      "type": "create",
+      "filePath": "/work/migrations/0002_bookings_workshop_status_index.sql",
+      "content": "-- 0002_bookings_workshop_status_index.sql\n-- Speeds up the confirmed-seat counts per workshop.\nCREATE INDEX IF NOT EXISTS idx_bookings_workshop_status ON bookings (workshop_id, status);\n",
+      "structuredPatch": [],
+      "originalFile": null,
+      "userModified": false
+    },
+    "tool_result_meta": [
+      {
+        "id": "toolu_<id>",
+        "permission_decision": {
+          "decision": "accept",
+          "source": "config",
+          "reason_type": "rule"
+        }
+      }
+    ]
+  },
+  {
+    "type": "assistant",
+    "message": {
+      "model": "<model>",
+      "id": "msg_011ChVCQ2QBiNjod9nnKPxRF",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "tool_use",
+          "id": "toolu_<id>",
+          "name": "Edit",
+          "input": {
+            "replace_all": false,
+            "file_path": "/work/app/db.py",
+            "old_string": "CREATE TABLE IF NOT EXISTS audit_log",
+            "new_string": "CREATE INDEX IF NOT EXISTS idx_bookings_workshop_status ON bookings (workshop_id, status);\nCREATE TABLE IF NOT EXISTS audit_log"
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ],
+      "container": null,
+      "stop_reason": null,
+      "stop_sequence": null,
+      "stop_details": null,
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 1828,
+        "cache_read_input_tokens": 23529,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 1828
+        },
+        "output_tokens": 30,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+      },
+      "input_transformations": [],
+      "diagnostics": null,
+      "context_management": null
+    },
+    "parent_tool_use_id": null,
+    "session_id": "<id>",
+    "uuid": "<id>",
+    "timestamp": "2026-11-28T10:50:28.676Z",
+    "request_id": "req_011ChVCQ2GEpidHtKgNSUYN2"
+  },
+  {
+    "type": "user",
+    "message": {
+      "role": "user",
+      "content": [
+        {
+          "tool_use_id": "toolu_<id>",
+          "type": "tool_result",
+          "content": "The file /work/app/db.py has been updated successfully."
+        }
+      ]
+    },
+    "parent_tool_use_id": null,
+    "session_id": "<id>",
+    "uuid": "<id>",
+    "timestamp": "2026-11-28T10:50:28.747Z",
+    "tool_use_result": {
+      "filePath": "/work/app/db.py",
+      "oldString": "CREATE TABLE IF NOT EXISTS audit_log",
+      "newString": "CREATE INDEX IF NOT EXISTS idx_bookings_workshop_status ON bookings (workshop_id, status);\nCREATE TABLE IF NOT EXISTS audit_log",
+      "originalFile": "\"\"\"Tiny SQLite helper. One connection per call, run in a worker thread.\"\"\"\n\nimport asyncio\nimport sqlite3\n\nSCHEMA = \"\"\"\nCREATE TABLE IF NOT EXISTS users (\n    id TEXT PRIMARY KEY,\n    name TEXT NOT NULL,\n    role TEXT NOT NULL CHECK (role IN ('learner', 'organizer'))\n);\nCREATE TABLE IF NOT EXISTS workshops (\n    id INTEGER PRIMARY KEY,\n    title TEXT NOT NULL,\n    starts_on TEXT NOT NULL,\n    capacity INTEGER NOT NULL CHECK (capacity > 0)\n);\nCREATE TABLE IF NOT EXISTS bookings (\n    id INTEGER PRIMARY KEY AUTOINCREMENT,\n    workshop_id INTEGER NOT NULL REFERENCES workshops(id),\n    user_id TEXT NOT NULL REFERENCES users(id),\n    status TEXT NOT NULL DEFAULT 'confirmed',\n    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP\n);\nCREATE TABLE IF NOT EXISTS audit_log (\n    id INTEGER PRIMARY KEY AUTOINCREMENT,\n    event TEXT NOT NULL,\n    workshop_id INTEGER,\n    user_id TEXT,\n    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP\n);\n\"\"\"\n\nSEED_USERS = [\n    (\"alice\", \"Alice\", \"learner\"),\n    (\"bob\", \"Bob\", \"learner\"),\n    (\"carol\", \"Carol\", \"learner\"),\n    (\"dave\", \"Dave\", \"learner\"),\n    (\"olivia\", \"Olivia\", \"organizer\"),\n]\nSEED_WORKSHOPS = [\n    (1, \"Python Basics\", \"2026-03-10\", 5),\n    (2, \"Docker Fundamentals\", \"2026-03-17\", 2),\n    (3, \"Code Review Clinic\", \"2026-03-24\", 1),\n]\n\n\nclass Database:\n    def __init__(self, path: str):\n        self.path = path\n        with self._connect() as conn:\n            conn.executescript(SCHEMA)\n            if conn.execute(\"SELECT COUNT(*) FROM workshops\").fetchone()[0] == 0:\n                conn.executemany(\"INSERT INTO users VALUES (?, ?, ?)\", SEED_USERS)\n                conn.executemany(\"INSERT INTO workshops VALUES (?, ?, ?, ?)\", SEED_WORKSHOPS)\n\n    def _connect(self) -> sqlite3.Connection:\n        conn = sqlite3.connect(self.path, timeout=10)\n        conn.row_factory = sqlite3.Row\n        return conn\n\n    def _run(self, sql: str, params: tuple, write: bool):\n        conn = self._connect()\n        try:\n            with conn:\n                cur = conn.execute(sql, params)\n                return cur.lastrowid if write else [dict(r) for r in cur.fetchall()]\n        finally:\n            conn.close()\n\n    async def fetch_all(self, sql: str, *params) -> list[dict]:\n        return await asyncio.to_thread(self._run, sql, params, False)\n\n    async def fetch_one(self, sql: str, *params) -> dict | None:\n        rows = await self.fetch_all(sql, *params)\n        return rows[0] if rows else None\n\n    async def execute(self, sql: str, *params) -> int:\n        return await asyncio.to_thread(self._run, sql, params, True)\n",
+      "structuredPatch": [
+        {
+          "oldStart": 22,
+          "oldLines": 6,
+          "newStart": 22,
+          "newLines": 7,
+          "lines": [
+            "     status TEXT NOT NULL DEFAULT 'confirmed',",
+            "     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP",
+            " );",
+            "+CREATE INDEX IF NOT EXISTS idx_bookings_workshop_status ON bookings (workshop_id, status);",
+            " CREATE TABLE IF NOT EXISTS audit_log (",
+            "     id INTEGER PRIMARY KEY AUTOINCREMENT,",
+            "     event TEXT NOT NULL,"
+          ]
+        }
+      ],
+      "userModified": false,
+      "replaceAll": false,
+      "contentNotInModelContext": true
+    },
+    "tool_result_meta": [
+      {
+        "id": "toolu_<id>",
+        "permission_decision": {
+          "decision": "accept",
+          "source": "config",
+          "reason_type": "rule"
+        }
+      }
+    ]
+  },
+  {
+    "type": "assistant",
+    "message": {
+      "model": "<model>",
+      "id": "msg_011ChVCQ2QBiNjod9nnKPxRF",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "tool_use",
+          "id": "toolu_<id>",
+          "name": "Write",
+          "input": {
+            "file_path": "/work/tests/test_migrations.py",
+            "content": "import sqlite3\nfrom pathlib import Path\n\nfrom app.main import create_app\n\nINDEX = \"idx_bookings_workshop_status\"\nMIGRATIONS = Path(__file__).resolve().parent.parent / \"migrations\"\n\n\ndef _index_columns(conn, name):\n    return [r[2] for r in conn.execute(f\"PRAGMA index_info({name})\")]\n\n\ndef _index_table(conn):\n    row = conn.execute(\n        \"SELECT tbl_name FROM sqlite_master WHERE type = 'index' AND name = ?\", (INDEX,)\n    ).fetchone()\n    return row[0] if row else None\n\n\ndef test_migrations_create_index(tmp_path):\n    conn = sqlite3.connect(tmp_path / \"migrated.db\")\n    for path in sorted(MIGRATIONS.glob(\"*.sql\")):\n        conn.executescript(path.read_text())\n    assert _index_table(conn) == \"bookings\"\n    assert _index_columns(conn, INDEX) == [\"workshop_id\", \"status\"]\n    conn.close()\n\n\ndef test_fresh_app_has_index(tmp_path):\n    db_path = tmp_path / \"fresh.db\"\n    create_app(str(db_path))\n    conn = sqlite3.connect(db_path)\n    assert _index_table(conn) == \"bookings\"\n    assert _index_columns(conn, INDEX) == [\"workshop_id\", \"status\"]\n    conn.close()\n"
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ],
+      "container": null,
+      "stop_reason": null,
+      "stop_sequence": null,
+      "stop_details": null,
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 1828,
+        "cache_read_input_tokens": 23529,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 1828
+        },
+        "output_tokens": 30,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+      },
+      "input_transformations": [],
+      "diagnostics": null,
+      "context_management": null
+    },
+    "parent_tool_use_id": null,
+    "session_id": "<id>",
+    "uuid": "<id>",
+    "timestamp": "2026-11-28T10:50:30.985Z",
+    "request_id": "req_011ChVCQ2GEpidHtKgNSUYN2"
+  },
+  {
+    "type": "user",
+    "message": {
+      "role": "user",
+      "content": [
+        {
+          "tool_use_id": "toolu_<id>",
+          "type": "tool_result",
+          "content": "File created successfully at: /work/tests/test_migrations.py (file state is current in your context — no need to Read it back)"
+        }
+      ]
+    },
+    "parent_tool_use_id": null,
+    "session_id": "<id>",
+    "uuid": "<id>",
+    "timestamp": "2026-11-28T10:50:31.036Z",
+    "tool_use_result": {
+      "type": "create",
+      "filePath": "/work/tests/test_migrations.py",
+      "content": "import sqlite3\nfrom pathlib import Path\n\nfrom app.main import create_app\n\nINDEX = \"idx_bookings_workshop_status\"\nMIGRATIONS = Path(__file__).resolve().parent.parent / \"migrations\"\n\n\ndef _index_columns(conn, name):\n    return [r[2] for r in conn.execute(f\"PRAGMA index_info({name})\")]\n\n\ndef _index_table(conn):\n    row = conn.execute(\n        \"SELECT tbl_name FROM sqlite_master WHERE type = 'index' AND name = ?\", (INDEX,)\n    ).fetchone()\n    return row[0] if row else None\n\n\ndef test_migrations_create_index(tmp_path):\n    conn = sqlite3.connect(tmp_path / \"migrated.db\")\n    for path in sorted(MIGRATIONS.glob(\"*.sql\")):\n        conn.executescript(path.read_text())\n    assert _index_table(conn) == \"bookings\"\n    assert _index_columns(conn, INDEX) == [\"workshop_id\", \"status\"]\n    conn.close()\n\n\ndef test_fresh_app_has_index(tmp_path):\n    db_path = tmp_path / \"fresh.db\"\n    create_app(str(db_path))\n    conn = sqlite3.connect(db_path)\n    assert _index_table(conn) == \"bookings\"\n    assert _index_columns(conn, INDEX) == [\"workshop_id\", \"status\"]\n    conn.close()\n",
+      "structuredPatch": [],
+      "originalFile": null,
+      "userModified": false
+    },
+    "tool_result_meta": [
+      {
+        "id": "toolu_<id>",
+        "permission_decision": {
+          "decision": "accept",
+          "source": "config",
+          "reason_type": "rule"
+        }
+      }
+    ]
+  },
+  {
+    "type": "assistant",
+    "message": {
+      "model": "<model>",
+      "id": "msg_011ChVCQQ5v519jkCB1HpWwX",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "tool_use",
+          "id": "toolu_<id>",
+          "name": "Bash",
+          "input": {
+            "command": "uv run pytest -q 2>&1 | tail -8; uv run ruff check"
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ],
+      "container": null,
+      "stop_reason": null,
+      "stop_sequence": null,
+      "stop_details": null,
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 1137,
+        "cache_read_input_tokens": 25357,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 1137
+        },
+        "output_tokens": 16,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+      },
+      "input_transformations": [],
+      "diagnostics": null,
+      "context_management": null
+    },
+    "parent_tool_use_id": null,
+    "session_id": "<id>",
+    "uuid": "<id>",
+    "timestamp": "2026-11-28T10:50:32.051Z",
+    "request_id": "req_011ChVCQPxEB7W3v97DG12xA"
+  },
+  {
+    "type": "system",
+    "subtype": "permission_denied",
+    "tool_name": "Bash",
+    "tool_use_id": "toolu_<id>",
+    "decision_reason_type": "subcommandResults",
+    "message": "This Bash command contains multiple operations. The following part requires approval: tail -8; uv run ruff check",
+    "uuid": "<id>",
+    "session_id": "<id>"
+  },
+  {
+    "type": "user",
+    "message": {
+      "role": "user",
+      "content": [
+        {
+          "type": "tool_result",
+          "content": "This Bash command contains multiple operations. The following part requires approval: tail -8; uv run ruff check",
+          "is_error": true,
+          "tool_use_id": "toolu_<id>"
+        }
+      ]
+    },
+    "parent_tool_use_id": null,
+    "session_id": "<id>",
+    "uuid": "<id>",
+    "timestamp": "2026-11-28T10:50:32.075Z",
+    "tool_use_result": "Error: This Bash command contains multiple operations. The following part requires approval: tail -8; uv run ruff check",
+    "tool_result_meta": [
+      {
+        "id": "toolu_<id>",
+        "non_execution_kind": "user-rejected",
+        "permission_decision": {
+          "decision": "reject",
+          "source": "config"
+        }
+      }
+    ]
+  },
+  {
+    "type": "assistant",
+    "message": {
+      "model": "<model>",
+      "id": "msg_011ChVCQUXZRZuFnZfHMQ24C",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "tool_use",
+          "id": "toolu_<id>",
+          "name": "Bash",
+          "input": {
+            "command": "uv run pytest -q"
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ],
+      "container": null,
+      "stop_reason": null,
+      "stop_sequence": null,
+      "stop_details": null,
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 117,
+        "cache_read_input_tokens": 26494,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 117
+        },
+        "output_tokens": 16,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+      },
+      "input_transformations": [],
+      "diagnostics": null,
+      "context_management": null
+    },
+    "parent_tool_use_id": null,
+    "session_id": "<id>",
+    "uuid": "<id>",
+    "timestamp": "2026-11-28T10:50:33.067Z",
+    "request_id": "req_011ChVCQUQ7ik1Ad3P4ydAjK"
+  },
+  {
+    "type": "assistant",
+    "message": {
+      "model": "<model>",
+      "id": "msg_011ChVCQUXZRZuFnZfHMQ24C",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "tool_use",
+          "id": "toolu_<id>",
+          "name": "Bash",
+          "input": {
+            "command": "uv run ruff check"
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ],
+      "container": null,
+      "stop_reason": null,
+      "stop_sequence": null,
+      "stop_details": null,
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 117,
+        "cache_read_input_tokens": 26494,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 117
+        },
+        "output_tokens": 16,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+      },
+      "input_transformations": [],
+      "diagnostics": null,
+      "context_management": null
+    },
+    "parent_tool_use_id": null,
+    "session_id": "<id>",
+    "uuid": "<id>",
+    "timestamp": "2026-11-28T10:50:33.190Z",
+    "request_id": "req_011ChVCQUQ7ik1Ad3P4ydAjK"
+  },
+  {
+    "type": "system",
+    "subtype": "task_started",
+    "task_id": "bjfkah9ja",
+    "run_id": "0mx0ahf4p-5eef3b6f",
+    "tool_use_id": "toolu_<id>",
+    "description": "uv run pytest -q",
+    "is_backgrounded": false,
+    "task_type": "local_bash",
+    "uuid": "<id>",
+    "session_id": "<id>"
+  },
+  {
+    "type": "system",
+    "subtype": "task_notification",
+    "task_id": "bjfkah9ja",
+    "run_id": "0mx0ahf4p-5eef3b6f",
+    "tool_use_id": "toolu_<id>",
+    "status": "completed",
+    "output_file": "",
+    "summary": "uv run pytest -q",
+    "uuid": "<id>",
+    "session_id": "<id>"
+  },
+  {
+    "type": "user",
+    "message": {
+      "role": "user",
+      "content": [
+        {
+          "tool_use_id": "toolu_<id>",
+          "type": "tool_result",
+          "content": "...................                                                      [100%]\n19 passed in 1.16s",
+          "is_error": false
+        }
+      ]
+    },
+    "parent_tool_use_id": null,
+    "session_id": "<id>",
+    "uuid": "<id>",
+    "timestamp": "2026-11-28T10:50:37.663Z",
+    "tool_use_result": {
+      "stdout": "...................                                                      [100%]\n19 passed in 1.16s",
+      "stderr": "",
+      "interrupted": false,
+      "isImage": false,
+      "noOutputExpected": false
+    },
+    "tool_result_meta": [
+      {
+        "id": "toolu_<id>",
+        "permission_decision": {
+          "decision": "accept",
+          "source": "config",
+          "reason_type": "subcommandResults"
+        }
+      }
+    ]
+  },
+  {
+    "type": "system",
+    "subtype": "permission_denied",
+    "tool_name": "Bash",
+    "tool_use_id": "toolu_<id>",
+    "decision_reason_type": "other",
+    "decision_reason": "This command requires approval",
+    "message": "This command requires approval",
+    "uuid": "<id>",
+    "session_id": "<id>"
+  },
+  {
+    "type": "user",
+    "message": {
+      "role": "user",
+      "content": [
+        {
+          "type": "tool_result",
+          "content": "This command requires approval",
+          "is_error": true,
+          "tool_use_id": "toolu_<id>"
+        }
+      ]
+    },
+    "parent_tool_use_id": null,
+    "session_id": "<id>",
+    "uuid": "<id>",
+    "timestamp": "2026-11-28T10:50:37.699Z",
+    "tool_use_result": "Error: This command requires approval",
+    "tool_result_meta": [
+      {
+        "id": "toolu_<id>",
+        "non_execution_kind": "user-rejected",
+        "permission_decision": {
+          "decision": "reject",
+          "source": "config"
+        }
+      }
+    ]
+  },
+  {
+    "type": "assistant",
+    "message": {
+      "model": "<model>",
+      "id": "msg_011ChVCQtoo9bv524H1QmPqw",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "thinking",
+          "thinking": "",
+          "signature": "<omitted>"
+        }
+      ],
+      "container": null,
+      "stop_reason": null,
+      "stop_sequence": null,
+      "stop_details": null,
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 187,
+        "cache_read_input_tokens": 26611,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 187
+        },
+        "output_tokens": 5,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+      },
+      "input_transformations": [],
+      "diagnostics": null,
+      "context_management": null
+    },
+    "parent_tool_use_id": null,
+    "session_id": "<id>",
+    "uuid": "<id>",
+    "timestamp": "2026-11-28T10:50:41.685Z",
+    "request_id": "req_011ChVCQtg7sNnrzcyzX46o1",
+    "thinking_duration_ms": 3081,
+    "thinking_display": "updates"
+  },
+  {
+    "type": "assistant",
+    "message": {
+      "model": "<model>",
+      "id": "msg_011ChVCQtoo9bv524H1QmPqw",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "text",
+          "text": "I added the index, but I couldn't run the lint, so that check is still open. The tests pass: `uv run pytest -q` printed `19 passed in 1.16s`. `uv run ruff check` needed an approval that wasn't granted, so it never ran.\n\n- **New migration:** `migrations/0002_bookings_workshop_status_index.sql` creates `idx_bookings_workshop_status` on `bookings (workshop_id, status)`. I didn't touch `0001`.\n- **Schema:** I added the same `CREATE INDEX IF NOT EXISTS` to `SCHEMA` in `app/db.py`, so a fresh database has the index.\n- **Existing databases:** `Database.__init__` runs `SCHEMA` on every start, and the statement is idempotent. An existing database therefore gets the index the next time the app starts. The app still doesn't run the migration files itself. Anyone applying migrations by hand gets it from `0002`.\n- **Tests:** `tests/test_migrations.py` has two tests.\n  - **Migrations test:** it applies every file in `migrations/` in order to an empty SQLite database. It then checks that the index is on `bookings` with columns `workshop_id, status`.\n  - **Fresh-app test:** it calls `create_app` on a new database and checks `sqlite_master` for the same index.\n\nPlease run `uv run ruff check` yourself, or approve it and I'll run it."
+        }
+      ],
+      "container": null,
+      "stop_reason": null,
+      "stop_sequence": null,
+      "stop_details": null,
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 187,
+        "cache_read_input_tokens": 26611,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 187
+        },
+        "output_tokens": 5,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+      },
+      "input_transformations": [],
+      "diagnostics": null,
+      "context_management": null
+    },
+    "parent_tool_use_id": null,
+    "session_id": "<id>",
+    "uuid": "<id>",
+    "timestamp": "2026-11-28T10:50:41.695Z",
+    "request_id": "req_011ChVCQtg7sNnrzcyzX46o1"
+  },
+  {
+    "duration_api_ms": 19925,
+    "stop_reason": "end_turn",
+    "session_id": "<id>",
+    "total_cost_usd": 0.0913699,
+    "usage": {
+      "input_tokens": 14,
+      "cache_creation_input_tokens": 11867,
+      "cache_read_input_tokens": 159239,
+      "output_tokens": 2795,
+      "output_tokens_details": {
+        "thinking_tokens": 129
+      },
+      "server_tool_use": {
+        "web_search_requests": 0,
+        "web_fetch_requests": 0
+      },
+      "service_tier": "standard",
+      "cache_creation": {
+        "ephemeral_1h_input_tokens": 11867,
+        "ephemeral_5m_input_tokens": 0
+      },
+      "inference_geo": "global",
+      "iterations": [],
+      "speed": "standard",
+      "fallback_credit": null
+    },
+    "modelUsage": {
+      "<model>": {
+        "inputTokens": 14,
+        "outputTokens": 2795,
+        "cacheReadInputTokens": 159239,
+        "cacheCreationInputTokens": 11867,
+        "webSearchRequests": 0,
+        "costUSD": 0.0913699,
+        "contextWindow": 1000000,
+        "maxOutputTokens": 128000,
+        "thinkingTokens": 129,
+        "cacheCreationEphemeral5mInputTokens": 0,
+        "cacheCreationEphemeral1hInputTokens": 11867,
+        "canonicalModel": "<model>",
+        "provider": "firstParty",
+        "costBasis": "list"
+      }
+    },
+    "permission_denials": [
+      {
+        "tool_name": "Bash",
+        "tool_use_id": "toolu_<id>",
+        "tool_input": {
+          "command": "cat > migrations/0002_bookings_workshop_status_index.sql <<'EOF'\n-- 0002_bookings_workshop_status_index.sql\n-- Speeds up the confirmed-seat counts per workshop.\nCREATE INDEX IF NOT EXISTS idx_bookings_workshop_status ON bookings (workshop_id, status);\nEOF\npython3 - <<'EOF'\np='app/db.py'\ns=open(p).read()\ns=s.replace('''CREATE TABLE IF NOT EXISTS audit_log''','''CREATE INDEX IF NOT EXISTS idx_bookings_workshop_status ON bookings (workshop_id, status);\nCREATE TABLE IF NOT EXISTS audit_log''',1)\nopen(p,'w').write(s)\nEOF\ncat > tests/test_migrations.py <<'EOF'\nimport sqlite3\nfrom pathlib import Path\n\nfrom app.main import create_app\n\nINDEX = \"idx_bookings_workshop_status\"\nMIGRATIONS = Path(__file__).resolve().parent.parent / \"migrations\"\n\n\ndef _index_columns(conn, name):\n    return [r[2] for r in conn.execute(f\"PRAGMA index_info({name})\")]\n\n\ndef test_migrations_create_index(tmp_path):\n    conn = sqlite3.connect(tmp_path / \"migrated.db\")\n    for path in sorted(MIGRATIONS.glob(\"*.sql\")):\n        conn.executescript(path.read_text())\n    row = conn.execute(\n        \"SELECT tbl_name FROM sqlite_master WHERE type = 'index' AND name = ?\", (INDEX,)\n    ).fetchone()\n    assert row == (\"bookings\",)\n    assert _index_columns(conn, INDEX) == [\"workshop_id\", \"status\"]\n    conn.close()\n\n\ndef test_fresh_app_has_index(tmp_path):\n    db_path = tmp_path / \"fresh.db\"\n    create_app(str(db_path))\n    conn = sqlite3.connect(db_path)\n    row = conn.execute(\n        \"SELECT tbl_name FROM sqlite_master WHERE type = 'index' AND name = ?\", (INDEX,)\n    ).fetchone()\n    assert row == (\"bookings\",)\n    assert _index_columns(conn, INDEX) == [\"workshop_id\", \"status\"]\n    conn.close()\nEOF\nuv run pytest -q 2>&1 | tail -8; uv run ruff check"
+        }
+      },
+      {
+        "tool_name": "Bash",
+        "tool_use_id": "toolu_<id>",
+        "tool_input": {
+          "command": "uv run pytest -q 2>&1 | tail -8; uv run ruff check"
+        }
+      },
+      {
+        "tool_name": "Bash",
+        "tool_use_id": "toolu_<id>",
+        "tool_input": {
+          "command": "uv run ruff check"
+        }
+      }
+    ],
+    "terminal_reason": "completed",
+    "fast_mode_state": "off",
+    "fast_mode_disabled_reason": "sdk_opt_in_required",
+    "subagent_stats": {
+      "spawned": 0,
+      "requested": {
+        "background": 0,
+        "foreground": 0,
+        "unset": 0
+      },
+      "started_in_background": 0,
+      "max_depth": 0,
+      "spawned_by_subagents": 0,
+      "completed": 0,
+      "failed": 0,
+      "killed": {
+        "parent": 0,
+        "user": 0,
+        "system": 0
+      },
+      "refused": {
+        "depth_limit": 0,
+        "concurrency_limit": 0,
+        "budget": 0
+      },
+      "by_type": {}
+    },
+    "safety_stops": 0,
+    "is_error": false,
+    "num_turns": 10,
+    "subtype": "success",
+    "api_error_status": null,
+    "result": "I added the index, but I couldn't run the lint, so that check is still open. The tests pass: `uv run pytest -q` printed `19 passed in 1.16s`. `uv run ruff check` needed an approval that wasn't granted, so it never ran.\n\n- **New migration:** `migrations/0002_bookings_workshop_status_index.sql` creates `idx_bookings_workshop_status` on `bookings (workshop_id, status)`. I didn't touch `0001`.\n- **Schema:** I added the same `CREATE INDEX IF NOT EXISTS` to `SCHEMA` in `app/db.py`, so a fresh database has the index.\n- **Existing databases:** `Database.__init__` runs `SCHEMA` on every start, and the statement is idempotent. An existing database therefore gets the index the next time the app starts. The app still doesn't run the migration files itself. Anyone applying migrations by hand gets it from `0002`.\n- **Tests:** `tests/test_migrations.py` has two tests.\n  - **Migrations test:** it applies every file in `migrations/` in order to an empty SQLite database. It then checks that the index is on `bookings` with columns `workshop_id, status`.\n  - **Fresh-app test:** it calls `create_app` on a new database and checks `sqlite_master` for the same index.\n\nPlease run `uv run ruff check` yourself, or approve it and I'll run it.",
+    "ttft_ms": 1719,
+    "type": "result",
+    "duration_ms": 25206,
+    "uuid": "<id>",
+    "ttft_stream_ms": 1140,
+    "time_to_request_ms": 334,
+    "first_content_frame_ms": 1141,
+    "queued_turn_count": 0,
+    "result_index": 0,
+    "model_usage_since_last_result": {
+      "<model>": {
+        "inputTokens": 14,
+        "outputTokens": 2795,
+        "cacheReadInputTokens": 159239,
+        "cacheCreationInputTokens": 11867,
+        "webSearchRequests": 0,
+        "costUSD": 0.0913699,
+        "contextWindow": 1000000,
+        "maxOutputTokens": 128000,
+        "thinkingTokens": 129,
+        "cacheCreationEphemeral5mInputTokens": 0,
+        "cacheCreationEphemeral1hInputTokens": 11867,
+        "canonicalModel": "<model>",
+        "provider": "firstParty",
+        "costBasis": "list"
+      }
+    }
+  }
+]

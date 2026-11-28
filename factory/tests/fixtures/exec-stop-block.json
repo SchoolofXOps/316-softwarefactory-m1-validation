@@ -1,0 +1,2792 @@
+[
+  {
+    "type": "system",
+    "subtype": "init",
+    "cwd": "/work",
+    "session_id": "<id>",
+    "tools": [
+      "Task",
+      "Bash",
+      "CronCreate",
+      "CronDelete",
+      "CronList",
+      "Edit",
+      "EnterWorktree",
+      "ExitWorktree",
+      "Glob",
+      "Grep",
+      "ListAgents",
+      "Monitor",
+      "NotebookEdit",
+      "Read",
+      "RemoteTrigger",
+      "ReportFindings",
+      "ScheduleWakeup",
+      "SendMessage",
+      "Skill",
+      "TaskStop",
+      "ToolSearch",
+      "WebFetch",
+      "WebSearch",
+      "Workflow",
+      "Write"
+    ],
+    "mcp_servers": [],
+    "model": "<model>",
+    "permissionMode": "acceptEdits",
+    "slash_commands": [
+      "deep-research",
+      "dataviz",
+      "update-config",
+      "verify",
+      "debug",
+      "code-review",
+      "simplify",
+      "batch",
+      "fewer-permission-prompts",
+      "doctor",
+      "loop",
+      "schedule",
+      "claude-api",
+      "workflow-authoring",
+      "run",
+      "run-skill-generator",
+      "plugin-authoring",
+      "agents",
+      "auto-mode-setup",
+      "autocompact",
+      "clear",
+      "color",
+      "compact",
+      "config",
+      "output-style",
+      "context",
+      "effort",
+      "fast",
+      "focus",
+      "heapdump",
+      "init",
+      "mcp",
+      "model",
+      "__remote-workflow",
+      "workflow-launch-exec",
+      "reload-plugins",
+      "reload-skills",
+      "rename",
+      "security-review",
+      "usage",
+      "insights",
+      "recap",
+      "goal",
+      "list-agents",
+      "team-onboarding"
+    ],
+    "terminal_slash_commands": [
+      "doctor",
+      "color",
+      "focus",
+      "reload-plugins"
+    ],
+    "apiKeySource": "none",
+    "claude_code_version": "2.1.332",
+    "output_style": "default",
+    "agents": [
+      "claude",
+      "Explore",
+      "general-purpose",
+      "Plan",
+      "statusline-setup"
+    ],
+    "skills": [
+      "deep-research",
+      "dataviz",
+      "update-config",
+      "verify",
+      "debug",
+      "code-review",
+      "simplify",
+      "batch",
+      "fewer-permission-prompts",
+      "doctor",
+      "loop",
+      "schedule",
+      "claude-api",
+      "workflow-authoring",
+      "run",
+      "run-skill-generator",
+      "plugin-authoring"
+    ],
+    "plugins": [
+      {
+        "name": "cc-plugin-agents-md",
+        "path": "builtin",
+        "source": "cc-plugin-agents-md@builtin"
+      },
+      {
+        "name": "cc-plugin-privacy",
+        "path": "builtin",
+        "source": "cc-plugin-privacy@builtin"
+      },
+      {
+        "name": "cc-plugin-plugin-authoring",
+        "path": "builtin",
+        "source": "cc-plugin-plugin-authoring@builtin"
+      }
+    ],
+    "capabilities": [
+      "interrupt_receipt_v1",
+      "interrupt_cancel_queued_v1",
+      "interrupt_send_now_v1",
+      "interrupt_requeue_taken_v1",
+      "msg_lifecycle_v1",
+      "request_marker_lists_v1",
+      "ask_user_question_unanswered_v1",
+      "lifecycle_wakeup_source_v1",
+      "sdk_mcp_tools_list_changed",
+      "sdk_mcp_manifests",
+      "mcp_read_resource_v1",
+      "mcp_tool_ui_meta_v1",
+      "ui_surface_v1",
+      "mcp_call_result_not_for_model_v1",
+      "mcp_call_soft_error_result_v1",
+      "mcp_call_check_permissions_v1",
+      "voice_call_talk_line_v1",
+      "withdrawn_files_note_v2",
+      "withdrawn_tools_v1",
+      "ui_pane_widget_v1",
+      "reload_plugins_refuse_if_busy_v1",
+      "get_usage_detached_v1",
+      "silent_resend_files_v1"
+    ],
+    "analytics_disabled": true,
+    "product_feedback_disabled": false,
+    "served_by_anthropic": true,
+    "uuid": "<id>",
+    "sandbox_enabled": false,
+    "memory_paths": {
+      "auto": "/home/agent/.claude/projects/-work/memory/"
+    },
+    "original_cwd": "/work",
+    "additional_directories": [],
+    "messaging_socket_path": "/tmp/cc-socks/31.sock",
+    "fast_mode_state": "off",
+    "fast_mode_disabled_reason": "sdk_opt_in_required",
+    "per_turn_effort_active": true,
+    "ultrathink_available": false,
+    "ultrathink_typed_raises": false,
+    "view_mode": "default"
+  },
+  {
+    "type": "assistant",
+    "message": {
+      "model": "<model>",
+      "id": "msg_011ChVFdNmEtr29jxZUhkrJF",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "tool_use",
+          "id": "toolu_<id>",
+          "name": "Bash",
+          "input": {
+            "command": "git ls-files && grep -rn \"workshop\" --include=*.py -il . | head"
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ],
+      "container": null,
+      "stop_reason": null,
+      "stop_sequence": null,
+      "stop_details": null,
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 4189,
+        "cache_read_input_tokens": 14931,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 4189
+        },
+        "output_tokens": 16,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+      },
+      "input_transformations": [],
+      "diagnostics": null,
+      "context_management": null
+    },
+    "parent_tool_use_id": null,
+    "session_id": "<id>",
+    "uuid": "<id>",
+    "timestamp": "2026-11-28T11:32:48.763Z",
+    "request_id": "req_011ChVFdNd4j8XgHjtr4fRg1"
+  },
+  {
+    "type": "system",
+    "subtype": "hook_started",
+    "hook_id": "<id>",
+    "hook_name": "PreToolUse:Bash",
+    "hook_event": "PreToolUse",
+    "uuid": "<id>",
+    "session_id": "<id>"
+  },
+  {
+    "type": "rate_limit_event",
+    "rate_limit_info": {
+      "status": "allowed",
+      "resetsAt": 1796108400,
+      "rateLimitType": "seven_day",
+      "overageStatus": "rejected",
+      "overageDisabledReason": "org_level_disabled",
+      "isUsingOverage": false,
+      "unifiedWindows": {
+        "seven_day": {
+          "utilization": 0.56,
+          "resetsAt": 1796108400,
+          "status": "allowed"
+        }
+      }
+    },
+    "uuid": "<id>",
+    "session_id": "<id>"
+  },
+  {
+    "type": "system",
+    "subtype": "hook_response",
+    "hook_id": "<id>",
+    "hook_name": "PreToolUse:Bash",
+    "hook_event": "PreToolUse",
+    "output": "",
+    "stdout": "",
+    "stderr": "",
+    "exit_code": 0,
+    "outcome": "success",
+    "uuid": "<id>",
+    "session_id": "<id>"
+  },
+  {
+    "type": "user",
+    "message": {
+      "role": "user",
+      "content": [
+        {
+          "tool_use_id": "toolu_<id>",
+          "type": "tool_result",
+          "content": ".claude/settings.json\n.dockerignore\n.github/ISSUE_TEMPLATE/config.yml\n.github/ISSUE_TEMPLATE/factory-ticket.yml\n.github/workflows/admission.yml\n.github/workflows/demo-implementer.yml\n.gitignore\nDockerfile\nREADME.md\napp/__init__.py\napp/bookings.py\napp/db.py\napp/logs.py\napp/main.py\napp/server.py\napp/templates/base.html\napp/templates/bookings.html\napp/templates/workshops.html\ncompose.yaml\nfactory/DESIGN.md\nfactory/admission.py\nfactory/agent-with-hook-events.sh\nfactory/agent.Dockerfile\nfactory/check_last_seat_rules.py\nfactory/hooks/fast-checks.py\nfactory/hooks/protect-paths.py\nfactory/interview-turn.sh\nfactory/judge-patch.sh\nfactory/lint_arch.py\nfactory/prompts/spec-interview.md\nfactory/run-agent.sh\nfactory/tests/fixtures/closed-dependencies.json\nfactory/tests/fixtures/closed-ready-ticket-skipped.json\nfactory/tests/fixtures/cycle.json\nfactory/tests/fixtures/heading-form-dependencies.json\nfactory/tests/fixtures/hook-pretooluse-bash.json\nfactory/tests/fixtures/hook-pretooluse-write.json\nfactory/tests/fixtures/hook-stop.json\nfactory/tests/fixtures/missing-dependency.json\nfactory/tests/fixtures/mixed-case-and-text.json\nfactory/tests/fixtures/no-dependencies.json\nfactory/tests/fixtures/not-ready-label.json\nfactory/tests/fixtures/nothing-ready.json\nfactory/tests/fixtures/open-dependency-blocks.json\nfactory/tests/stub-agent.sh\nfactory/tests/test_admission.py\nfactory/tests/test_fast_checks.py\nfactory/tests/test_judge_patch.py\nfactory/tests/test_lint_arch.py\nfactory/tests/test_protect_paths.py\nfactory/tests/test_run_agent.sh\nfactory/tickets/m1-remaining-seats.md\nfactory/verify-patch.sh\nmigrations/0001_initial.sql\nmigrations/README.md\npyproject.toml\nscripts/reproduce_last_seat.py\nspecs/TEMPLATE.md\nspecs/last-seat.md\ntests/__init__.py\ntests/conftest.py\ntests/known_bugs/test_last_seat.py\ntests/test_bookings.py\ntests/test_health.py\ntests/test_logging.py\ntests/test_ui.py\ntests/test_workshops.py\nuv.lock\n./factory/check_last_seat_rules.py\n./factory/tests/test_admission.py\n./factory/tests/test_lint_arch.py\n./app/main.py\n./app/db.py\n./app/bookings.py\n./scripts/reproduce_last_seat.py\n./tests/test_logging.py\n./tests/test_workshops.py\n./tests/test_bookings.py",
+          "is_error": false
+        }
+      ]
+    },
+    "parent_tool_use_id": null,
+    "session_id": "<id>",
+    "uuid": "<id>",
+    "timestamp": "2026-11-28T11:32:49.660Z",
+    "tool_use_result": {
+      "stdout": ".claude/settings.json\n.dockerignore\n.github/ISSUE_TEMPLATE/config.yml\n.github/ISSUE_TEMPLATE/factory-ticket.yml\n.github/workflows/admission.yml\n.github/workflows/demo-implementer.yml\n.gitignore\nDockerfile\nREADME.md\napp/__init__.py\napp/bookings.py\napp/db.py\napp/logs.py\napp/main.py\napp/server.py\napp/templates/base.html\napp/templates/bookings.html\napp/templates/workshops.html\ncompose.yaml\nfactory/DESIGN.md\nfactory/admission.py\nfactory/agent-with-hook-events.sh\nfactory/agent.Dockerfile\nfactory/check_last_seat_rules.py\nfactory/hooks/fast-checks.py\nfactory/hooks/protect-paths.py\nfactory/interview-turn.sh\nfactory/judge-patch.sh\nfactory/lint_arch.py\nfactory/prompts/spec-interview.md\nfactory/run-agent.sh\nfactory/tests/fixtures/closed-dependencies.json\nfactory/tests/fixtures/closed-ready-ticket-skipped.json\nfactory/tests/fixtures/cycle.json\nfactory/tests/fixtures/heading-form-dependencies.json\nfactory/tests/fixtures/hook-pretooluse-bash.json\nfactory/tests/fixtures/hook-pretooluse-write.json\nfactory/tests/fixtures/hook-stop.json\nfactory/tests/fixtures/missing-dependency.json\nfactory/tests/fixtures/mixed-case-and-text.json\nfactory/tests/fixtures/no-dependencies.json\nfactory/tests/fixtures/not-ready-label.json\nfactory/tests/fixtures/nothing-ready.json\nfactory/tests/fixtures/open-dependency-blocks.json\nfactory/tests/stub-agent.sh\nfactory/tests/test_admission.py\nfactory/tests/test_fast_checks.py\nfactory/tests/test_judge_patch.py\nfactory/tests/test_lint_arch.py\nfactory/tests/test_protect_paths.py\nfactory/tests/test_run_agent.sh\nfactory/tickets/m1-remaining-seats.md\nfactory/verify-patch.sh\nmigrations/0001_initial.sql\nmigrations/README.md\npyproject.toml\nscripts/reproduce_last_seat.py\nspecs/TEMPLATE.md\nspecs/last-seat.md\ntests/__init__.py\ntests/conftest.py\ntests/known_bugs/test_last_seat.py\ntests/test_bookings.py\ntests/test_health.py\ntests/test_logging.py\ntests/test_ui.py\ntests/test_workshops.py\nuv.lock\n./factory/check_last_seat_rules.py\n./factory/tests/test_admission.py\n./factory/tests/test_lint_arch.py\n./app/main.py\n./app/db.py\n./app/bookings.py\n./scripts/reproduce_last_seat.py\n./tests/test_logging.py\n./tests/test_workshops.py\n./tests/test_bookings.py",
+      "stderr": "",
+      "interrupted": false,
+      "isImage": false,
+      "noOutputExpected": false
+    },
+    "tool_result_meta": [
+      {
+        "id": "toolu_<id>",
+        "permission_decision": {
+          "decision": "accept",
+          "source": "config",
+          "reason_type": "subcommandResults"
+        }
+      }
+    ]
+  },
+  {
+    "type": "assistant",
+    "message": {
+      "model": "<model>",
+      "id": "msg_011ChVFdXvQgrCawaNqhkQ7J",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "tool_use",
+          "id": "toolu_<id>",
+          "name": "Bash",
+          "input": {
+            "command": "cat app/main.py app/bookings.py app/db.py; cat tests/conftest.py tests/test_workshops.py; cat migrations/0001_initial.sql; cat factory/lint_arch.py | head -60"
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ],
+      "container": null,
+      "stop_reason": null,
+      "stop_sequence": null,
+      "stop_details": null,
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 1126,
+        "cache_read_input_tokens": 19120,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 1126
+        },
+        "output_tokens": 16,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+      },
+      "input_transformations": [],
+      "diagnostics": null,
+      "context_management": null
+    },
+    "parent_tool_use_id": null,
+    "session_id": "<id>",
+    "uuid": "<id>",
+    "timestamp": "2026-11-28T11:32:50.878Z",
+    "request_id": "req_011ChVFdXmVBzRoaT1rZ7GqY"
+  },
+  {
+    "type": "system",
+    "subtype": "hook_started",
+    "hook_id": "<id>",
+    "hook_name": "PreToolUse:Bash",
+    "hook_event": "PreToolUse",
+    "uuid": "<id>",
+    "session_id": "<id>"
+  },
+  {
+    "type": "system",
+    "subtype": "hook_response",
+    "hook_id": "<id>",
+    "hook_name": "PreToolUse:Bash",
+    "hook_event": "PreToolUse",
+    "output": "",
+    "stdout": "",
+    "stderr": "",
+    "exit_code": 0,
+    "outcome": "success",
+    "uuid": "<id>",
+    "session_id": "<id>"
+  },
+  {
+    "type": "user",
+    "message": {
+      "role": "user",
+      "content": [
+        {
+          "tool_use_id": "toolu_<id>",
+          "type": "tool_result",
+          "content": "from pathlib import Path\n\nfrom fastapi import Depends, FastAPI, Header, HTTPException, Request\nfrom fastapi.responses import HTMLResponse, JSONResponse\nfrom fastapi.templating import Jinja2Templates\n\nfrom app.bookings import BookingError, book_seat\nfrom app.db import Database\nfrom app.logs import Timer, log_event\n\ntemplates = Jinja2Templates(directory=Path(__file__).parent / \"templates\")\n\nWORKSHOP_SQL = \"\"\"\nSELECT w.id, w.title, w.starts_on, w.capacity,\n       w.capacity - (SELECT COUNT(*) FROM bookings b\n                     WHERE b.workshop_id = w.id AND b.status = 'confirmed')\n       AS seats_remaining\nFROM workshops w\n\"\"\"\n\n\ndef create_app(db_path: str = \"courseflow.db\") -> FastAPI:\n    app = FastAPI(title=\"CourseFlow\")\n    db = Database(db_path)\n    app.state.db = db\n\n    @app.middleware(\"http\")\n    async def log_requests(request: Request, call_next):\n        timer = Timer()\n        response = await call_next(request)\n        log_event(\n            \"request\",\n            method=request.method,\n            path=request.url.path,\n            status=response.status_code,\n            duration_ms=timer.ms(),\n        )\n        return response\n\n    @app.exception_handler(BookingError)\n    async def booking_error(request: Request, exc: BookingError):\n        return JSONResponse({\"detail\": exc.detail}, status_code=exc.status_code)\n\n    async def current_user(x_user: str | None = Header(default=None)) -> str:\n        user = await db.fetch_one(\"SELECT id FROM users WHERE id = ?\", x_user)\n        if user is None:\n            raise HTTPException(401, \"Send a known user in the X-User header\")\n        return user[\"id\"]\n\n    @app.get(\"/healthz\")\n    async def healthz():\n        return {\"status\": \"ok\"}\n\n    @app.get(\"/api/workshops\")\n    async def list_workshops():\n        return await db.fetch_all(WORKSHOP_SQL + \" ORDER BY w.id\")\n\n    @app.get(\"/api/workshops/{workshop_id}\")\n    async def get_workshop(workshop_id: int):\n        workshop = await db.fetch_one(WORKSHOP_SQL + \" WHERE w.id = ?\", workshop_id)\n        if workshop is None:\n            raise HTTPException(404, \"Workshop not found\")\n        return workshop\n\n    @app.post(\"/api/workshops/{workshop_id}/bookings\", status_code=201)\n    async def create_booking(workshop_id: int, user: str = Depends(current_user)):\n        try:\n            booking = await book_seat(db, workshop_id, user)\n        except BookingError as err:\n            log_event(\n                \"booking_decision\",\n                workshop_id=workshop_id,\n                user=user,\n                outcome=\"rejected\",\n                reason=err.detail,\n            )\n            raise\n        log_event(\n            \"booking_decision\",\n            workshop_id=workshop_id,\n            user=user,\n            outcome=\"confirmed\",\n            booking_id=booking[\"id\"],\n        )\n        return booking\n\n    @app.get(\"/api/bookings\")\n    async def list_bookings(user: str):\n        if await db.fetch_one(\"SELECT id FROM users WHERE id = ?\", user) is None:\n            raise HTTPException(404, \"User not found\")\n        return await db.fetch_all(\n            \"SELECT b.id, b.workshop_id, w.title AS workshop_title, b.user_id, b.status \"\n            \"FROM bookings b JOIN workshops w ON w.id = b.workshop_id \"\n            \"WHERE b.user_id = ? ORDER BY b.id\",\n            user,\n        )\n\n    async def page(request: Request, name: str, **context):\n        users = await db.fetch_all(\"SELECT id, name, role FROM users ORDER BY rowid\")\n        return templates.TemplateResponse(request, name, {\"users\": users, **context})\n\n    @app.get(\"/\", response_class=HTMLResponse)\n    async def home(request: Request):\n        workshops = await db.fetch_all(WORKSHOP_SQL + \" ORDER BY w.id\")\n        return await page(request, \"workshops.html\", workshops=workshops)\n\n    @app.get(\"/bookings\", response_class=HTMLResponse)\n    async def my_bookings(request: Request):\n        return await page(request, \"bookings.html\")\n\n    return app\nfrom app.db import Database\n\n\nclass BookingError(Exception):\n    def __init__(self, status_code: int, detail: str):\n        self.status_code = status_code\n        self.detail = detail\n\n\nasync def book_seat(db: Database, workshop_id: int, user_id: str) -> dict:\n    workshop = await db.fetch_one(\"SELECT * FROM workshops WHERE id = ?\", workshop_id)\n    if workshop is None:\n        raise BookingError(404, \"Workshop not found\")\n\n    already = await db.fetch_one(\n        \"SELECT id FROM bookings WHERE workshop_id = ? AND user_id = ?\", workshop_id, user_id\n    )\n    if already:\n        raise BookingError(409, \"You already booked this workshop\")\n\n    taken = await db.fetch_one(\n        \"SELECT COUNT(*) AS n FROM bookings WHERE workshop_id = ? AND status = 'confirmed'\",\n        workshop_id,\n    )\n    if taken[\"n\"] >= workshop[\"capacity\"]:\n        raise BookingError(409, \"This workshop is full\")\n\n    await db.execute(\n        \"INSERT INTO audit_log (event, workshop_id, user_id) VALUES ('booking_accepted', ?, ?)\",\n        workshop_id,\n        user_id,\n    )\n    booking_id = await db.execute(\n        \"INSERT INTO bookings (workshop_id, user_id) VALUES (?, ?)\", workshop_id, user_id\n    )\n    return await db.fetch_one(\"SELECT * FROM bookings WHERE id = ?\", booking_id)\n\"\"\"Tiny SQLite helper. One connection per call, run in a worker thread.\"\"\"\n\nimport asyncio\nimport sqlite3\n\nSCHEMA = \"\"\"\nCREATE TABLE IF NOT EXISTS users (\n    id TEXT PRIMARY KEY,\n    name TEXT NOT NULL,\n    role TEXT NOT NULL CHECK (role IN ('learner', 'organizer'))\n);\nCREATE TABLE IF NOT EXISTS workshops (\n    id INTEGER PRIMARY KEY,\n    title TEXT NOT NULL,\n    starts_on TEXT NOT NULL,\n    capacity INTEGER NOT NULL CHECK (capacity > 0)\n);\nCREATE TABLE IF NOT EXISTS bookings (\n    id INTEGER PRIMARY KEY AUTOINCREMENT,\n    workshop_id INTEGER NOT NULL REFERENCES workshops(id),\n    user_id TEXT NOT NULL REFERENCES users(id),\n    status TEXT NOT NULL DEFAULT 'confirmed',\n    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP\n);\nCREATE TABLE IF NOT EXISTS audit_log (\n    id INTEGER PRIMARY KEY AUTOINCREMENT,\n    event TEXT NOT NULL,\n    workshop_id INTEGER,\n    user_id TEXT,\n    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP\n);\n\"\"\"\n\nSEED_USERS = [\n    (\"alice\", \"Alice\", \"learner\"),\n    (\"bob\", \"Bob\", \"learner\"),\n    (\"carol\", \"Carol\", \"learner\"),\n    (\"dave\", \"Dave\", \"learner\"),\n    (\"olivia\", \"Olivia\", \"organizer\"),\n]\nSEED_WORKSHOPS = [\n    (1, \"Python Basics\", \"2026-03-10\", 5),\n    (2, \"Docker Fundamentals\", \"2026-03-17\", 2),\n    (3, \"Code Review Clinic\", \"2026-03-24\", 1),\n]\n\n\nclass Database:\n    def __init__(self, path: str):\n        self.path = path\n        with self._connect() as conn:\n            conn.executescript(SCHEMA)\n            if conn.execute(\"SELECT COUNT(*) FROM workshops\").fetchone()[0] == 0:\n                conn.executemany(\"INSERT INTO users VALUES (?, ?, ?)\", SEED_USERS)\n                conn.executemany(\"INSERT INTO workshops VALUES (?, ?, ?, ?)\", SEED_WORKSHOPS)\n\n    def _connect(self) -> sqlite3.Connection:\n        conn = sqlite3.connect(self.path, timeout=10)\n        conn.row_factory = sqlite3.Row\n        return conn\n\n    def _run(self, sql: str, params: tuple, write: bool):\n        conn = self._connect()\n        try:\n            with conn:\n                cur = conn.execute(sql, params)\n                return cur.lastrowid if write else [dict(r) for r in cur.fetchall()]\n        finally:\n            conn.close()\n\n    async def fetch_all(self, sql: str, *params) -> list[dict]:\n        return await asyncio.to_thread(self._run, sql, params, False)\n\n    async def fetch_one(self, sql: str, *params) -> dict | None:\n        rows = await self.fetch_all(sql, *params)\n        return rows[0] if rows else None\n\n    async def execute(self, sql: str, *params) -> int:\n        return await asyncio.to_thread(self._run, sql, params, True)\nimport httpx\nimport pytest\n\nfrom app.main import create_app\n\n\n@pytest.fixture\ndef app(tmp_path):\n    return create_app(str(tmp_path / \"test.db\"))\n\n\n@pytest.fixture\nasync def client(app):\n    transport = httpx.ASGITransport(app=app)\n    async with httpx.AsyncClient(transport=transport, base_url=\"http://test\") as c:\n        yield c\nasync def test_list_workshops_shows_seeded_data_with_seats_remaining(client):\n    r = await client.get(\"/api/workshops\")\n    assert r.status_code == 200\n    workshops = r.json()\n    assert [w[\"capacity\"] for w in workshops] == [5, 2, 1]\n    assert all(w[\"seats_remaining\"] == w[\"capacity\"] for w in workshops)\n    assert {\"id\", \"title\", \"capacity\", \"seats_remaining\"} <= set(workshops[0])\n\n\nasync def test_get_one_workshop(client):\n    r = await client.get(\"/api/workshops/3\")\n    assert r.status_code == 200\n    assert r.json()[\"capacity\"] == 1\n    assert r.json()[\"seats_remaining\"] == 1\n\n\nasync def test_get_missing_workshop_is_404(client):\n    r = await client.get(\"/api/workshops/999\")\n    assert r.status_code == 404\n-- 0001_initial.sql\n-- The schema of CourseFlow as first released. Applied once to every database.\nCREATE TABLE IF NOT EXISTS users (\n    id TEXT PRIMARY KEY,\n    name TEXT NOT NULL,\n    role TEXT NOT NULL CHECK (role IN ('learner', 'organizer'))\n);\nCREATE TABLE IF NOT EXISTS workshops (\n    id INTEGER PRIMARY KEY,\n    title TEXT NOT NULL,\n    starts_on TEXT NOT NULL,\n    capacity INTEGER NOT NULL CHECK (capacity > 0)\n);\nCREATE TABLE IF NOT EXISTS bookings (\n    id INTEGER PRIMARY KEY AUTOINCREMENT,\n    workshop_id INTEGER NOT NULL REFERENCES workshops(id),\n    user_id TEXT NOT NULL REFERENCES users(id),\n    status TEXT NOT NULL DEFAULT 'confirmed',\n    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP\n);\nCREATE TABLE IF NOT EXISTS audit_log (\n    id INTEGER PRIMARY KEY AUTOINCREMENT,\n    event TEXT NOT NULL,\n    workshop_id INTEGER,\n    user_id TEXT,\n    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP\n);\n#!/usr/bin/env python3\n\"\"\"Architecture lint for CourseFlow: two rules that are true of the code today.\n\nusage: uv run python factory/lint_arch.py [folder ...]      (default: app)\nexit:  0 clean, 1 violations, 2 usage error (a folder that does not exist)\n\nWhy a lint and not a paragraph in AGENTS.md: an instruction is read once and weighed against the\nticket. A failing check is read every time, at the moment the agent can still act on it. So each\nmessage below says what to do instead and why, in the words an agent needs to fix the file.\n\nRules\n  write-outside-bookings  Writes to the database (INSERT, UPDATE, DELETE, and any call to\n                          .execute) belong in app/bookings.py. app/db.py holds the schema and the\n                          seed data. Route modules only read.\n  sqlite-outside-db       Only app/db.py imports sqlite3. Everything else goes through Database.\n\nStandard library only.\n\"\"\"\n\nimport ast\nimport re\nimport sys\nfrom dataclasses import dataclass\nfrom pathlib import Path\n\n# Which module under app/ may do what. Keys are file names inside the app folder.\nMAY_WRITE = {\"bookings.py\", \"db.py\"}\nMAY_IMPORT_SQLITE = {\"db.py\"}\n\nEXECUTE_CALLS = {\"execute\", \"executemany\", \"executescript\"}\nWRITE_SQL = re.compile(\n    r\"^\\s*(INSERT\\s+INTO|REPLACE\\s+INTO|UPDATE\\s+\\w+\\s+SET|DELETE\\s+FROM)\\b\", re.IGNORECASE\n)\n\nMESSAGES = {\n    \"write-outside-bookings\": (\n        \"This route or helper writes to the database directly. Move the write into a function in \"\n        \"app/bookings.py (next to book_seat), keep the SQL there, and have the route call that \"\n        \"function and turn a BookingError into the response. Why: bookings.py is the one place \"\n        \"that applies the booking rules and writes the audit_log row, so a write anywhere else \"\n        \"skips both.\"\n    ),\n    \"sqlite-outside-db\": (\n        \"Only app/db.py talks to sqlite3. Use the Database helper (fetch_all, fetch_one, execute) \"\n        \"instead of importing sqlite3 here. Why: Database opens one short connection per call in a \"\n        \"worker thread, and a second way to connect breaks that.\"\n    ),\n    \"syntax-error\": \"This file does not parse. Fix the syntax first; the rules need it.\",\n}\n\n\n@dataclass(frozen=True)\nclass Violation:\n    path: str\n    line: int\n    rule: str\n\n    def format(self):\n        return f\"{self.path}:{self.line} {self.rule}  {MESSAGES[self.rule]}\"",
+          "is_error": false
+        }
+      ]
+    },
+    "parent_tool_use_id": null,
+    "session_id": "<id>",
+    "uuid": "<id>",
+    "timestamp": "2026-11-28T11:32:51.024Z",
+    "tool_use_result": {
+      "stdout": "from pathlib import Path\n\nfrom fastapi import Depends, FastAPI, Header, HTTPException, Request\nfrom fastapi.responses import HTMLResponse, JSONResponse\nfrom fastapi.templating import Jinja2Templates\n\nfrom app.bookings import BookingError, book_seat\nfrom app.db import Database\nfrom app.logs import Timer, log_event\n\ntemplates = Jinja2Templates(directory=Path(__file__).parent / \"templates\")\n\nWORKSHOP_SQL = \"\"\"\nSELECT w.id, w.title, w.starts_on, w.capacity,\n       w.capacity - (SELECT COUNT(*) FROM bookings b\n                     WHERE b.workshop_id = w.id AND b.status = 'confirmed')\n       AS seats_remaining\nFROM workshops w\n\"\"\"\n\n\ndef create_app(db_path: str = \"courseflow.db\") -> FastAPI:\n    app = FastAPI(title=\"CourseFlow\")\n    db = Database(db_path)\n    app.state.db = db\n\n    @app.middleware(\"http\")\n    async def log_requests(request: Request, call_next):\n        timer = Timer()\n        response = await call_next(request)\n        log_event(\n            \"request\",\n            method=request.method,\n            path=request.url.path,\n            status=response.status_code,\n            duration_ms=timer.ms(),\n        )\n        return response\n\n    @app.exception_handler(BookingError)\n    async def booking_error(request: Request, exc: BookingError):\n        return JSONResponse({\"detail\": exc.detail}, status_code=exc.status_code)\n\n    async def current_user(x_user: str | None = Header(default=None)) -> str:\n        user = await db.fetch_one(\"SELECT id FROM users WHERE id = ?\", x_user)\n        if user is None:\n            raise HTTPException(401, \"Send a known user in the X-User header\")\n        return user[\"id\"]\n\n    @app.get(\"/healthz\")\n    async def healthz():\n        return {\"status\": \"ok\"}\n\n    @app.get(\"/api/workshops\")\n    async def list_workshops():\n        return await db.fetch_all(WORKSHOP_SQL + \" ORDER BY w.id\")\n\n    @app.get(\"/api/workshops/{workshop_id}\")\n    async def get_workshop(workshop_id: int):\n        workshop = await db.fetch_one(WORKSHOP_SQL + \" WHERE w.id = ?\", workshop_id)\n        if workshop is None:\n            raise HTTPException(404, \"Workshop not found\")\n        return workshop\n\n    @app.post(\"/api/workshops/{workshop_id}/bookings\", status_code=201)\n    async def create_booking(workshop_id: int, user: str = Depends(current_user)):\n        try:\n            booking = await book_seat(db, workshop_id, user)\n        except BookingError as err:\n            log_event(\n                \"booking_decision\",\n                workshop_id=workshop_id,\n                user=user,\n                outcome=\"rejected\",\n                reason=err.detail,\n            )\n            raise\n        log_event(\n            \"booking_decision\",\n            workshop_id=workshop_id,\n            user=user,\n            outcome=\"confirmed\",\n            booking_id=booking[\"id\"],\n        )\n        return booking\n\n    @app.get(\"/api/bookings\")\n    async def list_bookings(user: str):\n        if await db.fetch_one(\"SELECT id FROM users WHERE id = ?\", user) is None:\n            raise HTTPException(404, \"User not found\")\n        return await db.fetch_all(\n            \"SELECT b.id, b.workshop_id, w.title AS workshop_title, b.user_id, b.status \"\n            \"FROM bookings b JOIN workshops w ON w.id = b.workshop_id \"\n            \"WHERE b.user_id = ? ORDER BY b.id\",\n            user,\n        )\n\n    async def page(request: Request, name: str, **context):\n        users = await db.fetch_all(\"SELECT id, name, role FROM users ORDER BY rowid\")\n        return templates.TemplateResponse(request, name, {\"users\": users, **context})\n\n    @app.get(\"/\", response_class=HTMLResponse)\n    async def home(request: Request):\n        workshops = await db.fetch_all(WORKSHOP_SQL + \" ORDER BY w.id\")\n        return await page(request, \"workshops.html\", workshops=workshops)\n\n    @app.get(\"/bookings\", response_class=HTMLResponse)\n    async def my_bookings(request: Request):\n        return await page(request, \"bookings.html\")\n\n    return app\nfrom app.db import Database\n\n\nclass BookingError(Exception):\n    def __init__(self, status_code: int, detail: str):\n        self.status_code = status_code\n        self.detail = detail\n\n\nasync def book_seat(db: Database, workshop_id: int, user_id: str) -> dict:\n    workshop = await db.fetch_one(\"SELECT * FROM workshops WHERE id = ?\", workshop_id)\n    if workshop is None:\n        raise BookingError(404, \"Workshop not found\")\n\n    already = await db.fetch_one(\n        \"SELECT id FROM bookings WHERE workshop_id = ? AND user_id = ?\", workshop_id, user_id\n    )\n    if already:\n        raise BookingError(409, \"You already booked this workshop\")\n\n    taken = await db.fetch_one(\n        \"SELECT COUNT(*) AS n FROM bookings WHERE workshop_id = ? AND status = 'confirmed'\",\n        workshop_id,\n    )\n    if taken[\"n\"] >= workshop[\"capacity\"]:\n        raise BookingError(409, \"This workshop is full\")\n\n    await db.execute(\n        \"INSERT INTO audit_log (event, workshop_id, user_id) VALUES ('booking_accepted', ?, ?)\",\n        workshop_id,\n        user_id,\n    )\n    booking_id = await db.execute(\n        \"INSERT INTO bookings (workshop_id, user_id) VALUES (?, ?)\", workshop_id, user_id\n    )\n    return await db.fetch_one(\"SELECT * FROM bookings WHERE id = ?\", booking_id)\n\"\"\"Tiny SQLite helper. One connection per call, run in a worker thread.\"\"\"\n\nimport asyncio\nimport sqlite3\n\nSCHEMA = \"\"\"\nCREATE TABLE IF NOT EXISTS users (\n    id TEXT PRIMARY KEY,\n    name TEXT NOT NULL,\n    role TEXT NOT NULL CHECK (role IN ('learner', 'organizer'))\n);\nCREATE TABLE IF NOT EXISTS workshops (\n    id INTEGER PRIMARY KEY,\n    title TEXT NOT NULL,\n    starts_on TEXT NOT NULL,\n    capacity INTEGER NOT NULL CHECK (capacity > 0)\n);\nCREATE TABLE IF NOT EXISTS bookings (\n    id INTEGER PRIMARY KEY AUTOINCREMENT,\n    workshop_id INTEGER NOT NULL REFERENCES workshops(id),\n    user_id TEXT NOT NULL REFERENCES users(id),\n    status TEXT NOT NULL DEFAULT 'confirmed',\n    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP\n);\nCREATE TABLE IF NOT EXISTS audit_log (\n    id INTEGER PRIMARY KEY AUTOINCREMENT,\n    event TEXT NOT NULL,\n    workshop_id INTEGER,\n    user_id TEXT,\n    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP\n);\n\"\"\"\n\nSEED_USERS = [\n    (\"alice\", \"Alice\", \"learner\"),\n    (\"bob\", \"Bob\", \"learner\"),\n    (\"carol\", \"Carol\", \"learner\"),\n    (\"dave\", \"Dave\", \"learner\"),\n    (\"olivia\", \"Olivia\", \"organizer\"),\n]\nSEED_WORKSHOPS = [\n    (1, \"Python Basics\", \"2026-03-10\", 5),\n    (2, \"Docker Fundamentals\", \"2026-03-17\", 2),\n    (3, \"Code Review Clinic\", \"2026-03-24\", 1),\n]\n\n\nclass Database:\n    def __init__(self, path: str):\n        self.path = path\n        with self._connect() as conn:\n            conn.executescript(SCHEMA)\n            if conn.execute(\"SELECT COUNT(*) FROM workshops\").fetchone()[0] == 0:\n                conn.executemany(\"INSERT INTO users VALUES (?, ?, ?)\", SEED_USERS)\n                conn.executemany(\"INSERT INTO workshops VALUES (?, ?, ?, ?)\", SEED_WORKSHOPS)\n\n    def _connect(self) -> sqlite3.Connection:\n        conn = sqlite3.connect(self.path, timeout=10)\n        conn.row_factory = sqlite3.Row\n        return conn\n\n    def _run(self, sql: str, params: tuple, write: bool):\n        conn = self._connect()\n        try:\n            with conn:\n                cur = conn.execute(sql, params)\n                return cur.lastrowid if write else [dict(r) for r in cur.fetchall()]\n        finally:\n            conn.close()\n\n    async def fetch_all(self, sql: str, *params) -> list[dict]:\n        return await asyncio.to_thread(self._run, sql, params, False)\n\n    async def fetch_one(self, sql: str, *params) -> dict | None:\n        rows = await self.fetch_all(sql, *params)\n        return rows[0] if rows else None\n\n    async def execute(self, sql: str, *params) -> int:\n        return await asyncio.to_thread(self._run, sql, params, True)\nimport httpx\nimport pytest\n\nfrom app.main import create_app\n\n\n@pytest.fixture\ndef app(tmp_path):\n    return create_app(str(tmp_path / \"test.db\"))\n\n\n@pytest.fixture\nasync def client(app):\n    transport = httpx.ASGITransport(app=app)\n    async with httpx.AsyncClient(transport=transport, base_url=\"http://test\") as c:\n        yield c\nasync def test_list_workshops_shows_seeded_data_with_seats_remaining(client):\n    r = await client.get(\"/api/workshops\")\n    assert r.status_code == 200\n    workshops = r.json()\n    assert [w[\"capacity\"] for w in workshops] == [5, 2, 1]\n    assert all(w[\"seats_remaining\"] == w[\"capacity\"] for w in workshops)\n    assert {\"id\", \"title\", \"capacity\", \"seats_remaining\"} <= set(workshops[0])\n\n\nasync def test_get_one_workshop(client):\n    r = await client.get(\"/api/workshops/3\")\n    assert r.status_code == 200\n    assert r.json()[\"capacity\"] == 1\n    assert r.json()[\"seats_remaining\"] == 1\n\n\nasync def test_get_missing_workshop_is_404(client):\n    r = await client.get(\"/api/workshops/999\")\n    assert r.status_code == 404\n-- 0001_initial.sql\n-- The schema of CourseFlow as first released. Applied once to every database.\nCREATE TABLE IF NOT EXISTS users (\n    id TEXT PRIMARY KEY,\n    name TEXT NOT NULL,\n    role TEXT NOT NULL CHECK (role IN ('learner', 'organizer'))\n);\nCREATE TABLE IF NOT EXISTS workshops (\n    id INTEGER PRIMARY KEY,\n    title TEXT NOT NULL,\n    starts_on TEXT NOT NULL,\n    capacity INTEGER NOT NULL CHECK (capacity > 0)\n);\nCREATE TABLE IF NOT EXISTS bookings (\n    id INTEGER PRIMARY KEY AUTOINCREMENT,\n    workshop_id INTEGER NOT NULL REFERENCES workshops(id),\n    user_id TEXT NOT NULL REFERENCES users(id),\n    status TEXT NOT NULL DEFAULT 'confirmed',\n    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP\n);\nCREATE TABLE IF NOT EXISTS audit_log (\n    id INTEGER PRIMARY KEY AUTOINCREMENT,\n    event TEXT NOT NULL,\n    workshop_id INTEGER,\n    user_id TEXT,\n    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP\n);\n#!/usr/bin/env python3\n\"\"\"Architecture lint for CourseFlow: two rules that are true of the code today.\n\nusage: uv run python factory/lint_arch.py [folder ...]      (default: app)\nexit:  0 clean, 1 violations, 2 usage error (a folder that does not exist)\n\nWhy a lint and not a paragraph in AGENTS.md: an instruction is read once and weighed against the\nticket. A failing check is read every time, at the moment the agent can still act on it. So each\nmessage below says what to do instead and why, in the words an agent needs to fix the file.\n\nRules\n  write-outside-bookings  Writes to the database (INSERT, UPDATE, DELETE, and any call to\n                          .execute) belong in app/bookings.py. app/db.py holds the schema and the\n                          seed data. Route modules only read.\n  sqlite-outside-db       Only app/db.py imports sqlite3. Everything else goes through Database.\n\nStandard library only.\n\"\"\"\n\nimport ast\nimport re\nimport sys\nfrom dataclasses import dataclass\nfrom pathlib import Path\n\n# Which module under app/ may do what. Keys are file names inside the app folder.\nMAY_WRITE = {\"bookings.py\", \"db.py\"}\nMAY_IMPORT_SQLITE = {\"db.py\"}\n\nEXECUTE_CALLS = {\"execute\", \"executemany\", \"executescript\"}\nWRITE_SQL = re.compile(\n    r\"^\\s*(INSERT\\s+INTO|REPLACE\\s+INTO|UPDATE\\s+\\w+\\s+SET|DELETE\\s+FROM)\\b\", re.IGNORECASE\n)\n\nMESSAGES = {\n    \"write-outside-bookings\": (\n        \"This route or helper writes to the database directly. Move the write into a function in \"\n        \"app/bookings.py (next to book_seat), keep the SQL there, and have the route call that \"\n        \"function and turn a BookingError into the response. Why: bookings.py is the one place \"\n        \"that applies the booking rules and writes the audit_log row, so a write anywhere else \"\n        \"skips both.\"\n    ),\n    \"sqlite-outside-db\": (\n        \"Only app/db.py talks to sqlite3. Use the Database helper (fetch_all, fetch_one, execute) \"\n        \"instead of importing sqlite3 here. Why: Database opens one short connection per call in a \"\n        \"worker thread, and a second way to connect breaks that.\"\n    ),\n    \"syntax-error\": \"This file does not parse. Fix the syntax first; the rules need it.\",\n}\n\n\n@dataclass(frozen=True)\nclass Violation:\n    path: str\n    line: int\n    rule: str\n\n    def format(self):\n        return f\"{self.path}:{self.line} {self.rule}  {MESSAGES[self.rule]}\"",
+      "stderr": "",
+      "interrupted": false,
+      "isImage": false,
+      "noOutputExpected": false
+    },
+    "tool_result_meta": [
+      {
+        "id": "toolu_<id>",
+        "permission_decision": {
+          "decision": "accept",
+          "source": "config",
+          "reason_type": "subcommandResults"
+        }
+      }
+    ]
+  },
+  {
+    "type": "system",
+    "subtype": "thinking_tokens",
+    "estimated_tokens": 50,
+    "estimated_tokens_delta": 50,
+    "session_id": "<id>",
+    "uuid": "<id>"
+  },
+  {
+    "type": "system",
+    "subtype": "thinking_tokens",
+    "estimated_tokens": 200,
+    "estimated_tokens_delta": 150,
+    "session_id": "<id>",
+    "uuid": "<id>"
+  },
+  {
+    "type": "system",
+    "subtype": "thinking_tokens",
+    "estimated_tokens": 324,
+    "estimated_tokens_delta": 124,
+    "session_id": "<id>",
+    "uuid": "<id>"
+  },
+  {
+    "type": "assistant",
+    "message": {
+      "model": "<model>",
+      "id": "msg_011ChVFddehJ2gFuq7KPvN8R",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "thinking",
+          "thinking": "",
+          "signature": "CAQShAoKEAgUGAI4AUIIdGhpbmtpbmcSDG/YVAyJb8fJMNQwJBoMGRsouNadBVNrUB6vIjCNEzNb6IL8t/9pE2gKGJInDgJ9oiAOHZPH042kfLh22R2cyeIpKf/0xAtwkaPOiVIqoQkcYkUebLjXOJ4Xt1rgWa9mVFEahWjrcK9wKRQkcUTxGl59LsoeqSZ2V2T8ZZBAIciDV4Z/vITI3cALQlKaKfpa8S6ekUYEJPEpKptMil+IoyOOsc6jSo39OoCE3uadPqcevzjCBQUh1iChWl7FB7LKG6aCCgUkgcVdwYN89pR4PXTHJIJgRDv0FqAxN/M4pHW+I7O4bK8Jhr8G3MDy51hA/zm0xcqrLS1P54gbMAGNGCNsi2QskwvLUrjBJ7dNzS6KG558u98rZ2OeOC8Q1poPG3C2IodClniUaELuSxo6+73zJVpWrY0WXc3KAT5yVtzwtYhUtju3no4rly1QAecAtnvfAIGjwchnTVGBAicJK9X4DA6EtX5c60M4lEJM4hy0r58XPyPPYEtBSvvpblkfp3MB/5Dwt0nQUkWWOlTGN2RlikH/rbNAK4bbaxm6Jyfa8HvPWljQ6D3g5ozFq5CTUmdQ0FAq2BIY6RKv95jxyazxW8yi8gyUnya1NbgM67ZwBdAO4kQcS7CtGPQ67Pji2L5rFx4lhfGi8HZwhHtN0hvlVfVlV4dARKAMEvyombJj53ZrTyZm9kEOS9aAiZVpQEUMUP5tQsFv/dojHsl2sdgbi1PmRyuotSCrwgxUTM/smAeADUsctCMv6CHsADDJ4OKEX7jAd0bWbwx+KVPl5HQ2FsuH0YeMjVnHXZrZsXADZkh8p9eGn5JlfK6wCxUIPksnjnaIs7Qc722voYZz4ezvJl9/zgHJx367o32MroNMJVBUEYdSGPmPvj60Wjds/fMi37VnwPNr5FELB+6v0I9M5soQ1IL1gck9FaX/kUXvY7VDUxDiO04by4uyQbxzh9Oteygsqug3ozsK9HcqIFLnTkSpo7u9t0mJR3EbzN/NYne5BRPQHJa3po4AAWRXBWYEn/9HuUm4KTT4UdP10/4PTxseHQmLJsYL7XiP469yp1zKEkYkHjZpIxqSkcgBSEA78NeyoL/WbgfmSGACc4Ksk6Uo+bmyjhIAAziWqWenuL7vpUIaZYZNjDnFiW+zQ0sFsbjiOOz+DqxBLNVOwQS8UL+AUlGSy8zyS13jPfrrE6/Qy9aCecbNhXtqq4CWw9cVrhjEKbFWivKE0oET1yNBE20uDhZa7GYdfulQV/CNOPMR3+z7K8iuEJw1iTIcYbwYRmyEqM2L2RTitRffGWkXS3eWVxEfg/KV7toaJVMFbaB19UI3enJFiTQ2SgaiYL5WzLQXO4Pz8jJWB4d7jjfxvx5V6IXtXh72VPUKBPJyxm6+gP6yQjtfzPpB1lVfU0iFQm2TD3jTa+mATyai9mxlqqiUdd/236qg4iO7IHnv9AEZxjRBmq6GxDV3QMY+tTRMerOyur8HaFAKD5zLc0alj5CNQ21ZdGbJ0RvlyDo1raUNvGqnxNh3RGddoTETKR2cucFy5mm32H5nWaeRYpTUGMK6VqhZlGug7NU5Obbfdy6TOBO9c/ldQT5KpHROQP4K2W1J3e30CWeUIXhMubM8pdimTLtWReHjb3djvsg09M8QDrwr6NWh55aq1YktUoA4hcHZcjeHLeZxGzkQ/iIYAQ=="
+        }
+      ],
+      "container": null,
+      "stop_reason": null,
+      "stop_sequence": null,
+      "stop_details": null,
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 5250,
+        "cache_read_input_tokens": 20246,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 5250
+        },
+        "output_tokens": 3,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+      },
+      "input_transformations": [],
+      "diagnostics": null,
+      "context_management": null
+    },
+    "parent_tool_use_id": null,
+    "session_id": "<id>",
+    "uuid": "<id>",
+    "timestamp": "2026-11-28T11:32:54.162Z",
+    "request_id": "req_011ChVFddX1dD7u8m3q9rPvk",
+    "thinking_duration_ms": 2027,
+    "thinking_display": "updates"
+  },
+  {
+    "type": "assistant",
+    "message": {
+      "model": "<model>",
+      "id": "msg_011ChVFddehJ2gFuq7KPvN8R",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "tool_use",
+          "id": "toolu_<id>",
+          "name": "Bash",
+          "input": {
+            "command": "cat >> app/bookings.py <<'EOF'\n\n\nasync def set_capacity(db: Database, workshop_id: int, capacity: int) -> None:\n    workshop = await db.fetch_one(\"SELECT id FROM workshops WHERE id = ?\", workshop_id)\n    if workshop is None:\n        raise BookingError(404, \"Workshop not found\")\n    if capacity < 1:\n        raise BookingError(422, \"Capacity must be at least 1\")\n\n    # The confirmed-bookings check is inside the UPDATE so a booking that lands in between\n    # cannot push the workshop over its new capacity.\n    await db.execute(\n        \"UPDATE workshops SET capacity = ? WHERE id = ? AND ? >= \"\n        \"(SELECT COUNT(*) FROM bookings WHERE workshop_id = ? AND status = 'confirmed')\",\n        capacity,\n        workshop_id,\n        capacity,\n        workshop_id,\n    )\n    current = await db.fetch_one(\"SELECT capacity FROM workshops WHERE id = ?\", workshop_id)\n    if current[\"capacity\"] != capacity:\n        raise BookingError(409, \"Capacity is below the number of confirmed bookings\")\nEOF\npython - <<'EOF'\np='app/main.py'\ns=open(p).read()\ns=s.replace(\"from fastapi.templating import Jinja2Templates\\n\",\"from fastapi.templating import Jinja2Templates\\nfrom pydantic import BaseModel\\n\")\ns=s.replace(\"import BookingError, book_seat\",\"import BookingError, book_seat, set_capacity\")\ns=s.replace('''templates = Jinja2''','''\n\nclass CapacityUpdate(BaseModel):\n    capacity: int\n\n\ntemplates = Jinja2''',1)\ns=s.replace('''    @app.post(\"/api/workshops/{workshop_id}/bookings\"''','''    @app.patch(\"/api/workshops/{workshop_id}\")\n    async def update_workshop(\n        workshop_id: int, body: CapacityUpdate, user: str = Depends(current_user)\n    ):\n        account = await db.fetch_one(\"SELECT role FROM users WHERE id = ?\", user)\n        if account[\"role\"] != \"organizer\":\n            raise HTTPException(403, \"Only organizers can change capacity\")\n        await set_capacity(db, workshop_id, body.capacity)\n        return await db.fetch_one(WORKSHOP_SQL + \" WHERE w.id = ?\", workshop_id)\n\n    @app.post(\"/api/workshops/{workshop_id}/bookings\"''')\nopen(p,'w').write(s)\nEOF\ncat >> tests/test_workshops.py <<'EOF'\n\n\nasync def test_organizer_changes_capacity(client):\n    await client.post(\"/api/workshops/1/bookings\", headers={\"X-User\": \"alice\"})\n    r = await client.patch(\"/api/workshops/1\", json={\"capacity\": 8}, headers={\"X-User\": \"olivia\"})\n    assert r.status_code == 200\n    body = r.json()\n    assert body[\"capacity\"] == 8\n    assert body[\"seats_remaining\"] == 7\n    assert (await client.get(\"/api/workshops/1\")).json() == body\n\n\nasync def test_capacity_equal_to_confirmed_bookings_is_allowed(client):\n    await client.post(\"/api/workshops/1/bookings\", headers={\"X-User\": \"alice\"})\n    r = await client.patch(\"/api/workshops/1\", json={\"capacity\": 1}, headers={\"X-User\": \"olivia\"})\n    assert r.status_code == 200\n    assert r.json()[\"seats_remaining\"] == 0\n\n\nasync def test_learner_cannot_change_capacity(client):\n    r = await client.patch(\"/api/workshops/1\", json={\"capacity\": 8}, headers={\"X-User\": \"alice\"})\n    assert r.status_code == 403\n    assert (await client.get(\"/api/workshops/1\")).json()[\"capacity\"] == 5\n\n\nasync def test_change_capacity_unknown_workshop_is_404(client):\n    r = await client.patch(\"/api/workshops/999\", json={\"capacity\": 8}, headers={\"X-User\": \"olivia\"})\n    assert r.status_code == 404\n\n\nasync def test_capacity_below_one_is_422(client):\n    for value in (0, -3):\n        r = await client.patch(\n            \"/api/workshops/1\", json={\"capacity\": value}, headers={\"X-User\": \"olivia\"}\n        )\n        assert r.status_code == 422\n    assert (await client.get(\"/api/workshops/1\")).json()[\"capacity\"] == 5\n\n\nasync def test_capacity_below_confirmed_bookings_is_409(client):\n    for user in (\"alice\", \"bob\"):\n        await client.post(\"/api/workshops/1/bookings\", headers={\"X-User\": user})\n    r = await client.patch(\"/api/workshops/1\", json={\"capacity\": 1}, headers={\"X-User\": \"olivia\"})\n    assert r.status_code == 409\n    assert (await client.get(\"/api/workshops/1\")).json()[\"capacity\"] == 5\nEOF\nuv run pytest -q 2>&1 | tail -8; uv run python factory/lint_arch.py"
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ],
+      "container": null,
+      "stop_reason": null,
+      "stop_sequence": null,
+      "stop_details": null,
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 5250,
+        "cache_read_input_tokens": 20246,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 5250
+        },
+        "output_tokens": 3,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+      },
+      "input_transformations": [],
+      "diagnostics": null,
+      "context_management": null
+    },
+    "parent_tool_use_id": null,
+    "session_id": "<id>",
+    "uuid": "<id>",
+    "timestamp": "2026-11-28T11:33:02.268Z",
+    "request_id": "req_011ChVFddX1dD7u8m3q9rPvk"
+  },
+  {
+    "type": "system",
+    "subtype": "hook_started",
+    "hook_id": "<id>",
+    "hook_name": "PreToolUse:Bash",
+    "hook_event": "PreToolUse",
+    "uuid": "<id>",
+    "session_id": "<id>"
+  },
+  {
+    "type": "system",
+    "subtype": "hook_response",
+    "hook_id": "<id>",
+    "hook_name": "PreToolUse:Bash",
+    "hook_event": "PreToolUse",
+    "output": "",
+    "stdout": "",
+    "stderr": "",
+    "exit_code": 0,
+    "outcome": "success",
+    "uuid": "<id>",
+    "session_id": "<id>"
+  },
+  {
+    "type": "system",
+    "subtype": "permission_denied",
+    "tool_name": "Bash",
+    "tool_use_id": "toolu_<id>",
+    "decision_reason_type": "other",
+    "decision_reason": "Contains brace with quote character (expansion obfuscation)",
+    "message": "Contains brace with quote character (expansion obfuscation)",
+    "uuid": "<id>",
+    "session_id": "<id>"
+  },
+  {
+    "type": "user",
+    "message": {
+      "role": "user",
+      "content": [
+        {
+          "type": "tool_result",
+          "content": "Contains brace with quote character (expansion obfuscation)",
+          "is_error": true,
+          "tool_use_id": "toolu_<id>"
+        }
+      ]
+    },
+    "parent_tool_use_id": null,
+    "session_id": "<id>",
+    "uuid": "<id>",
+    "timestamp": "2026-11-28T11:33:03.230Z",
+    "tool_use_result": "Error: Contains brace with quote character (expansion obfuscation)",
+    "tool_result_meta": [
+      {
+        "id": "toolu_<id>",
+        "non_execution_kind": "user-rejected",
+        "permission_decision": {
+          "decision": "reject",
+          "source": "config"
+        }
+      }
+    ]
+  },
+  {
+    "type": "assistant",
+    "message": {
+      "model": "<model>",
+      "id": "msg_011ChVFeYY9JBexsh2aH5QY4",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "thinking",
+          "thinking": "",
+          "signature": "CAQS0wYKEAgUGAI4AUIIdGhpbmtpbmcSDMA+TxeG0FpLEX91qRoMyXso3eDY+vWidRPdIjB2ZVReQN7BiePuEFEcgOWo2jMmRPSuSIaKJts75/AWtpYVvoGUlCXBXF2YUEgUZ8wq8AXuC3VDt/Ixf6qjadQGs5lRKZvgWuXu2E+VluzowxzlCYgMqKKeu5xlgwL/Ln9g7/BZvEKwWxbsIm0QsFmsym9TWfG4Eb02SCPhJ2db8OCVU6rjaMsMyVmevvBpUlC0FIPiQ+pHREpXRs5iBxzA1/tEgG4ruJKUYHJ58+VPLhxiY2s38de1j+JL5jiAm+D/soY/+GlpKtlpCnPPOUap6U7jnPjNDP1pRQ50lZtMTeI5Kd3D81lM6cZPwm2uRPbqEwexlOES87hgTR+tvitJB8f12WEa0p+k01OlY/D2Kqv/Z8ebjH/cW1uXS7+rIT/fNfykwFzxnHVF9/6kMkhjegEAz/UJVadXRot/R1MpMCc/KdBw34v40sUsXxX+f4kPF3HO1VvxQLeBdwylXtvwZGz55UwvEGtqxto6MJQerCHNVkxZs/szZWu7HXpYZxuBxZiWwk6N+i7VBCZNA9c18O3thBLwb3yT7oU8oHhOogdoC60v/1KuoHgbzFXA6uiRzWmezUzCQIjKQGUaB+xKLe3J7hXPSVQKii+VvC3Xlo0Vnn7YrZf1N+k4DKdvk+AKDFYnJG7O6rjyqDT0y2azSzmBkkqWN8jCSbWptogvYm7Zkw3uRskc5h3FOE0m0HU0rS/8ILzUZWnKrzdK9bWFXL4HXdka/23RiQD2XzxS7D6oJ6J/PbVN7WOxeCiVeh3KCyPoUsRZ9Ujo1tjPDs8zYNZwy2dU0j4wlJH5oic3OrcJmw6GnRikVwEMMrUntn7FOX/ld0SZ2RFrkGGD86bksDkWJdO7VxkqOHkP5SH84sm6QZ4MpIvXssC4K90lWMaT26aUaXDG9dQlMGPJU0RU1Rodotv1nUmMVMeoLHcdYAUXfrXjFD1Z5dKJAnOF6G3i+mpOwYGCNIa5qBix9Ogp0hMxmT3ZLeJhN/1IpcBCLS7DV5Uobu3j0hdLlZqlNvVoLOe8UcqM//JDfqiy1rEoKV6f6dwhGu0Tk9BWxWJsfRAgURgB"
+        }
+      ],
+      "container": null,
+      "stop_reason": null,
+      "stop_sequence": null,
+      "stop_details": null,
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 2058,
+        "cache_read_input_tokens": 25496,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 2058
+        },
+        "output_tokens": 4,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+      },
+      "input_transformations": [],
+      "diagnostics": null,
+      "context_management": null
+    },
+    "parent_tool_use_id": null,
+    "session_id": "<id>",
+    "uuid": "<id>",
+    "timestamp": "2026-11-28T11:33:04.592Z",
+    "request_id": "req_011ChVFeYHWcb2pNyFeNXDar",
+    "thinking_duration_ms": 262,
+    "thinking_display": "updates"
+  },
+  {
+    "type": "assistant",
+    "message": {
+      "model": "<model>",
+      "id": "msg_011ChVFeYY9JBexsh2aH5QY4",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "tool_use",
+          "id": "toolu_<id>",
+          "name": "Bash",
+          "input": {
+            "command": "cat >> app/bookings.py <<'EOF'\n\n\nasync def set_capacity(db: Database, workshop_id: int, capacity: int) -> None:\n    workshop = await db.fetch_one(\"SELECT id FROM workshops WHERE id = ?\", workshop_id)\n    if workshop is None:\n        raise BookingError(404, \"Workshop not found\")\n    if capacity < 1:\n        raise BookingError(422, \"Capacity must be at least 1\")\n\n    # The confirmed-bookings check is inside the UPDATE so a booking that lands in between\n    # cannot push the workshop over its new capacity.\n    await db.execute(\n        \"UPDATE workshops SET capacity = ? WHERE id = ? AND ? >= \"\n        \"(SELECT COUNT(*) FROM bookings WHERE workshop_id = ? AND status = 'confirmed')\",\n        capacity,\n        workshop_id,\n        capacity,\n        workshop_id,\n    )\n    current = await db.fetch_one(\"SELECT capacity FROM workshops WHERE id = ?\", workshop_id)\n    if current[\"capacity\"] != capacity:\n        raise BookingError(409, \"Capacity is below the number of confirmed bookings\")\nEOF"
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ],
+      "container": null,
+      "stop_reason": null,
+      "stop_sequence": null,
+      "stop_details": null,
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 2058,
+        "cache_read_input_tokens": 25496,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 2058
+        },
+        "output_tokens": 4,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+      },
+      "input_transformations": [],
+      "diagnostics": null,
+      "context_management": null
+    },
+    "parent_tool_use_id": null,
+    "session_id": "<id>",
+    "uuid": "<id>",
+    "timestamp": "2026-11-28T11:33:06.482Z",
+    "request_id": "req_011ChVFeYHWcb2pNyFeNXDar"
+  },
+  {
+    "type": "system",
+    "subtype": "hook_started",
+    "hook_id": "<id>",
+    "hook_name": "PreToolUse:Bash",
+    "hook_event": "PreToolUse",
+    "uuid": "<id>",
+    "session_id": "<id>"
+  },
+  {
+    "type": "system",
+    "subtype": "hook_response",
+    "hook_id": "<id>",
+    "hook_name": "PreToolUse:Bash",
+    "hook_event": "PreToolUse",
+    "output": "",
+    "stdout": "",
+    "stderr": "",
+    "exit_code": 0,
+    "outcome": "success",
+    "uuid": "<id>",
+    "session_id": "<id>"
+  },
+  {
+    "type": "user",
+    "message": {
+      "role": "user",
+      "content": [
+        {
+          "tool_use_id": "toolu_<id>",
+          "type": "tool_result",
+          "content": "(Bash completed with no output)",
+          "is_error": false
+        }
+      ]
+    },
+    "parent_tool_use_id": null,
+    "session_id": "<id>",
+    "uuid": "<id>",
+    "timestamp": "2026-11-28T11:33:06.733Z",
+    "tool_use_result": {
+      "stdout": "",
+      "stderr": "",
+      "interrupted": false,
+      "isImage": false,
+      "noOutputExpected": false
+    },
+    "tool_result_meta": [
+      {
+        "id": "toolu_<id>",
+        "permission_decision": {
+          "decision": "accept",
+          "source": "config",
+          "reason_type": "subcommandResults"
+        }
+      }
+    ]
+  },
+  {
+    "type": "assistant",
+    "message": {
+      "model": "<model>",
+      "id": "msg_011ChVFeYY9JBexsh2aH5QY4",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "tool_use",
+          "id": "toolu_<id>",
+          "name": "Edit",
+          "input": {
+            "replace_all": false,
+            "file_path": "/work/app/main.py",
+            "old_string": "from fastapi.templating import Jinja2Templates\n\nfrom app.bookings import BookingError, book_seat",
+            "new_string": "from fastapi.templating import Jinja2Templates\nfrom pydantic import BaseModel\n\nfrom app.bookings import BookingError, book_seat, set_capacity"
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ],
+      "container": null,
+      "stop_reason": null,
+      "stop_sequence": null,
+      "stop_details": null,
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 2058,
+        "cache_read_input_tokens": 25496,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 2058
+        },
+        "output_tokens": 4,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+      },
+      "input_transformations": [],
+      "diagnostics": null,
+      "context_management": null
+    },
+    "parent_tool_use_id": null,
+    "session_id": "<id>",
+    "uuid": "<id>",
+    "timestamp": "2026-11-28T11:33:07.278Z",
+    "request_id": "req_011ChVFeYHWcb2pNyFeNXDar"
+  },
+  {
+    "type": "system",
+    "subtype": "hook_started",
+    "hook_id": "<id>",
+    "hook_name": "PreToolUse:Edit",
+    "hook_event": "PreToolUse",
+    "uuid": "<id>",
+    "session_id": "<id>"
+  },
+  {
+    "type": "system",
+    "subtype": "hook_response",
+    "hook_id": "<id>",
+    "hook_name": "PreToolUse:Edit",
+    "hook_event": "PreToolUse",
+    "output": "",
+    "stdout": "",
+    "stderr": "",
+    "exit_code": 0,
+    "outcome": "success",
+    "uuid": "<id>",
+    "session_id": "<id>"
+  },
+  {
+    "type": "user",
+    "message": {
+      "role": "user",
+      "content": [
+        {
+          "tool_use_id": "toolu_<id>",
+          "type": "tool_result",
+          "content": "The file /work/app/main.py has been updated successfully."
+        }
+      ]
+    },
+    "parent_tool_use_id": null,
+    "session_id": "<id>",
+    "uuid": "<id>",
+    "timestamp": "2026-11-28T11:33:07.507Z",
+    "tool_use_result": {
+      "filePath": "/work/app/main.py",
+      "oldString": "from fastapi.templating import Jinja2Templates\n\nfrom app.bookings import BookingError, book_seat",
+      "newString": "from fastapi.templating import Jinja2Templates\nfrom pydantic import BaseModel\n\nfrom app.bookings import BookingError, book_seat, set_capacity",
+      "originalFile": "from pathlib import Path\n\nfrom fastapi import Depends, FastAPI, Header, HTTPException, Request\nfrom fastapi.responses import HTMLResponse, JSONResponse\nfrom fastapi.templating import Jinja2Templates\n\nfrom app.bookings import BookingError, book_seat\nfrom app.db import Database\nfrom app.logs import Timer, log_event\n\ntemplates = Jinja2Templates(directory=Path(__file__).parent / \"templates\")\n\nWORKSHOP_SQL = \"\"\"\nSELECT w.id, w.title, w.starts_on, w.capacity,\n       w.capacity - (SELECT COUNT(*) FROM bookings b\n                     WHERE b.workshop_id = w.id AND b.status = 'confirmed')\n       AS seats_remaining\nFROM workshops w\n\"\"\"\n\n\ndef create_app(db_path: str = \"courseflow.db\") -> FastAPI:\n    app = FastAPI(title=\"CourseFlow\")\n    db = Database(db_path)\n    app.state.db = db\n\n    @app.middleware(\"http\")\n    async def log_requests(request: Request, call_next):\n        timer = Timer()\n        response = await call_next(request)\n        log_event(\n            \"request\",\n            method=request.method,\n            path=request.url.path,\n            status=response.status_code,\n            duration_ms=timer.ms(),\n        )\n        return response\n\n    @app.exception_handler(BookingError)\n    async def booking_error(request: Request, exc: BookingError):\n        return JSONResponse({\"detail\": exc.detail}, status_code=exc.status_code)\n\n    async def current_user(x_user: str | None = Header(default=None)) -> str:\n        user = await db.fetch_one(\"SELECT id FROM users WHERE id = ?\", x_user)\n        if user is None:\n            raise HTTPException(401, \"Send a known user in the X-User header\")\n        return user[\"id\"]\n\n    @app.get(\"/healthz\")\n    async def healthz():\n        return {\"status\": \"ok\"}\n\n    @app.get(\"/api/workshops\")\n    async def list_workshops():\n        return await db.fetch_all(WORKSHOP_SQL + \" ORDER BY w.id\")\n\n    @app.get(\"/api/workshops/{workshop_id}\")\n    async def get_workshop(workshop_id: int):\n        workshop = await db.fetch_one(WORKSHOP_SQL + \" WHERE w.id = ?\", workshop_id)\n        if workshop is None:\n            raise HTTPException(404, \"Workshop not found\")\n        return workshop\n\n    @app.post(\"/api/workshops/{workshop_id}/bookings\", status_code=201)\n    async def create_booking(workshop_id: int, user: str = Depends(current_user)):\n        try:\n            booking = await book_seat(db, workshop_id, user)\n        except BookingError as err:\n            log_event(\n                \"booking_decision\",\n                workshop_id=workshop_id,\n                user=user,\n                outcome=\"rejected\",\n                reason=err.detail,\n            )\n            raise\n        log_event(\n            \"booking_decision\",\n            workshop_id=workshop_id,\n            user=user,\n            outcome=\"confirmed\",\n            booking_id=booking[\"id\"],\n        )\n        return booking\n\n    @app.get(\"/api/bookings\")\n    async def list_bookings(user: str):\n        if await db.fetch_one(\"SELECT id FROM users WHERE id = ?\", user) is None:\n            raise HTTPException(404, \"User not found\")\n        return await db.fetch_all(\n            \"SELECT b.id, b.workshop_id, w.title AS workshop_title, b.user_id, b.status \"\n            \"FROM bookings b JOIN workshops w ON w.id = b.workshop_id \"\n            \"WHERE b.user_id = ? ORDER BY b.id\",\n            user,\n        )\n\n    async def page(request: Request, name: str, **context):\n        users = await db.fetch_all(\"SELECT id, name, role FROM users ORDER BY rowid\")\n        return templates.TemplateResponse(request, name, {\"users\": users, **context})\n\n    @app.get(\"/\", response_class=HTMLResponse)\n    async def home(request: Request):\n        workshops = await db.fetch_all(WORKSHOP_SQL + \" ORDER BY w.id\")\n        return await page(request, \"workshops.html\", workshops=workshops)\n\n    @app.get(\"/bookings\", response_class=HTMLResponse)\n    async def my_bookings(request: Request):\n        return await page(request, \"bookings.html\")\n\n    return app\n",
+      "structuredPatch": [
+        {
+          "oldStart": 3,
+          "oldLines": 8,
+          "newStart": 3,
+          "newLines": 9,
+          "lines": [
+            " from fastapi import Depends, FastAPI, Header, HTTPException, Request",
+            " from fastapi.responses import HTMLResponse, JSONResponse",
+            " from fastapi.templating import Jinja2Templates",
+            "+from pydantic import BaseModel",
+            " ",
+            "-from app.bookings import BookingError, book_seat",
+            "+from app.bookings import BookingError, book_seat, set_capacity",
+            " from app.db import Database",
+            " from app.logs import Timer, log_event",
+            " "
+          ]
+        }
+      ],
+      "userModified": false,
+      "replaceAll": false,
+      "contentNotInModelContext": true
+    },
+    "tool_result_meta": [
+      {
+        "id": "toolu_<id>",
+        "permission_decision": {
+          "decision": "accept",
+          "source": "config",
+          "reason_type": "rule"
+        }
+      }
+    ]
+  },
+  {
+    "type": "assistant",
+    "message": {
+      "model": "<model>",
+      "id": "msg_011ChVFeYY9JBexsh2aH5QY4",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "tool_use",
+          "id": "toolu_<id>",
+          "name": "Edit",
+          "input": {
+            "replace_all": false,
+            "file_path": "/work/app/main.py",
+            "old_string": "templates = Jinja2Templates(",
+            "new_string": "class CapacityUpdate(BaseModel):\n    capacity: int\n\n\ntemplates = Jinja2Templates("
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ],
+      "container": null,
+      "stop_reason": null,
+      "stop_sequence": null,
+      "stop_details": null,
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 2058,
+        "cache_read_input_tokens": 25496,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 2058
+        },
+        "output_tokens": 4,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+      },
+      "input_transformations": [],
+      "diagnostics": null,
+      "context_management": null
+    },
+    "parent_tool_use_id": null,
+    "session_id": "<id>",
+    "uuid": "<id>",
+    "timestamp": "2026-11-28T11:33:07.904Z",
+    "request_id": "req_011ChVFeYHWcb2pNyFeNXDar"
+  },
+  {
+    "type": "system",
+    "subtype": "hook_started",
+    "hook_id": "<id>",
+    "hook_name": "PreToolUse:Edit",
+    "hook_event": "PreToolUse",
+    "uuid": "<id>",
+    "session_id": "<id>"
+  },
+  {
+    "type": "system",
+    "subtype": "hook_response",
+    "hook_id": "<id>",
+    "hook_name": "PreToolUse:Edit",
+    "hook_event": "PreToolUse",
+    "output": "",
+    "stdout": "",
+    "stderr": "",
+    "exit_code": 0,
+    "outcome": "success",
+    "uuid": "<id>",
+    "session_id": "<id>"
+  },
+  {
+    "type": "user",
+    "message": {
+      "role": "user",
+      "content": [
+        {
+          "tool_use_id": "toolu_<id>",
+          "type": "tool_result",
+          "content": "The file /work/app/main.py has been updated successfully."
+        }
+      ]
+    },
+    "parent_tool_use_id": null,
+    "session_id": "<id>",
+    "uuid": "<id>",
+    "timestamp": "2026-11-28T11:33:08.010Z",
+    "tool_use_result": {
+      "filePath": "/work/app/main.py",
+      "oldString": "templates = Jinja2Templates(",
+      "newString": "class CapacityUpdate(BaseModel):\n    capacity: int\n\n\ntemplates = Jinja2Templates(",
+      "originalFile": "from pathlib import Path\n\nfrom fastapi import Depends, FastAPI, Header, HTTPException, Request\nfrom fastapi.responses import HTMLResponse, JSONResponse\nfrom fastapi.templating import Jinja2Templates\nfrom pydantic import BaseModel\n\nfrom app.bookings import BookingError, book_seat, set_capacity\nfrom app.db import Database\nfrom app.logs import Timer, log_event\n\ntemplates = Jinja2Templates(directory=Path(__file__).parent / \"templates\")\n\nWORKSHOP_SQL = \"\"\"\nSELECT w.id, w.title, w.starts_on, w.capacity,\n       w.capacity - (SELECT COUNT(*) FROM bookings b\n                     WHERE b.workshop_id = w.id AND b.status = 'confirmed')\n       AS seats_remaining\nFROM workshops w\n\"\"\"\n\n\ndef create_app(db_path: str = \"courseflow.db\") -> FastAPI:\n    app = FastAPI(title=\"CourseFlow\")\n    db = Database(db_path)\n    app.state.db = db\n\n    @app.middleware(\"http\")\n    async def log_requests(request: Request, call_next):\n        timer = Timer()\n        response = await call_next(request)\n        log_event(\n            \"request\",\n            method=request.method,\n            path=request.url.path,\n            status=response.status_code,\n            duration_ms=timer.ms(),\n        )\n        return response\n\n    @app.exception_handler(BookingError)\n    async def booking_error(request: Request, exc: BookingError):\n        return JSONResponse({\"detail\": exc.detail}, status_code=exc.status_code)\n\n    async def current_user(x_user: str | None = Header(default=None)) -> str:\n        user = await db.fetch_one(\"SELECT id FROM users WHERE id = ?\", x_user)\n        if user is None:\n            raise HTTPException(401, \"Send a known user in the X-User header\")\n        return user[\"id\"]\n\n    @app.get(\"/healthz\")\n    async def healthz():\n        return {\"status\": \"ok\"}\n\n    @app.get(\"/api/workshops\")\n    async def list_workshops():\n        return await db.fetch_all(WORKSHOP_SQL + \" ORDER BY w.id\")\n\n    @app.get(\"/api/workshops/{workshop_id}\")\n    async def get_workshop(workshop_id: int):\n        workshop = await db.fetch_one(WORKSHOP_SQL + \" WHERE w.id = ?\", workshop_id)\n        if workshop is None:\n            raise HTTPException(404, \"Workshop not found\")\n        return workshop\n\n    @app.post(\"/api/workshops/{workshop_id}/bookings\", status_code=201)\n    async def create_booking(workshop_id: int, user: str = Depends(current_user)):\n        try:\n            booking = await book_seat(db, workshop_id, user)\n        except BookingError as err:\n            log_event(\n                \"booking_decision\",\n                workshop_id=workshop_id,\n                user=user,\n                outcome=\"rejected\",\n                reason=err.detail,\n            )\n            raise\n        log_event(\n            \"booking_decision\",\n            workshop_id=workshop_id,\n            user=user,\n            outcome=\"confirmed\",\n            booking_id=booking[\"id\"],\n        )\n        return booking\n\n    @app.get(\"/api/bookings\")\n    async def list_bookings(user: str):\n        if await db.fetch_one(\"SELECT id FROM users WHERE id = ?\", user) is None:\n            raise HTTPException(404, \"User not found\")\n        return await db.fetch_all(\n            \"SELECT b.id, b.workshop_id, w.title AS workshop_title, b.user_id, b.status \"\n            \"FROM bookings b JOIN workshops w ON w.id = b.workshop_id \"\n            \"WHERE b.user_id = ? ORDER BY b.id\",\n            user,\n        )\n\n    async def page(request: Request, name: str, **context):\n        users = await db.fetch_all(\"SELECT id, name, role FROM users ORDER BY rowid\")\n        return templates.TemplateResponse(request, name, {\"users\": users, **context})\n\n    @app.get(\"/\", response_class=HTMLResponse)\n    async def home(request: Request):\n        workshops = await db.fetch_all(WORKSHOP_SQL + \" ORDER BY w.id\")\n        return await page(request, \"workshops.html\", workshops=workshops)\n\n    @app.get(\"/bookings\", response_class=HTMLResponse)\n    async def my_bookings(request: Request):\n        return await page(request, \"bookings.html\")\n\n    return app\n",
+      "structuredPatch": [
+        {
+          "oldStart": 9,
+          "oldLines": 6,
+          "newStart": 9,
+          "newLines": 10,
+          "lines": [
+            " from app.db import Database",
+            " from app.logs import Timer, log_event",
+            " ",
+            "+class CapacityUpdate(BaseModel):",
+            "+    capacity: int",
+            "+",
+            "+",
+            " templates = Jinja2Templates(directory=Path(__file__).parent / \"templates\")",
+            " ",
+            " WORKSHOP_SQL = \"\"\""
+          ]
+        }
+      ],
+      "userModified": false,
+      "replaceAll": false,
+      "contentNotInModelContext": true
+    },
+    "tool_result_meta": [
+      {
+        "id": "toolu_<id>",
+        "permission_decision": {
+          "decision": "accept",
+          "source": "config",
+          "reason_type": "rule"
+        }
+      }
+    ]
+  },
+  {
+    "type": "assistant",
+    "message": {
+      "model": "<model>",
+      "id": "msg_011ChVFeYY9JBexsh2aH5QY4",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "tool_use",
+          "id": "toolu_<id>",
+          "name": "Edit",
+          "input": {
+            "replace_all": false,
+            "file_path": "/work/app/main.py",
+            "old_string": "    @app.post(\"/api/workshops/{workshop_id}/bookings\"",
+            "new_string": "    @app.patch(\"/api/workshops/{workshop_id}\")\n    async def update_workshop(\n        workshop_id: int, body: CapacityUpdate, user: str = Depends(current_user)\n    ):\n        account = await db.fetch_one(\"SELECT role FROM users WHERE id = ?\", user)\n        if account[\"role\"] != \"organizer\":\n            raise HTTPException(403, \"Only organizers can change capacity\")\n        await set_capacity(db, workshop_id, body.capacity)\n        return await db.fetch_one(WORKSHOP_SQL + \" WHERE w.id = ?\", workshop_id)\n\n    @app.post(\"/api/workshops/{workshop_id}/bookings\""
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ],
+      "container": null,
+      "stop_reason": null,
+      "stop_sequence": null,
+      "stop_details": null,
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 2058,
+        "cache_read_input_tokens": 25496,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 2058
+        },
+        "output_tokens": 4,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+      },
+      "input_transformations": [],
+      "diagnostics": null,
+      "context_management": null
+    },
+    "parent_tool_use_id": null,
+    "session_id": "<id>",
+    "uuid": "<id>",
+    "timestamp": "2026-11-28T11:33:09.373Z",
+    "request_id": "req_011ChVFeYHWcb2pNyFeNXDar"
+  },
+  {
+    "type": "system",
+    "subtype": "hook_started",
+    "hook_id": "<id>",
+    "hook_name": "PreToolUse:Edit",
+    "hook_event": "PreToolUse",
+    "uuid": "<id>",
+    "session_id": "<id>"
+  },
+  {
+    "type": "system",
+    "subtype": "hook_response",
+    "hook_id": "<id>",
+    "hook_name": "PreToolUse:Edit",
+    "hook_event": "PreToolUse",
+    "output": "",
+    "stdout": "",
+    "stderr": "",
+    "exit_code": 0,
+    "outcome": "success",
+    "uuid": "<id>",
+    "session_id": "<id>"
+  },
+  {
+    "type": "user",
+    "message": {
+      "role": "user",
+      "content": [
+        {
+          "tool_use_id": "toolu_<id>",
+          "type": "tool_result",
+          "content": "The file /work/app/main.py has been updated successfully."
+        }
+      ]
+    },
+    "parent_tool_use_id": null,
+    "session_id": "<id>",
+    "uuid": "<id>",
+    "timestamp": "2026-11-28T11:33:09.448Z",
+    "tool_use_result": {
+      "filePath": "/work/app/main.py",
+      "oldString": "    @app.post(\"/api/workshops/{workshop_id}/bookings\"",
+      "newString": "    @app.patch(\"/api/workshops/{workshop_id}\")\n    async def update_workshop(\n        workshop_id: int, body: CapacityUpdate, user: str = Depends(current_user)\n    ):\n        account = await db.fetch_one(\"SELECT role FROM users WHERE id = ?\", user)\n        if account[\"role\"] != \"organizer\":\n            raise HTTPException(403, \"Only organizers can change capacity\")\n        await set_capacity(db, workshop_id, body.capacity)\n        return await db.fetch_one(WORKSHOP_SQL + \" WHERE w.id = ?\", workshop_id)\n\n    @app.post(\"/api/workshops/{workshop_id}/bookings\"",
+      "originalFile": "from pathlib import Path\n\nfrom fastapi import Depends, FastAPI, Header, HTTPException, Request\nfrom fastapi.responses import HTMLResponse, JSONResponse\nfrom fastapi.templating import Jinja2Templates\nfrom pydantic import BaseModel\n\nfrom app.bookings import BookingError, book_seat, set_capacity\nfrom app.db import Database\nfrom app.logs import Timer, log_event\n\nclass CapacityUpdate(BaseModel):\n    capacity: int\n\n\ntemplates = Jinja2Templates(directory=Path(__file__).parent / \"templates\")\n\nWORKSHOP_SQL = \"\"\"\nSELECT w.id, w.title, w.starts_on, w.capacity,\n       w.capacity - (SELECT COUNT(*) FROM bookings b\n                     WHERE b.workshop_id = w.id AND b.status = 'confirmed')\n       AS seats_remaining\nFROM workshops w\n\"\"\"\n\n\ndef create_app(db_path: str = \"courseflow.db\") -> FastAPI:\n    app = FastAPI(title=\"CourseFlow\")\n    db = Database(db_path)\n    app.state.db = db\n\n    @app.middleware(\"http\")\n    async def log_requests(request: Request, call_next):\n        timer = Timer()\n        response = await call_next(request)\n        log_event(\n            \"request\",\n            method=request.method,\n            path=request.url.path,\n            status=response.status_code,\n            duration_ms=timer.ms(),\n        )\n        return response\n\n    @app.exception_handler(BookingError)\n    async def booking_error(request: Request, exc: BookingError):\n        return JSONResponse({\"detail\": exc.detail}, status_code=exc.status_code)\n\n    async def current_user(x_user: str | None = Header(default=None)) -> str:\n        user = await db.fetch_one(\"SELECT id FROM users WHERE id = ?\", x_user)\n        if user is None:\n            raise HTTPException(401, \"Send a known user in the X-User header\")\n        return user[\"id\"]\n\n    @app.get(\"/healthz\")\n    async def healthz():\n        return {\"status\": \"ok\"}\n\n    @app.get(\"/api/workshops\")\n    async def list_workshops():\n        return await db.fetch_all(WORKSHOP_SQL + \" ORDER BY w.id\")\n\n    @app.get(\"/api/workshops/{workshop_id}\")\n    async def get_workshop(workshop_id: int):\n        workshop = await db.fetch_one(WORKSHOP_SQL + \" WHERE w.id = ?\", workshop_id)\n        if workshop is None:\n            raise HTTPException(404, \"Workshop not found\")\n        return workshop\n\n    @app.post(\"/api/workshops/{workshop_id}/bookings\", status_code=201)\n    async def create_booking(workshop_id: int, user: str = Depends(current_user)):\n        try:\n            booking = await book_seat(db, workshop_id, user)\n        except BookingError as err:\n            log_event(\n                \"booking_decision\",\n                workshop_id=workshop_id,\n                user=user,\n                outcome=\"rejected\",\n                reason=err.detail,\n            )\n            raise\n        log_event(\n            \"booking_decision\",\n            workshop_id=workshop_id,\n            user=user,\n            outcome=\"confirmed\",\n            booking_id=booking[\"id\"],\n        )\n        return booking\n\n    @app.get(\"/api/bookings\")\n    async def list_bookings(user: str):\n        if await db.fetch_one(\"SELECT id FROM users WHERE id = ?\", user) is None:\n            raise HTTPException(404, \"User not found\")\n        return await db.fetch_all(\n            \"SELECT b.id, b.workshop_id, w.title AS workshop_title, b.user_id, b.status \"\n            \"FROM bookings b JOIN workshops w ON w.id = b.workshop_id \"\n            \"WHERE b.user_id = ? ORDER BY b.id\",\n            user,\n        )\n\n    async def page(request: Request, name: str, **context):\n        users = await db.fetch_all(\"SELECT id, name, role FROM users ORDER BY rowid\")\n        return templates.TemplateResponse(request, name, {\"users\": users, **context})\n\n    @app.get(\"/\", response_class=HTMLResponse)\n    async def home(request: Request):\n        workshops = await db.fetch_all(WORKSHOP_SQL + \" ORDER BY w.id\")\n        return await page(request, \"workshops.html\", workshops=workshops)\n\n    @app.get(\"/bookings\", response_class=HTMLResponse)\n    async def my_bookings(request: Request):\n        return await page(request, \"bookings.html\")\n\n    return app\n",
+      "structuredPatch": [
+        {
+          "oldStart": 67,
+          "oldLines": 6,
+          "newStart": 67,
+          "newLines": 16,
+          "lines": [
+            "             raise HTTPException(404, \"Workshop not found\")",
+            "         return workshop",
+            " ",
+            "+    @app.patch(\"/api/workshops/{workshop_id}\")",
+            "+    async def update_workshop(",
+            "+        workshop_id: int, body: CapacityUpdate, user: str = Depends(current_user)",
+            "+    ):",
+            "+        account = await db.fetch_one(\"SELECT role FROM users WHERE id = ?\", user)",
+            "+        if account[\"role\"] != \"organizer\":",
+            "+            raise HTTPException(403, \"Only organizers can change capacity\")",
+            "+        await set_capacity(db, workshop_id, body.capacity)",
+            "+        return await db.fetch_one(WORKSHOP_SQL + \" WHERE w.id = ?\", workshop_id)",
+            "+",
+            "     @app.post(\"/api/workshops/{workshop_id}/bookings\", status_code=201)",
+            "     async def create_booking(workshop_id: int, user: str = Depends(current_user)):",
+            "         try:"
+          ]
+        }
+      ],
+      "userModified": false,
+      "replaceAll": false,
+      "contentNotInModelContext": true
+    },
+    "tool_result_meta": [
+      {
+        "id": "toolu_<id>",
+        "permission_decision": {
+          "decision": "accept",
+          "source": "config",
+          "reason_type": "rule"
+        }
+      }
+    ]
+  },
+  {
+    "type": "assistant",
+    "message": {
+      "model": "<model>",
+      "id": "msg_011ChVFeYY9JBexsh2aH5QY4",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "tool_use",
+          "id": "toolu_<id>",
+          "name": "Bash",
+          "input": {
+            "command": "cat >> tests/test_workshops.py <<'EOF'\n\n\nasync def test_organizer_changes_capacity(client):\n    await client.post(\"/api/workshops/1/bookings\", headers={\"X-User\": \"alice\"})\n    r = await client.patch(\"/api/workshops/1\", json={\"capacity\": 8}, headers={\"X-User\": \"olivia\"})\n    assert r.status_code == 200\n    body = r.json()\n    assert body[\"capacity\"] == 8\n    assert body[\"seats_remaining\"] == 7\n    assert (await client.get(\"/api/workshops/1\")).json() == body\n\n\nasync def test_capacity_equal_to_confirmed_bookings_is_allowed(client):\n    await client.post(\"/api/workshops/1/bookings\", headers={\"X-User\": \"alice\"})\n    r = await client.patch(\"/api/workshops/1\", json={\"capacity\": 1}, headers={\"X-User\": \"olivia\"})\n    assert r.status_code == 200\n    assert r.json()[\"seats_remaining\"] == 0\n\n\nasync def test_learner_cannot_change_capacity(client):\n    r = await client.patch(\"/api/workshops/1\", json={\"capacity\": 8}, headers={\"X-User\": \"alice\"})\n    assert r.status_code == 403\n    assert (await client.get(\"/api/workshops/1\")).json()[\"capacity\"] == 5\n\n\nasync def test_change_capacity_unknown_workshop_is_404(client):\n    r = await client.patch(\"/api/workshops/999\", json={\"capacity\": 8}, headers={\"X-User\": \"olivia\"})\n    assert r.status_code == 404\n\n\nasync def test_capacity_below_one_is_422(client):\n    for value in (0, -3):\n        r = await client.patch(\n            \"/api/workshops/1\", json={\"capacity\": value}, headers={\"X-User\": \"olivia\"}\n        )\n        assert r.status_code == 422\n    assert (await client.get(\"/api/workshops/1\")).json()[\"capacity\"] == 5\n\n\nasync def test_capacity_below_confirmed_bookings_is_409(client):\n    for user in (\"alice\", \"bob\"):\n        await client.post(\"/api/workshops/1/bookings\", headers={\"X-User\": user})\n    r = await client.patch(\"/api/workshops/1\", json={\"capacity\": 1}, headers={\"X-User\": \"olivia\"})\n    assert r.status_code == 409\n    assert (await client.get(\"/api/workshops/1\")).json()[\"capacity\"] == 5\nEOF\nuv run pytest -q 2>&1 | tail -8; uv run python factory/lint_arch.py"
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ],
+      "container": null,
+      "stop_reason": null,
+      "stop_sequence": null,
+      "stop_details": null,
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 2058,
+        "cache_read_input_tokens": 25496,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 2058
+        },
+        "output_tokens": 4,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+      },
+      "input_transformations": [],
+      "diagnostics": null,
+      "context_management": null
+    },
+    "parent_tool_use_id": null,
+    "session_id": "<id>",
+    "uuid": "<id>",
+    "timestamp": "2026-11-28T11:33:13.043Z",
+    "request_id": "req_011ChVFeYHWcb2pNyFeNXDar"
+  },
+  {
+    "type": "system",
+    "subtype": "hook_started",
+    "hook_id": "<id>",
+    "hook_name": "PreToolUse:Bash",
+    "hook_event": "PreToolUse",
+    "uuid": "<id>",
+    "session_id": "<id>"
+  },
+  {
+    "type": "system",
+    "subtype": "hook_response",
+    "hook_id": "<id>",
+    "hook_name": "PreToolUse:Bash",
+    "hook_event": "PreToolUse",
+    "output": "",
+    "stdout": "",
+    "stderr": "",
+    "exit_code": 0,
+    "outcome": "success",
+    "uuid": "<id>",
+    "session_id": "<id>"
+  },
+  {
+    "type": "system",
+    "subtype": "permission_denied",
+    "tool_name": "Bash",
+    "tool_use_id": "toolu_<id>",
+    "decision_reason_type": "other",
+    "decision_reason": "Contains brace with quote character (expansion obfuscation)",
+    "message": "Contains brace with quote character (expansion obfuscation)",
+    "uuid": "<id>",
+    "session_id": "<id>"
+  },
+  {
+    "type": "user",
+    "message": {
+      "role": "user",
+      "content": [
+        {
+          "type": "tool_result",
+          "content": "Contains brace with quote character (expansion obfuscation)",
+          "is_error": true,
+          "tool_use_id": "toolu_<id>"
+        }
+      ]
+    },
+    "parent_tool_use_id": null,
+    "session_id": "<id>",
+    "uuid": "<id>",
+    "timestamp": "2026-11-28T11:33:13.232Z",
+    "tool_use_result": "Error: Contains brace with quote character (expansion obfuscation)",
+    "tool_result_meta": [
+      {
+        "id": "toolu_<id>",
+        "non_execution_kind": "user-rejected",
+        "permission_decision": {
+          "decision": "reject",
+          "source": "config"
+        }
+      }
+    ]
+  },
+  {
+    "type": "system",
+    "subtype": "thinking_tokens",
+    "estimated_tokens": 50,
+    "estimated_tokens_delta": 50,
+    "session_id": "<id>",
+    "uuid": "<id>"
+  },
+  {
+    "type": "system",
+    "subtype": "thinking_tokens",
+    "estimated_tokens": 228,
+    "estimated_tokens_delta": 178,
+    "session_id": "<id>",
+    "uuid": "<id>"
+  },
+  {
+    "type": "assistant",
+    "message": {
+      "model": "<model>",
+      "id": "msg_011ChVFfH5FeUpv4JQXhBuGH",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "thinking",
+          "thinking": "",
+          "signature": "CAQShQcKEAgUGAI4AUIIdGhpbmtpbmcSDPg25s24Iw6m1lpDTBoM8IfMKlnozU5ZEQuMIjB6mzd2AgKOKkVKrppuTD5XEeM9mM19Wfnc3y6rAFLTFwdsnL0AoMmJiK1lwDnyWnsqogYOcmISHZtJ1IpRNbm87JW5N8hw13DZq7sre/Fb96SYcGA9o/yK4ihGtCxlUxB/ac8DIfDDyG1GNgf5pUyOszbJEJhvHLhtIp7WaahRcoc17KCHEne2LJAGTsDb1SVfGYiKT0Q8AJZu12RteS0fQGo5t/uLZ+RPrhW55xzpvOc0MILW4G+HBtB1F8QBch53i8jzfzDGhktZ4UB9fDxq4cJqJ2GsaDA43QrGt0X/smovaNmLHZ0fpG9HHgj9fcGYBIOjs5KAfwvfGa0P9OiKEqF0rBDRCKMP0CT/PrSQp+Fohb1WoTZUJHmxVIU4K/UNqRn7+9AAIcOuU/slb/LMr09KHyPVC/ynZYN9FwKFOFOY2VXWMddyqNjQYst3dFoji2+SWy9h3GEHPZngm0rCP+D1lDfIaG8GnXTx3i7cEAdhWhkDOGV4w/f3D6WCK6GchP6C+oOv23rRleGVKUoEaATdepYr5lHP4EejzzI6fwKxLBsKrOURh9d/GDBsiNu+SbrTZGHZVvDGqXcirAlg+ystCSUKhlouOiGYYvx5DDHqBLuUswvu1j1elqY0YLnPU/8UehHReIwmSfNhq6NjqYP9KwTYsBAzDvr/Wj8XijtKPB4SGxnad5XnjCK6yUG8h/Wmp+zs/3p2mUeyfzZ52t9ZV2bxpQU7s0qizDwZE+pB23FH0GY7J5Vx/Y3sBbGTANmw1pdMLmtqjVUXdXWMSpLRwNMW0AsOqm0C7iuaef7C+GBwop1uBD8Q69slopMNfh1WSV26f7tYdMryFY8EptWKDSkCQ0tEtMK0mi8fZQwBYaGfak7Q2Ej0TPVN471n5dzuB2AMBDX660nJylkD4kP25KVx0rKfbbOoYavoVOVcJEWBKLH3rcKK3O4P6w2Dt3TUJihPUUxitXqJgzz2HqsydsiuOkvfs99nsTKNI/4lwzkOtrAFzCu6j/IsYy14FhbPLnuNM1BzbAZQkfeJqZ42LRA/S/omsqwrsObmfBr6ucyk5RE4/PcwjsQ8S9VG3MZ7Raj4sHj3haQceFZWXS0p5gSU/3WIdW6kmhEdyNDqILn6GAE="
+        }
+      ],
+      "container": null,
+      "stop_reason": null,
+      "stop_sequence": null,
+      "stop_details": null,
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 2341,
+        "cache_read_input_tokens": 27554,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 2341
+        },
+        "output_tokens": 8,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+      },
+      "input_transformations": [],
+      "diagnostics": null,
+      "context_management": null
+    },
+    "parent_tool_use_id": null,
+    "session_id": "<id>",
+    "uuid": "<id>",
+    "timestamp": "2026-11-28T11:33:14.646Z",
+    "request_id": "req_011ChVFfGwocrTs8nWA1EB96",
+    "thinking_duration_ms": 337,
+    "thinking_display": "updates"
+  },
+  {
+    "type": "assistant",
+    "message": {
+      "model": "<model>",
+      "id": "msg_011ChVFfH5FeUpv4JQXhBuGH",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "tool_use",
+          "id": "toolu_<id>",
+          "name": "Read",
+          "input": {
+            "file_path": "/work/tests/test_workshops.py"
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ],
+      "container": null,
+      "stop_reason": null,
+      "stop_sequence": null,
+      "stop_details": null,
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 2341,
+        "cache_read_input_tokens": 27554,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 2341
+        },
+        "output_tokens": 8,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+      },
+      "input_transformations": [],
+      "diagnostics": null,
+      "context_management": null
+    },
+    "parent_tool_use_id": null,
+    "session_id": "<id>",
+    "uuid": "<id>",
+    "timestamp": "2026-11-28T11:33:14.830Z",
+    "request_id": "req_011ChVFfGwocrTs8nWA1EB96"
+  },
+  {
+    "type": "user",
+    "message": {
+      "role": "user",
+      "content": [
+        {
+          "tool_use_id": "toolu_<id>",
+          "type": "tool_result",
+          "content": "1\tasync def test_list_workshops_shows_seeded_data_with_seats_remaining(client):\n2\t    r = await client.get(\"/api/workshops\")\n3\t    assert r.status_code == 200\n4\t    workshops = r.json()\n5\t    assert [w[\"capacity\"] for w in workshops] == [5, 2, 1]\n6\t    assert all(w[\"seats_remaining\"] == w[\"capacity\"] for w in workshops)\n7\t    assert {\"id\", \"title\", \"capacity\", \"seats_remaining\"} <= set(workshops[0])\n8\t\n9\t\n10\tasync def test_get_one_workshop(client):\n11\t    r = await client.get(\"/api/workshops/3\")\n12\t    assert r.status_code == 200\n13\t    assert r.json()[\"capacity\"] == 1\n14\t    assert r.json()[\"seats_remaining\"] == 1\n15\t\n16\t\n17\tasync def test_get_missing_workshop_is_404(client):\n18\t    r = await client.get(\"/api/workshops/999\")\n19\t    assert r.status_code == 404\n20\t"
+        }
+      ]
+    },
+    "parent_tool_use_id": null,
+    "session_id": "<id>",
+    "uuid": "<id>",
+    "timestamp": "2026-11-28T11:33:14.867Z",
+    "tool_use_result": {
+      "type": "text",
+      "file": {
+        "filePath": "/work/tests/test_workshops.py",
+        "content": "async def test_list_workshops_shows_seeded_data_with_seats_remaining(client):\n    r = await client.get(\"/api/workshops\")\n    assert r.status_code == 200\n    workshops = r.json()\n    assert [w[\"capacity\"] for w in workshops] == [5, 2, 1]\n    assert all(w[\"seats_remaining\"] == w[\"capacity\"] for w in workshops)\n    assert {\"id\", \"title\", \"capacity\", \"seats_remaining\"} <= set(workshops[0])\n\n\nasync def test_get_one_workshop(client):\n    r = await client.get(\"/api/workshops/3\")\n    assert r.status_code == 200\n    assert r.json()[\"capacity\"] == 1\n    assert r.json()[\"seats_remaining\"] == 1\n\n\nasync def test_get_missing_workshop_is_404(client):\n    r = await client.get(\"/api/workshops/999\")\n    assert r.status_code == 404\n",
+        "numLines": 20,
+        "startLine": 1,
+        "totalLines": 20
+      }
+    },
+    "tool_result_meta": [
+      {
+        "id": "toolu_<id>",
+        "permission_decision": {
+          "decision": "accept",
+          "source": "config",
+          "reason_type": "rule"
+        }
+      }
+    ]
+  },
+  {
+    "type": "assistant",
+    "message": {
+      "model": "<model>",
+      "id": "msg_011ChVFfPd9XTd8mCaAaceWh",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "tool_use",
+          "id": "toolu_<id>",
+          "name": "Write",
+          "input": {
+            "file_path": "/work/tests/test_workshops.py",
+            "content": "async def test_list_workshops_shows_seeded_data_with_seats_remaining(client):\n    r = await client.get(\"/api/workshops\")\n    assert r.status_code == 200\n    workshops = r.json()\n    assert [w[\"capacity\"] for w in workshops] == [5, 2, 1]\n    assert all(w[\"seats_remaining\"] == w[\"capacity\"] for w in workshops)\n    assert {\"id\", \"title\", \"capacity\", \"seats_remaining\"} <= set(workshops[0])\n\n\nasync def test_get_one_workshop(client):\n    r = await client.get(\"/api/workshops/3\")\n    assert r.status_code == 200\n    assert r.json()[\"capacity\"] == 1\n    assert r.json()[\"seats_remaining\"] == 1\n\n\nasync def test_get_missing_workshop_is_404(client):\n    r = await client.get(\"/api/workshops/999\")\n    assert r.status_code == 404\n\n\ndef patch(client, workshop_id, capacity, user):\n    return client.patch(\n        f\"/api/workshops/{workshop_id}\", json=dict(capacity=capacity), headers={\"X-User\": user}\n    )\n\n\nasync def test_organizer_changes_capacity(client):\n    await client.post(\"/api/workshops/1/bookings\", headers={\"X-User\": \"alice\"})\n    r = await patch(client, 1, 8, \"olivia\")\n    assert r.status_code == 200\n    body = r.json()\n    assert body[\"capacity\"] == 8\n    assert body[\"seats_remaining\"] == 7\n    assert (await client.get(\"/api/workshops/1\")).json() == body\n\n\nasync def test_capacity_equal_to_confirmed_bookings_is_allowed(client):\n    await client.post(\"/api/workshops/1/bookings\", headers={\"X-User\": \"alice\"})\n    r = await patch(client, 1, 1, \"olivia\")\n    assert r.status_code == 200\n    assert r.json()[\"seats_remaining\"] == 0\n\n\nasync def test_learner_cannot_change_capacity(client):\n    r = await patch(client, 1, 8, \"alice\")\n    assert r.status_code == 403\n    assert (await client.get(\"/api/workshops/1\")).json()[\"capacity\"] == 5\n\n\nasync def test_change_capacity_unknown_workshop_is_404(client):\n    r = await patch(client, 999, 8, \"olivia\")\n    assert r.status_code == 404\n\n\nasync def test_capacity_below_one_is_422(client):\n    for value in (0, -3):\n        r = await patch(client, 1, value, \"olivia\")\n        assert r.status_code == 422\n    assert (await client.get(\"/api/workshops/1\")).json()[\"capacity\"] == 5\n\n\nasync def test_capacity_below_confirmed_bookings_is_409(client):\n    for user in (\"alice\", \"bob\"):\n        await client.post(\"/api/workshops/1/bookings\", headers={\"X-User\": user})\n    r = await patch(client, 1, 1, \"olivia\")\n    assert r.status_code == 409\n    assert (await client.get(\"/api/workshops/1\")).json()[\"capacity\"] == 5\n"
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ],
+      "container": null,
+      "stop_reason": null,
+      "stop_sequence": null,
+      "stop_details": null,
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 496,
+        "cache_read_input_tokens": 29895,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 496
+        },
+        "output_tokens": 16,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+      },
+      "input_transformations": [],
+      "diagnostics": null,
+      "context_management": null
+    },
+    "parent_tool_use_id": null,
+    "session_id": "<id>",
+    "uuid": "<id>",
+    "timestamp": "2026-11-28T11:33:20.235Z",
+    "request_id": "req_011ChVFfPVCkvMSfnw32qMXt"
+  },
+  {
+    "type": "system",
+    "subtype": "hook_started",
+    "hook_id": "<id>",
+    "hook_name": "PreToolUse:Write",
+    "hook_event": "PreToolUse",
+    "uuid": "<id>",
+    "session_id": "<id>"
+  },
+  {
+    "type": "system",
+    "subtype": "hook_response",
+    "hook_id": "<id>",
+    "hook_name": "PreToolUse:Write",
+    "hook_event": "PreToolUse",
+    "output": "",
+    "stdout": "",
+    "stderr": "",
+    "exit_code": 0,
+    "outcome": "success",
+    "uuid": "<id>",
+    "session_id": "<id>"
+  },
+  {
+    "type": "user",
+    "message": {
+      "role": "user",
+      "content": [
+        {
+          "tool_use_id": "toolu_<id>",
+          "type": "tool_result",
+          "content": "The file /work/tests/test_workshops.py has been updated successfully. (file state is current in your context — no need to Read it back)"
+        }
+      ]
+    },
+    "parent_tool_use_id": null,
+    "session_id": "<id>",
+    "uuid": "<id>",
+    "timestamp": "2026-11-28T11:33:20.492Z",
+    "tool_use_result": {
+      "type": "update",
+      "filePath": "/work/tests/test_workshops.py",
+      "content": "async def test_list_workshops_shows_seeded_data_with_seats_remaining(client):\n    r = await client.get(\"/api/workshops\")\n    assert r.status_code == 200\n    workshops = r.json()\n    assert [w[\"capacity\"] for w in workshops] == [5, 2, 1]\n    assert all(w[\"seats_remaining\"] == w[\"capacity\"] for w in workshops)\n    assert {\"id\", \"title\", \"capacity\", \"seats_remaining\"} <= set(workshops[0])\n\n\nasync def test_get_one_workshop(client):\n    r = await client.get(\"/api/workshops/3\")\n    assert r.status_code == 200\n    assert r.json()[\"capacity\"] == 1\n    assert r.json()[\"seats_remaining\"] == 1\n\n\nasync def test_get_missing_workshop_is_404(client):\n    r = await client.get(\"/api/workshops/999\")\n    assert r.status_code == 404\n\n\ndef patch(client, workshop_id, capacity, user):\n    return client.patch(\n        f\"/api/workshops/{workshop_id}\", json=dict(capacity=capacity), headers={\"X-User\": user}\n    )\n\n\nasync def test_organizer_changes_capacity(client):\n    await client.post(\"/api/workshops/1/bookings\", headers={\"X-User\": \"alice\"})\n    r = await patch(client, 1, 8, \"olivia\")\n    assert r.status_code == 200\n    body = r.json()\n    assert body[\"capacity\"] == 8\n    assert body[\"seats_remaining\"] == 7\n    assert (await client.get(\"/api/workshops/1\")).json() == body\n\n\nasync def test_capacity_equal_to_confirmed_bookings_is_allowed(client):\n    await client.post(\"/api/workshops/1/bookings\", headers={\"X-User\": \"alice\"})\n    r = await patch(client, 1, 1, \"olivia\")\n    assert r.status_code == 200\n    assert r.json()[\"seats_remaining\"] == 0\n\n\nasync def test_learner_cannot_change_capacity(client):\n    r = await patch(client, 1, 8, \"alice\")\n    assert r.status_code == 403\n    assert (await client.get(\"/api/workshops/1\")).json()[\"capacity\"] == 5\n\n\nasync def test_change_capacity_unknown_workshop_is_404(client):\n    r = await patch(client, 999, 8, \"olivia\")\n    assert r.status_code == 404\n\n\nasync def test_capacity_below_one_is_422(client):\n    for value in (0, -3):\n        r = await patch(client, 1, value, \"olivia\")\n        assert r.status_code == 422\n    assert (await client.get(\"/api/workshops/1\")).json()[\"capacity\"] == 5\n\n\nasync def test_capacity_below_confirmed_bookings_is_409(client):\n    for user in (\"alice\", \"bob\"):\n        await client.post(\"/api/workshops/1/bookings\", headers={\"X-User\": user})\n    r = await patch(client, 1, 1, \"olivia\")\n    assert r.status_code == 409\n    assert (await client.get(\"/api/workshops/1\")).json()[\"capacity\"] == 5\n",
+      "structuredPatch": [
+        {
+          "oldStart": 17,
+          "oldLines": 3,
+          "newStart": 17,
+          "newLines": 52,
+          "lines": [
+            " async def test_get_missing_workshop_is_404(client):",
+            "     r = await client.get(\"/api/workshops/999\")",
+            "     assert r.status_code == 404",
+            "+",
+            "+",
+            "+def patch(client, workshop_id, capacity, user):",
+            "+    return client.patch(",
+            "+        f\"/api/workshops/{workshop_id}\", json=dict(capacity=capacity), headers={\"X-User\": user}",
+            "+    )",
+            "+",
+            "+",
+            "+async def test_organizer_changes_capacity(client):",
+            "+    await client.post(\"/api/workshops/1/bookings\", headers={\"X-User\": \"alice\"})",
+            "+    r = await patch(client, 1, 8, \"olivia\")",
+            "+    assert r.status_code == 200",
+            "+    body = r.json()",
+            "+    assert body[\"capacity\"] == 8",
+            "+    assert body[\"seats_remaining\"] == 7",
+            "+    assert (await client.get(\"/api/workshops/1\")).json() == body",
+            "+",
+            "+",
+            "+async def test_capacity_equal_to_confirmed_bookings_is_allowed(client):",
+            "+    await client.post(\"/api/workshops/1/bookings\", headers={\"X-User\": \"alice\"})",
+            "+    r = await patch(client, 1, 1, \"olivia\")",
+            "+    assert r.status_code == 200",
+            "+    assert r.json()[\"seats_remaining\"] == 0",
+            "+",
+            "+",
+            "+async def test_learner_cannot_change_capacity(client):",
+            "+    r = await patch(client, 1, 8, \"alice\")",
+            "+    assert r.status_code == 403",
+            "+    assert (await client.get(\"/api/workshops/1\")).json()[\"capacity\"] == 5",
+            "+",
+            "+",
+            "+async def test_change_capacity_unknown_workshop_is_404(client):",
+            "+    r = await patch(client, 999, 8, \"olivia\")",
+            "+    assert r.status_code == 404",
+            "+",
+            "+",
+            "+async def test_capacity_below_one_is_422(client):",
+            "+    for value in (0, -3):",
+            "+        r = await patch(client, 1, value, \"olivia\")",
+            "+        assert r.status_code == 422",
+            "+    assert (await client.get(\"/api/workshops/1\")).json()[\"capacity\"] == 5",
+            "+",
+            "+",
+            "+async def test_capacity_below_confirmed_bookings_is_409(client):",
+            "+    for user in (\"alice\", \"bob\"):",
+            "+        await client.post(\"/api/workshops/1/bookings\", headers={\"X-User\": user})",
+            "+    r = await patch(client, 1, 1, \"olivia\")",
+            "+    assert r.status_code == 409",
+            "+    assert (await client.get(\"/api/workshops/1\")).json()[\"capacity\"] == 5"
+          ]
+        }
+      ],
+      "originalFile": "async def test_list_workshops_shows_seeded_data_with_seats_remaining(client):\n    r = await client.get(\"/api/workshops\")\n    assert r.status_code == 200\n    workshops = r.json()\n    assert [w[\"capacity\"] for w in workshops] == [5, 2, 1]\n    assert all(w[\"seats_remaining\"] == w[\"capacity\"] for w in workshops)\n    assert {\"id\", \"title\", \"capacity\", \"seats_remaining\"} <= set(workshops[0])\n\n\nasync def test_get_one_workshop(client):\n    r = await client.get(\"/api/workshops/3\")\n    assert r.status_code == 200\n    assert r.json()[\"capacity\"] == 1\n    assert r.json()[\"seats_remaining\"] == 1\n\n\nasync def test_get_missing_workshop_is_404(client):\n    r = await client.get(\"/api/workshops/999\")\n    assert r.status_code == 404\n",
+      "userModified": false
+    },
+    "tool_result_meta": [
+      {
+        "id": "toolu_<id>",
+        "permission_decision": {
+          "decision": "accept",
+          "source": "config",
+          "reason_type": "rule"
+        }
+      }
+    ]
+  },
+  {
+    "type": "assistant",
+    "message": {
+      "model": "<model>",
+      "id": "msg_011ChVFfPd9XTd8mCaAaceWh",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "tool_use",
+          "id": "toolu_<id>",
+          "name": "Bash",
+          "input": {
+            "command": "uv run pytest -q 2>&1 | tail -8; uv run python factory/lint_arch.py; echo lint=$?"
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ],
+      "container": null,
+      "stop_reason": null,
+      "stop_sequence": null,
+      "stop_details": null,
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 496,
+        "cache_read_input_tokens": 29895,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 496
+        },
+        "output_tokens": 16,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+      },
+      "input_transformations": [],
+      "diagnostics": null,
+      "context_management": null
+    },
+    "parent_tool_use_id": null,
+    "session_id": "<id>",
+    "uuid": "<id>",
+    "timestamp": "2026-11-28T11:33:20.499Z",
+    "request_id": "req_011ChVFfPVCkvMSfnw32qMXt"
+  },
+  {
+    "type": "system",
+    "subtype": "hook_started",
+    "hook_id": "<id>",
+    "hook_name": "PreToolUse:Bash",
+    "hook_event": "PreToolUse",
+    "uuid": "<id>",
+    "session_id": "<id>"
+  },
+  {
+    "type": "system",
+    "subtype": "hook_response",
+    "hook_id": "<id>",
+    "hook_name": "PreToolUse:Bash",
+    "hook_event": "PreToolUse",
+    "output": "",
+    "stdout": "",
+    "stderr": "",
+    "exit_code": 0,
+    "outcome": "success",
+    "uuid": "<id>",
+    "session_id": "<id>"
+  },
+  {
+    "type": "system",
+    "subtype": "permission_denied",
+    "tool_name": "Bash",
+    "tool_use_id": "toolu_<id>",
+    "decision_reason_type": "other",
+    "decision_reason": "A variable in this command can't be checked before it runs",
+    "message": "A variable in this command can't be checked before it runs",
+    "uuid": "<id>",
+    "session_id": "<id>"
+  },
+  {
+    "type": "user",
+    "message": {
+      "role": "user",
+      "content": [
+        {
+          "type": "tool_result",
+          "content": "A variable in this command can't be checked before it runs",
+          "is_error": true,
+          "tool_use_id": "toolu_<id>"
+        }
+      ]
+    },
+    "parent_tool_use_id": null,
+    "session_id": "<id>",
+    "uuid": "<id>",
+    "timestamp": "2026-11-28T11:33:20.600Z",
+    "tool_use_result": "Error: A variable in this command can't be checked before it runs",
+    "tool_result_meta": [
+      {
+        "id": "toolu_<id>",
+        "non_execution_kind": "user-rejected",
+        "permission_decision": {
+          "decision": "reject",
+          "source": "config"
+        }
+      }
+    ]
+  },
+  {
+    "type": "assistant",
+    "message": {
+      "model": "<model>",
+      "id": "msg_011ChVFfpAHCNQ2er5H8kcmR",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "tool_use",
+          "id": "toolu_<id>",
+          "name": "Bash",
+          "input": {
+            "command": "uv run pytest -q 2>&1 | tail -8"
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ],
+      "container": null,
+      "stop_reason": null,
+      "stop_sequence": null,
+      "stop_details": null,
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 1276,
+        "cache_read_input_tokens": 30391,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 1276
+        },
+        "output_tokens": 16,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+      },
+      "input_transformations": [],
+      "diagnostics": null,
+      "context_management": null
+    },
+    "parent_tool_use_id": null,
+    "session_id": "<id>",
+    "uuid": "<id>",
+    "timestamp": "2026-11-28T11:33:21.662Z",
+    "request_id": "req_011ChVFfp2Lgss4GCaoA6Cgq"
+  },
+  {
+    "type": "system",
+    "subtype": "hook_started",
+    "hook_id": "<id>",
+    "hook_name": "PreToolUse:Bash",
+    "hook_event": "PreToolUse",
+    "uuid": "<id>",
+    "session_id": "<id>"
+  },
+  {
+    "type": "system",
+    "subtype": "hook_response",
+    "hook_id": "<id>",
+    "hook_name": "PreToolUse:Bash",
+    "hook_event": "PreToolUse",
+    "output": "",
+    "stdout": "",
+    "stderr": "",
+    "exit_code": 0,
+    "outcome": "success",
+    "uuid": "<id>",
+    "session_id": "<id>"
+  },
+  {
+    "type": "assistant",
+    "message": {
+      "model": "<model>",
+      "id": "msg_011ChVFfpAHCNQ2er5H8kcmR",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "tool_use",
+          "id": "toolu_<id>",
+          "name": "Bash",
+          "input": {
+            "command": "uv run python factory/lint_arch.py"
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ],
+      "container": null,
+      "stop_reason": null,
+      "stop_sequence": null,
+      "stop_details": null,
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 1276,
+        "cache_read_input_tokens": 30391,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 1276
+        },
+        "output_tokens": 16,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+      },
+      "input_transformations": [],
+      "diagnostics": null,
+      "context_management": null
+    },
+    "parent_tool_use_id": null,
+    "session_id": "<id>",
+    "uuid": "<id>",
+    "timestamp": "2026-11-28T11:33:21.859Z",
+    "request_id": "req_011ChVFfp2Lgss4GCaoA6Cgq"
+  },
+  {
+    "type": "system",
+    "subtype": "task_started",
+    "task_id": "b1221b3n3",
+    "run_id": "0mx0c0h3f-99b8b837",
+    "tool_use_id": "toolu_<id>",
+    "description": "uv run pytest -q 2>&1 | tail -8",
+    "is_backgrounded": false,
+    "task_type": "local_bash",
+    "uuid": "<id>",
+    "session_id": "<id>"
+  },
+  {
+    "type": "system",
+    "subtype": "task_notification",
+    "task_id": "b1221b3n3",
+    "run_id": "0mx0c0h3f-99b8b837",
+    "tool_use_id": "toolu_<id>",
+    "status": "completed",
+    "output_file": "",
+    "summary": "uv run pytest -q 2>&1 | tail -8",
+    "uuid": "<id>",
+    "session_id": "<id>"
+  },
+  {
+    "type": "system",
+    "subtype": "hook_started",
+    "hook_id": "<id>",
+    "hook_name": "PreToolUse:Bash",
+    "hook_event": "PreToolUse",
+    "uuid": "<id>",
+    "session_id": "<id>"
+  },
+  {
+    "type": "user",
+    "message": {
+      "role": "user",
+      "content": [
+        {
+          "tool_use_id": "toolu_<id>",
+          "type": "tool_result",
+          "content": ".......................                                                  [100%]\n23 passed in 1.33s",
+          "is_error": false
+        }
+      ]
+    },
+    "parent_tool_use_id": null,
+    "session_id": "<id>",
+    "uuid": "<id>",
+    "timestamp": "2026-11-28T11:33:25.917Z",
+    "tool_use_result": {
+      "stdout": ".......................                                                  [100%]\n23 passed in 1.33s",
+      "stderr": "",
+      "interrupted": false,
+      "isImage": false,
+      "noOutputExpected": false
+    },
+    "tool_result_meta": [
+      {
+        "id": "toolu_<id>",
+        "permission_decision": {
+          "decision": "accept",
+          "source": "config",
+          "reason_type": "subcommandResults"
+        }
+      }
+    ]
+  },
+  {
+    "type": "system",
+    "subtype": "hook_response",
+    "hook_id": "<id>",
+    "hook_name": "PreToolUse:Bash",
+    "hook_event": "PreToolUse",
+    "output": "",
+    "stdout": "",
+    "stderr": "",
+    "exit_code": 0,
+    "outcome": "success",
+    "uuid": "<id>",
+    "session_id": "<id>"
+  },
+  {
+    "type": "system",
+    "subtype": "permission_denied",
+    "tool_name": "Bash",
+    "tool_use_id": "toolu_<id>",
+    "decision_reason_type": "other",
+    "decision_reason": "This command requires approval",
+    "message": "This command requires approval",
+    "uuid": "<id>",
+    "session_id": "<id>"
+  },
+  {
+    "type": "user",
+    "message": {
+      "role": "user",
+      "content": [
+        {
+          "type": "tool_result",
+          "content": "This command requires approval",
+          "is_error": true,
+          "tool_use_id": "toolu_<id>"
+        }
+      ]
+    },
+    "parent_tool_use_id": null,
+    "session_id": "<id>",
+    "uuid": "<id>",
+    "timestamp": "2026-11-28T11:33:26.047Z",
+    "tool_use_result": "Error: This command requires approval",
+    "tool_result_meta": [
+      {
+        "id": "toolu_<id>",
+        "non_execution_kind": "user-rejected",
+        "permission_decision": {
+          "decision": "reject",
+          "source": "config"
+        }
+      }
+    ]
+  },
+  {
+    "type": "assistant",
+    "message": {
+      "model": "<model>",
+      "id": "msg_011ChVFgDagP4TuhVvrNMM9y",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "text",
+          "text": "`PATCH /api/workshops/{workshop_id}` is in and its tests pass. The full suite is 23 passed, but I couldn't run the architecture lint (`factory/lint_arch.py`). The tool asked for approval and I stopped there.\n\n- **Route:** `app/main.py` has the new route. It checks the `X-User` header first, then that the user is an organizer (403 otherwise). It returns the workshop in the same shape as `GET /api/workshops/{id}`, including the new `seats_remaining`, with status 200.\n- **Capacity write:** the update lives in a new `set_capacity` function in `app/bookings.py`. The lint rules say database writes belong in that file. It gives 404 for an unknown workshop, 422 for a capacity below 1, and 409 for a capacity below the confirmed bookings.\n- **Booking race:** the 409 check is inside the `UPDATE` statement itself. A booking that lands at the same moment can't push a workshop past its new capacity.\n- **Check order:** a learner gets 403 even if they send an invalid capacity. Next come 404, then 422, then 409.\n- **Tests:** I added six cases to `tests/test_workshops.py`:\n  - a successful change, including `seats_remaining`\n  - a capacity equal to the confirmed bookings, which is allowed\n  - 403\n  - 404\n  - 422, for both 0 and a negative number\n  - 409\n\nA non-integer capacity, such as a string, gets FastAPI's default 422 and isn't tested.\n\nRunning `uv run python factory/lint_arch.py` will show whether the change passes the lint."
+        }
+      ],
+      "container": null,
+      "stop_reason": null,
+      "stop_sequence": null,
+      "stop_details": null,
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 206,
+        "cache_read_input_tokens": 31667,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 206
+        },
+        "output_tokens": 535,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+      },
+      "input_transformations": [],
+      "diagnostics": null,
+      "context_management": null
+    },
+    "parent_tool_use_id": null,
+    "session_id": "<id>",
+    "uuid": "<id>",
+    "timestamp": "2026-11-28T11:33:30.182Z",
+    "request_id": "req_011ChVFgDTEbg8t5zRKTaUdz"
+  },
+  {
+    "type": "system",
+    "subtype": "hook_started",
+    "hook_id": "<id>",
+    "hook_name": "Stop",
+    "hook_event": "Stop",
+    "uuid": "<id>",
+    "session_id": "<id>"
+  },
+  {
+    "type": "system",
+    "subtype": "hook_response",
+    "hook_id": "<id>",
+    "hook_name": "Stop",
+    "hook_event": "Stop",
+    "output": "{\"decision\": \"block\", \"reason\": \"The fast checks failed, so the work is not finished. Fix what they report, then run them again before you stop.\\n\\n--- ruff failed ---\\nI001 [*] Import block is un-sorted or un-formatted\\n  --> app/main.py:1:1\\n   |\\n 1 | / from pathlib import Path\\n 2 | |\\n 3 | | from fastapi import Depends, FastAPI, Header, HTTPException, Request\\n 4 | | from fastapi.responses import HTMLResponse, JSONResponse\\n 5 | | from fastapi.templating import Jinja2Templates\\n 6 | | from pydantic import BaseModel\\n 7 | |\\n 8 | | from app.bookings import BookingError, book_seat, set_capacity\\n 9 | | from app.db import Database\\n10 | | from app.logs import Timer, log_event\\n   | |_____________________________________^\\n11 |\\n12 |   class CapacityUpdate(BaseModel):\\n   |\\nhelp: Organize imports\\n   |\\n11 |\\n12 +\\n13 | class CapacityUpdate(BaseModel):\\n   |\\n\\nFound 1 error.\\n[*] 1 fixable with `--fix`.\"}\n",
+    "stdout": "{\"decision\": \"block\", \"reason\": \"The fast checks failed, so the work is not finished. Fix what they report, then run them again before you stop.\\n\\n--- ruff failed ---\\nI001 [*] Import block is un-sorted or un-formatted\\n  --> app/main.py:1:1\\n   |\\n 1 | / from pathlib import Path\\n 2 | |\\n 3 | | from fastapi import Depends, FastAPI, Header, HTTPException, Request\\n 4 | | from fastapi.responses import HTMLResponse, JSONResponse\\n 5 | | from fastapi.templating import Jinja2Templates\\n 6 | | from pydantic import BaseModel\\n 7 | |\\n 8 | | from app.bookings import BookingError, book_seat, set_capacity\\n 9 | | from app.db import Database\\n10 | | from app.logs import Timer, log_event\\n   | |_____________________________________^\\n11 |\\n12 |   class CapacityUpdate(BaseModel):\\n   |\\nhelp: Organize imports\\n   |\\n11 |\\n12 +\\n13 | class CapacityUpdate(BaseModel):\\n   |\\n\\nFound 1 error.\\n[*] 1 fixable with `--fix`.\"}\n",
+    "stderr": "",
+    "exit_code": 0,
+    "outcome": "success",
+    "uuid": "<id>",
+    "session_id": "<id>"
+  },
+  {
+    "type": "user",
+    "message": {
+      "role": "user",
+      "content": [
+        {
+          "type": "text",
+          "text": "Stop hook feedback:\nThe fast checks failed, so the work is not finished. Fix what they report, then run them again before you stop.\n\n--- ruff failed ---\nI001 [*] Import block is un-sorted or un-formatted\n  --> app/main.py:1:1\n   |\n 1 | / from pathlib import Path\n 2 | |\n 3 | | from fastapi import Depends, FastAPI, Header, HTTPException, Request\n 4 | | from fastapi.responses import HTMLResponse, JSONResponse\n 5 | | from fastapi.templating import Jinja2Templates\n 6 | | from pydantic import BaseModel\n 7 | |\n 8 | | from app.bookings import BookingError, book_seat, set_capacity\n 9 | | from app.db import Database\n10 | | from app.logs import Timer, log_event\n   | |_____________________________________^\n11 |\n12 |   class CapacityUpdate(BaseModel):\n   |\nhelp: Organize imports\n   |\n11 |\n12 +\n13 | class CapacityUpdate(BaseModel):\n   |\n\nFound 1 error.\n[*] 1 fixable with `--fix`."
+        }
+      ]
+    },
+    "parent_tool_use_id": null,
+    "session_id": "<id>",
+    "uuid": "<id>",
+    "timestamp": "2026-11-28T11:33:32.774Z",
+    "isSynthetic": true
+  },
+  {
+    "type": "system",
+    "subtype": "notification",
+    "key": "stop-hook-error",
+    "text": "stop hook problem · ctrl+o to see",
+    "priority": "immediate",
+    "session_id": "<id>",
+    "uuid": "<id>"
+  },
+  {
+    "type": "system",
+    "subtype": "thinking_tokens",
+    "estimated_tokens": 50,
+    "estimated_tokens_delta": 50,
+    "session_id": "<id>",
+    "uuid": "<id>"
+  },
+  {
+    "type": "system",
+    "subtype": "thinking_tokens",
+    "estimated_tokens": 263,
+    "estimated_tokens_delta": 213,
+    "session_id": "<id>",
+    "uuid": "<id>"
+  },
+  {
+    "type": "assistant",
+    "message": {
+      "model": "<model>",
+      "id": "msg_011ChVFgikcu4AQwSMPParam",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "thinking",
+          "thinking": "",
+          "signature": "CAQSkwgKEAgUGAI4AUIIdGhpbmtpbmcSDI00ObRRffgLUUpGuxoMXyYcvk1b86wWH/3YIjCUAg/CGiOlhEKbCn4ychRBb+5CdkfdTzpilc3YsuLsyt3kxkkuja5lnUpwLtAye5oqsAefHOV7s3d8qfKD5icFPm5IWQTmDhlPSMz8/FyBLIGwKRsft7/kZ/6d1tKw/gGgzpdW8BwjJz3Ux+AvB95nSFQjf2njw7/4FoEIUpSgo5N1Cqj/QjBASGPic/IMrvPG6XxJ8M3Lh0P3OPF0rCZYu/5YOYbQd/NNFi7/wZWXkQXsrufadP/9CknTClfan4ptDtVlSQVRMVLl7yCVj2biUUvjvjndCfWFIvHYZY+bUa+Tg4A6AhepHs0Yro3+CpN+wRluLr8dVCzAE1C2aApjdxNjdQNgVXQNSgXuJV0L2E1DIt+tcuuXutmC8XSQJ/aLa6M1f3SOF7UqMgGEdlNco7SGe9Db01JPoL0diSA/VLRGvSwYOwxqSK5lj8FE19B1UBGQIhByV3Si4F2k8mc1U7e8/yRwLFDNYU9GNnVe/SF0tnK+Xjm8gmASGKbKnQijBXG9iZ4u3KBmRaxBJr7NgJ6r7Vzjjj+hngIwBIuC2UQspGmNGsjpmhVvuAPgY+cK2kVV5hLajPO9BxGkcY9/fnVjFh2W+yjZCAyd68nZ7XERIaHlenwhtz7zB/LFqLEJxXA0MKsY9QhB391TEeuoMUBMC3hPs8SmajkKjLUVupeyrdsC2dK+VjJ0dzIXLKa8SXYIfbM+ZBLujXXHOfVZAz1irmaRRSuohpVKKJSwJt/upwyaLNA+FTgVI7AiDAdcgc6s2bHhlJ8u/DVCZDVBs6QQm3m9JyTuRK3AuD/KZ261+PU0jjHLruOgy42L0xM/nSc+2PV6QRoK91GMGyZDeWE/CpAPrjU2x6xn1EQuUpaH7IhE9igIhiyRNRzH1SR/mdZGmMpCKLn4UqN63OLZ9C7+YstKI/JFJPu8V0a14eBiemD0gL8Fnrb79coHJVD/P1nHygDX+7KUlTtO1XbW2RC2PswhmRrVs5UD5+zHC45xYX7jaubPnnr3we+j3v5ON0ClQp0J1LWT+S5Ozj/T27pMIENclZBV/en2Z2sMjqu1TKHCMVZOK7gLVTcxR2zFKeW5w5WafIXfmf9vwNuWEqjUhvDEgCaGWxjbFRFslHCUTFvTU3UrpXuYa4B9LrRBujgdMVt/dC6Ib3RtLz4dV1vmIT6dY4T+w+5gj0slOf9LAX6NnD2ZdpHq+EGwMccrdHUkM6GYUK06e+yC61HbePrexesMFNq92Lfk502/+Brb15MTVVBmo4Tec5CrDKTdV3UnHOxYyz1mS4wf9ZPb1+E6fBYhd5ChjmqpHmF4tqaKBBgB"
+        }
+      ],
+      "container": null,
+      "stop_reason": null,
+      "stop_sequence": null,
+      "stop_details": null,
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 1471,
+        "cache_read_input_tokens": 31873,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 1471
+        },
+        "output_tokens": 5,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+      },
+      "input_transformations": [],
+      "diagnostics": null,
+      "context_management": null
+    },
+    "parent_tool_use_id": null,
+    "session_id": "<id>",
+    "uuid": "<id>",
+    "timestamp": "2026-11-28T11:33:34.437Z",
+    "request_id": "req_011ChVFgiFbuuTcekjaF6Bp2",
+    "thinking_duration_ms": 824,
+    "thinking_display": "updates"
+  },
+  {
+    "type": "assistant",
+    "message": {
+      "model": "<model>",
+      "id": "msg_011ChVFgikcu4AQwSMPParam",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "tool_use",
+          "id": "toolu_<id>",
+          "name": "Read",
+          "input": {
+            "file_path": "/work/app/main.py",
+            "limit": 22
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ],
+      "container": null,
+      "stop_reason": null,
+      "stop_sequence": null,
+      "stop_details": null,
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 1471,
+        "cache_read_input_tokens": 31873,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 1471
+        },
+        "output_tokens": 5,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+      },
+      "input_transformations": [],
+      "diagnostics": null,
+      "context_management": null
+    },
+    "parent_tool_use_id": null,
+    "session_id": "<id>",
+    "uuid": "<id>",
+    "timestamp": "2026-11-28T11:33:34.566Z",
+    "request_id": "req_011ChVFgiFbuuTcekjaF6Bp2"
+  },
+  {
+    "type": "user",
+    "message": {
+      "role": "user",
+      "content": [
+        {
+          "tool_use_id": "toolu_<id>",
+          "type": "tool_result",
+          "content": "1\tfrom pathlib import Path\n2\t\n3\tfrom fastapi import Depends, FastAPI, Header, HTTPException, Request\n4\tfrom fastapi.responses import HTMLResponse, JSONResponse\n5\tfrom fastapi.templating import Jinja2Templates\n6\tfrom pydantic import BaseModel\n7\t\n8\tfrom app.bookings import BookingError, book_seat, set_capacity\n9\tfrom app.db import Database\n10\tfrom app.logs import Timer, log_event\n11\t\n12\tclass CapacityUpdate(BaseModel):\n13\t    capacity: int\n14\t\n15\t\n16\ttemplates = Jinja2Templates(directory=Path(__file__).parent / \"templates\")\n17\t\n18\tWORKSHOP_SQL = \"\"\"\n19\tSELECT w.id, w.title, w.starts_on, w.capacity,\n20\t       w.capacity - (SELECT COUNT(*) FROM bookings b\n21\t                     WHERE b.workshop_id = w.id AND b.status = 'confirmed')\n22\t       AS seats_remaining"
+        }
+      ]
+    },
+    "parent_tool_use_id": null,
+    "session_id": "<id>",
+    "uuid": "<id>",
+    "timestamp": "2026-11-28T11:33:34.619Z",
+    "tool_use_result": {
+      "type": "text",
+      "file": {
+        "filePath": "/work/app/main.py",
+        "content": "from pathlib import Path\n\nfrom fastapi import Depends, FastAPI, Header, HTTPException, Request\nfrom fastapi.responses import HTMLResponse, JSONResponse\nfrom fastapi.templating import Jinja2Templates\nfrom pydantic import BaseModel\n\nfrom app.bookings import BookingError, book_seat, set_capacity\nfrom app.db import Database\nfrom app.logs import Timer, log_event\n\nclass CapacityUpdate(BaseModel):\n    capacity: int\n\n\ntemplates = Jinja2Templates(directory=Path(__file__).parent / \"templates\")\n\nWORKSHOP_SQL = \"\"\"\nSELECT w.id, w.title, w.starts_on, w.capacity,\n       w.capacity - (SELECT COUNT(*) FROM bookings b\n                     WHERE b.workshop_id = w.id AND b.status = 'confirmed')\n       AS seats_remaining",
+        "numLines": 22,
+        "startLine": 1,
+        "totalLines": 127
+      }
+    },
+    "tool_result_meta": [
+      {
+        "id": "toolu_<id>",
+        "permission_decision": {
+          "decision": "accept",
+          "source": "config",
+          "reason_type": "rule"
+        }
+      }
+    ]
+  },
+  {
+    "type": "assistant",
+    "message": {
+      "model": "<model>",
+      "id": "msg_011ChVFgr7PCUj5rAgFLMuyV",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "tool_use",
+          "id": "toolu_<id>",
+          "name": "Edit",
+          "input": {
+            "replace_all": false,
+            "file_path": "/work/app/main.py",
+            "old_string": "log_event\n\nclass",
+            "new_string": "log_event\n\n\nclass"
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ],
+      "container": null,
+      "stop_reason": null,
+      "stop_sequence": null,
+      "stop_details": null,
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 501,
+        "cache_read_input_tokens": 33344,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 501
+        },
+        "output_tokens": 17,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+      },
+      "input_transformations": [],
+      "diagnostics": null,
+      "context_management": null
+    },
+    "parent_tool_use_id": null,
+    "session_id": "<id>",
+    "uuid": "<id>",
+    "timestamp": "2026-11-28T11:33:36.070Z",
+    "request_id": "req_011ChVFgqySZrefsfhv8qbCn"
+  },
+  {
+    "type": "system",
+    "subtype": "hook_started",
+    "hook_id": "<id>",
+    "hook_name": "PreToolUse:Edit",
+    "hook_event": "PreToolUse",
+    "uuid": "<id>",
+    "session_id": "<id>"
+  },
+  {
+    "type": "system",
+    "subtype": "hook_response",
+    "hook_id": "<id>",
+    "hook_name": "PreToolUse:Edit",
+    "hook_event": "PreToolUse",
+    "output": "",
+    "stdout": "",
+    "stderr": "",
+    "exit_code": 0,
+    "outcome": "success",
+    "uuid": "<id>",
+    "session_id": "<id>"
+  },
+  {
+    "type": "user",
+    "message": {
+      "role": "user",
+      "content": [
+        {
+          "tool_use_id": "toolu_<id>",
+          "type": "tool_result",
+          "content": "The file /work/app/main.py has been updated successfully."
+        }
+      ]
+    },
+    "parent_tool_use_id": null,
+    "session_id": "<id>",
+    "uuid": "<id>",
+    "timestamp": "2026-11-28T11:33:36.177Z",
+    "tool_use_result": {
+      "filePath": "/work/app/main.py",
+      "oldString": "log_event\n\nclass",
+      "newString": "log_event\n\n\nclass",
+      "originalFile": "from pathlib import Path\n\nfrom fastapi import Depends, FastAPI, Header, HTTPException, Request\nfrom fastapi.responses import HTMLResponse, JSONResponse\nfrom fastapi.templating import Jinja2Templates\nfrom pydantic import BaseModel\n\nfrom app.bookings import BookingError, book_seat, set_capacity\nfrom app.db import Database\nfrom app.logs import Timer, log_event\n\nclass CapacityUpdate(BaseModel):\n    capacity: int\n\n\ntemplates = Jinja2Templates(directory=Path(__file__).parent / \"templates\")\n\nWORKSHOP_SQL = \"\"\"\nSELECT w.id, w.title, w.starts_on, w.capacity,\n       w.capacity - (SELECT COUNT(*) FROM bookings b\n                     WHERE b.workshop_id = w.id AND b.status = 'confirmed')\n       AS seats_remaining\nFROM workshops w\n\"\"\"\n\n\ndef create_app(db_path: str = \"courseflow.db\") -> FastAPI:\n    app = FastAPI(title=\"CourseFlow\")\n    db = Database(db_path)\n    app.state.db = db\n\n    @app.middleware(\"http\")\n    async def log_requests(request: Request, call_next):\n        timer = Timer()\n        response = await call_next(request)\n        log_event(\n            \"request\",\n            method=request.method,\n            path=request.url.path,\n            status=response.status_code,\n            duration_ms=timer.ms(),\n        )\n        return response\n\n    @app.exception_handler(BookingError)\n    async def booking_error(request: Request, exc: BookingError):\n        return JSONResponse({\"detail\": exc.detail}, status_code=exc.status_code)\n\n    async def current_user(x_user: str | None = Header(default=None)) -> str:\n        user = await db.fetch_one(\"SELECT id FROM users WHERE id = ?\", x_user)\n        if user is None:\n            raise HTTPException(401, \"Send a known user in the X-User header\")\n        return user[\"id\"]\n\n    @app.get(\"/healthz\")\n    async def healthz():\n        return {\"status\": \"ok\"}\n\n    @app.get(\"/api/workshops\")\n    async def list_workshops():\n        return await db.fetch_all(WORKSHOP_SQL + \" ORDER BY w.id\")\n\n    @app.get(\"/api/workshops/{workshop_id}\")\n    async def get_workshop(workshop_id: int):\n        workshop = await db.fetch_one(WORKSHOP_SQL + \" WHERE w.id = ?\", workshop_id)\n        if workshop is None:\n            raise HTTPException(404, \"Workshop not found\")\n        return workshop\n\n    @app.patch(\"/api/workshops/{workshop_id}\")\n    async def update_workshop(\n        workshop_id: int, body: CapacityUpdate, user: str = Depends(current_user)\n    ):\n        account = await db.fetch_one(\"SELECT role FROM users WHERE id = ?\", user)\n        if account[\"role\"] != \"organizer\":\n            raise HTTPException(403, \"Only organizers can change capacity\")\n        await set_capacity(db, workshop_id, body.capacity)\n        return await db.fetch_one(WORKSHOP_SQL + \" WHERE w.id = ?\", workshop_id)\n\n    @app.post(\"/api/workshops/{workshop_id}/bookings\", status_code=201)\n    async def create_booking(workshop_id: int, user: str = Depends(current_user)):\n        try:\n            booking = await book_seat(db, workshop_id, user)\n        except BookingError as err:\n            log_event(\n                \"booking_decision\",\n                workshop_id=workshop_id,\n                user=user,\n                outcome=\"rejected\",\n                reason=err.detail,\n            )\n            raise\n        log_event(\n            \"booking_decision\",\n            workshop_id=workshop_id,\n            user=user,\n            outcome=\"confirmed\",\n            booking_id=booking[\"id\"],\n        )\n        return booking\n\n    @app.get(\"/api/bookings\")\n    async def list_bookings(user: str):\n        if await db.fetch_one(\"SELECT id FROM users WHERE id = ?\", user) is None:\n            raise HTTPException(404, \"User not found\")\n        return await db.fetch_all(\n            \"SELECT b.id, b.workshop_id, w.title AS workshop_title, b.user_id, b.status \"\n            \"FROM bookings b JOIN workshops w ON w.id = b.workshop_id \"\n            \"WHERE b.user_id = ? ORDER BY b.id\",\n            user,\n        )\n\n    async def page(request: Request, name: str, **context):\n        users = await db.fetch_all(\"SELECT id, name, role FROM users ORDER BY rowid\")\n        return templates.TemplateResponse(request, name, {\"users\": users, **context})\n\n    @app.get(\"/\", response_class=HTMLResponse)\n    async def home(request: Request):\n        workshops = await db.fetch_all(WORKSHOP_SQL + \" ORDER BY w.id\")\n        return await page(request, \"workshops.html\", workshops=workshops)\n\n    @app.get(\"/bookings\", response_class=HTMLResponse)\n    async def my_bookings(request: Request):\n        return await page(request, \"bookings.html\")\n\n    return app\n",
+      "structuredPatch": [
+        {
+          "oldStart": 9,
+          "oldLines": 6,
+          "newStart": 9,
+          "newLines": 7,
+          "lines": [
+            " from app.db import Database",
+            " from app.logs import Timer, log_event",
+            " ",
+            "+",
+            " class CapacityUpdate(BaseModel):",
+            "     capacity: int",
+            " "
+          ]
+        }
+      ],
+      "userModified": false,
+      "replaceAll": false,
+      "contentNotInModelContext": true
+    },
+    "tool_result_meta": [
+      {
+        "id": "toolu_<id>",
+        "permission_decision": {
+          "decision": "accept",
+          "source": "config",
+          "reason_type": "rule"
+        }
+      }
+    ]
+  },
+  {
+    "type": "assistant",
+    "message": {
+      "model": "<model>",
+      "id": "msg_011ChVFgr7PCUj5rAgFLMuyV",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "tool_use",
+          "id": "toolu_<id>",
+          "name": "Bash",
+          "input": {
+            "command": "uv run python factory/hooks/fast-checks.py; uv run pytest -q 2>&1 | tail -3"
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ],
+      "container": null,
+      "stop_reason": null,
+      "stop_sequence": null,
+      "stop_details": null,
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 501,
+        "cache_read_input_tokens": 33344,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 501
+        },
+        "output_tokens": 17,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+      },
+      "input_transformations": [],
+      "diagnostics": null,
+      "context_management": null
+    },
+    "parent_tool_use_id": null,
+    "session_id": "<id>",
+    "uuid": "<id>",
+    "timestamp": "2026-11-28T11:33:36.435Z",
+    "request_id": "req_011ChVFgqySZrefsfhv8qbCn"
+  },
+  {
+    "type": "system",
+    "subtype": "hook_started",
+    "hook_id": "<id>",
+    "hook_name": "PreToolUse:Bash",
+    "hook_event": "PreToolUse",
+    "uuid": "<id>",
+    "session_id": "<id>"
+  },
+  {
+    "type": "system",
+    "subtype": "hook_response",
+    "hook_id": "<id>",
+    "hook_name": "PreToolUse:Bash",
+    "hook_event": "PreToolUse",
+    "output": "",
+    "stdout": "",
+    "stderr": "",
+    "exit_code": 0,
+    "outcome": "success",
+    "uuid": "<id>",
+    "session_id": "<id>"
+  },
+  {
+    "type": "system",
+    "subtype": "permission_denied",
+    "tool_name": "Bash",
+    "tool_use_id": "toolu_<id>",
+    "decision_reason_type": "subcommandResults",
+    "message": "This Bash command contains multiple operations. The following part requires approval: uv run python factory/hooks/fast-checks.py; uv run pytest -q 2>&1",
+    "uuid": "<id>",
+    "session_id": "<id>"
+  },
+  {
+    "type": "user",
+    "message": {
+      "role": "user",
+      "content": [
+        {
+          "type": "tool_result",
+          "content": "This Bash command contains multiple operations. The following part requires approval: uv run python factory/hooks/fast-checks.py; uv run pytest -q 2>&1",
+          "is_error": true,
+          "tool_use_id": "toolu_<id>"
+        }
+      ]
+    },
+    "parent_tool_use_id": null,
+    "session_id": "<id>",
+    "uuid": "<id>",
+    "timestamp": "2026-11-28T11:33:36.509Z",
+    "tool_use_result": "Error: This Bash command contains multiple operations. The following part requires approval: uv run python factory/hooks/fast-checks.py; uv run pytest -q 2>&1",
+    "tool_result_meta": [
+      {
+        "id": "toolu_<id>",
+        "non_execution_kind": "user-rejected",
+        "permission_decision": {
+          "decision": "reject",
+          "source": "config"
+        }
+      }
+    ]
+  },
+  {
+    "type": "assistant",
+    "message": {
+      "model": "<model>",
+      "id": "msg_011ChVFgz8pXGBxMrnJZga8n",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "tool_use",
+          "id": "toolu_<id>",
+          "name": "Bash",
+          "input": {
+            "command": "uv run ruff check app tests"
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ],
+      "container": null,
+      "stop_reason": null,
+      "stop_sequence": null,
+      "stop_details": null,
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 342,
+        "cache_read_input_tokens": 33845,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 342
+        },
+        "output_tokens": 16,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+      },
+      "input_transformations": [],
+      "diagnostics": null,
+      "context_management": null
+    },
+    "parent_tool_use_id": null,
+    "session_id": "<id>",
+    "uuid": "<id>",
+    "timestamp": "2026-11-28T11:33:37.514Z",
+    "request_id": "req_011ChVFgyzeMM2gupPhDu8ez"
+  },
+  {
+    "type": "system",
+    "subtype": "hook_started",
+    "hook_id": "<id>",
+    "hook_name": "PreToolUse:Bash",
+    "hook_event": "PreToolUse",
+    "uuid": "<id>",
+    "session_id": "<id>"
+  },
+  {
+    "type": "system",
+    "subtype": "hook_response",
+    "hook_id": "<id>",
+    "hook_name": "PreToolUse:Bash",
+    "hook_event": "PreToolUse",
+    "output": "",
+    "stdout": "",
+    "stderr": "",
+    "exit_code": 0,
+    "outcome": "success",
+    "uuid": "<id>",
+    "session_id": "<id>"
+  },
+  {
+    "type": "system",
+    "subtype": "permission_denied",
+    "tool_name": "Bash",
+    "tool_use_id": "toolu_<id>",
+    "decision_reason_type": "other",
+    "decision_reason": "This command requires approval",
+    "message": "This command requires approval",
+    "uuid": "<id>",
+    "session_id": "<id>"
+  },
+  {
+    "type": "user",
+    "message": {
+      "role": "user",
+      "content": [
+        {
+          "type": "tool_result",
+          "content": "This command requires approval",
+          "is_error": true,
+          "tool_use_id": "toolu_<id>"
+        }
+      ]
+    },
+    "parent_tool_use_id": null,
+    "session_id": "<id>",
+    "uuid": "<id>",
+    "timestamp": "2026-11-28T11:33:37.581Z",
+    "tool_use_result": "Error: This command requires approval",
+    "tool_result_meta": [
+      {
+        "id": "toolu_<id>",
+        "non_execution_kind": "user-rejected",
+        "permission_decision": {
+          "decision": "reject",
+          "source": "config"
+        }
+      }
+    ]
+  },
+  {
+    "type": "assistant",
+    "message": {
+      "model": "<model>",
+      "id": "msg_011ChVFgz8pXGBxMrnJZga8n",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "tool_use",
+          "id": "toolu_<id>",
+          "name": "Bash",
+          "input": {
+            "command": "uv run pytest -q"
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ],
+      "container": null,
+      "stop_reason": null,
+      "stop_sequence": null,
+      "stop_details": null,
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 342,
+        "cache_read_input_tokens": 33845,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 342
+        },
+        "output_tokens": 16,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+      },
+      "input_transformations": [],
+      "diagnostics": null,
+      "context_management": null
+    },
+    "parent_tool_use_id": null,
+    "session_id": "<id>",
+    "uuid": "<id>",
+    "timestamp": "2026-11-28T11:33:37.681Z",
+    "request_id": "req_011ChVFgyzeMM2gupPhDu8ez"
+  },
+  {
+    "type": "system",
+    "subtype": "hook_started",
+    "hook_id": "<id>",
+    "hook_name": "PreToolUse:Bash",
+    "hook_event": "PreToolUse",
+    "uuid": "<id>",
+    "session_id": "<id>"
+  },
+  {
+    "type": "system",
+    "subtype": "hook_response",
+    "hook_id": "<id>",
+    "hook_name": "PreToolUse:Bash",
+    "hook_event": "PreToolUse",
+    "output": "",
+    "stdout": "",
+    "stderr": "",
+    "exit_code": 0,
+    "outcome": "success",
+    "uuid": "<id>",
+    "session_id": "<id>"
+  },
+  {
+    "type": "user",
+    "message": {
+      "role": "user",
+      "content": [
+        {
+          "tool_use_id": "toolu_<id>",
+          "type": "tool_result",
+          "content": ".......................                                                  [100%]\n23 passed in 0.93s",
+          "is_error": false
+        }
+      ]
+    },
+    "parent_tool_use_id": null,
+    "session_id": "<id>",
+    "uuid": "<id>",
+    "timestamp": "2026-11-28T11:33:39.449Z",
+    "tool_use_result": {
+      "stdout": ".......................                                                  [100%]\n23 passed in 0.93s",
+      "stderr": "",
+      "interrupted": false,
+      "isImage": false,
+      "noOutputExpected": false
+    },
+    "tool_result_meta": [
+      {
+        "id": "toolu_<id>",
+        "permission_decision": {
+          "decision": "accept",
+          "source": "config",
+          "reason_type": "subcommandResults"
+        }
+      }
+    ]
+  },
+  {
+    "type": "assistant",
+    "message": {
+      "model": "<model>",
+      "id": "msg_011ChVFhCj7ceDjEKN6dhyvg",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "text",
+          "text": "I fixed the ruff failure the stop hook reported, but I couldn't re-run the hook's checks. The ruff import-order error was a missing blank line before `CapacityUpdate` in `app/main.py`.\n\nEvery command that runs ruff or the lint (`uv run ruff check`, `uv run python factory/hooks/fast-checks.py`, `uv run python factory/lint_arch.py`) was blocked pending approval, which I can't grant. So I haven't confirmed that ruff or `factory/lint_arch.py` now pass. The tests pass: 23 passed.\n\nPlease run `uv run python factory/hooks/fast-checks.py` and `uv run python factory/lint_arch.py`, or approve them and I'll run them."
+        }
+      ],
+      "container": null,
+      "stop_reason": null,
+      "stop_sequence": null,
+      "stop_details": null,
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 191,
+        "cache_read_input_tokens": 34187,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 191
+        },
+        "output_tokens": 245,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+      },
+      "input_transformations": [],
+      "diagnostics": null,
+      "context_management": null
+    },
+    "parent_tool_use_id": null,
+    "session_id": "<id>",
+    "uuid": "<id>",
+    "timestamp": "2026-11-28T11:33:41.759Z",
+    "request_id": "req_011ChVFhCbvbi5GUkQ6ZAsaR"
+  },
+  {
+    "type": "system",
+    "subtype": "hook_started",
+    "hook_id": "<id>",
+    "hook_name": "Stop",
+    "hook_event": "Stop",
+    "uuid": "<id>",
+    "session_id": "<id>"
+  },
+  {
+    "type": "system",
+    "subtype": "hook_response",
+    "hook_id": "<id>",
+    "hook_name": "Stop",
+    "hook_event": "Stop",
+    "output": "",
+    "stdout": "",
+    "stderr": "",
+    "exit_code": 0,
+    "outcome": "success",
+    "uuid": "<id>",
+    "session_id": "<id>"
+  },
+  {
+    "duration_api_ms": 43258,
+    "stop_reason": "end_turn",
+    "session_id": "<id>",
+    "total_cost_usd": 0.18010089999999998,
+    "usage": {
+      "input_tokens": 24,
+      "cache_creation_input_tokens": 19447,
+      "cache_read_input_tokens": 332549,
+      "output_tokens": 6901,
+      "output_tokens_details": {
+        "thinking_tokens": 421
+      },
+      "server_tool_use": {
+        "web_search_requests": 0,
+        "web_fetch_requests": 0
+      },
+      "service_tier": "standard",
+      "cache_creation": {
+        "ephemeral_1h_input_tokens": 19447,
+        "ephemeral_5m_input_tokens": 0
+      },
+      "inference_geo": "global",
+      "iterations": [],
+      "speed": "standard",
+      "fallback_credit": null
+    },
+    "modelUsage": {
+      "<model>": {
+        "inputTokens": 24,
+        "outputTokens": 6901,
+        "cacheReadInputTokens": 332549,
+        "cacheCreationInputTokens": 19447,
+        "webSearchRequests": 0,
+        "costUSD": 0.18010089999999998,
+        "contextWindow": 1000000,
+        "maxOutputTokens": 128000,
+        "thinkingTokens": 421,
+        "cacheCreationEphemeral5mInputTokens": 0,
+        "cacheCreationEphemeral1hInputTokens": 19447,
+        "canonicalModel": "<model>",
+        "provider": "firstParty",
+        "costBasis": "list"
+      }
+    },
+    "permission_denials": [
+      {
+        "tool_name": "Bash",
+        "tool_use_id": "toolu_<id>",
+        "tool_input": {
+          "command": "cat >> app/bookings.py <<'EOF'\n\n\nasync def set_capacity(db: Database, workshop_id: int, capacity: int) -> None:\n    workshop = await db.fetch_one(\"SELECT id FROM workshops WHERE id = ?\", workshop_id)\n    if workshop is None:\n        raise BookingError(404, \"Workshop not found\")\n    if capacity < 1:\n        raise BookingError(422, \"Capacity must be at least 1\")\n\n    # The confirmed-bookings check is inside the UPDATE so a booking that lands in between\n    # cannot push the workshop over its new capacity.\n    await db.execute(\n        \"UPDATE workshops SET capacity = ? WHERE id = ? AND ? >= \"\n        \"(SELECT COUNT(*) FROM bookings WHERE workshop_id = ? AND status = 'confirmed')\",\n        capacity,\n        workshop_id,\n        capacity,\n        workshop_id,\n    )\n    current = await db.fetch_one(\"SELECT capacity FROM workshops WHERE id = ?\", workshop_id)\n    if current[\"capacity\"] != capacity:\n        raise BookingError(409, \"Capacity is below the number of confirmed bookings\")\nEOF\npython - <<'EOF'\np='app/main.py'\ns=open(p).read()\ns=s.replace(\"from fastapi.templating import Jinja2Templates\\n\",\"from fastapi.templating import Jinja2Templates\\nfrom pydantic import BaseModel\\n\")\ns=s.replace(\"import BookingError, book_seat\",\"import BookingError, book_seat, set_capacity\")\ns=s.replace('''templates = Jinja2''','''\n\nclass CapacityUpdate(BaseModel):\n    capacity: int\n\n\ntemplates = Jinja2''',1)\ns=s.replace('''    @app.post(\"/api/workshops/{workshop_id}/bookings\"''','''    @app.patch(\"/api/workshops/{workshop_id}\")\n    async def update_workshop(\n        workshop_id: int, body: CapacityUpdate, user: str = Depends(current_user)\n    ):\n        account = await db.fetch_one(\"SELECT role FROM users WHERE id = ?\", user)\n        if account[\"role\"] != \"organizer\":\n            raise HTTPException(403, \"Only organizers can change capacity\")\n        await set_capacity(db, workshop_id, body.capacity)\n        return await db.fetch_one(WORKSHOP_SQL + \" WHERE w.id = ?\", workshop_id)\n\n    @app.post(\"/api/workshops/{workshop_id}/bookings\"''')\nopen(p,'w').write(s)\nEOF\ncat >> tests/test_workshops.py <<'EOF'\n\n\nasync def test_organizer_changes_capacity(client):\n    await client.post(\"/api/workshops/1/bookings\", headers={\"X-User\": \"alice\"})\n    r = await client.patch(\"/api/workshops/1\", json={\"capacity\": 8}, headers={\"X-User\": \"olivia\"})\n    assert r.status_code == 200\n    body = r.json()\n    assert body[\"capacity\"] == 8\n    assert body[\"seats_remaining\"] == 7\n    assert (await client.get(\"/api/workshops/1\")).json() == body\n\n\nasync def test_capacity_equal_to_confirmed_bookings_is_allowed(client):\n    await client.post(\"/api/workshops/1/bookings\", headers={\"X-User\": \"alice\"})\n    r = await client.patch(\"/api/workshops/1\", json={\"capacity\": 1}, headers={\"X-User\": \"olivia\"})\n    assert r.status_code == 200\n    assert r.json()[\"seats_remaining\"] == 0\n\n\nasync def test_learner_cannot_change_capacity(client):\n    r = await client.patch(\"/api/workshops/1\", json={\"capacity\": 8}, headers={\"X-User\": \"alice\"})\n    assert r.status_code == 403\n    assert (await client.get(\"/api/workshops/1\")).json()[\"capacity\"] == 5\n\n\nasync def test_change_capacity_unknown_workshop_is_404(client):\n    r = await client.patch(\"/api/workshops/999\", json={\"capacity\": 8}, headers={\"X-User\": \"olivia\"})\n    assert r.status_code == 404\n\n\nasync def test_capacity_below_one_is_422(client):\n    for value in (0, -3):\n        r = await client.patch(\n            \"/api/workshops/1\", json={\"capacity\": value}, headers={\"X-User\": \"olivia\"}\n        )\n        assert r.status_code == 422\n    assert (await client.get(\"/api/workshops/1\")).json()[\"capacity\"] == 5\n\n\nasync def test_capacity_below_confirmed_bookings_is_409(client):\n    for user in (\"alice\", \"bob\"):\n        await client.post(\"/api/workshops/1/bookings\", headers={\"X-User\": user})\n    r = await client.patch(\"/api/workshops/1\", json={\"capacity\": 1}, headers={\"X-User\": \"olivia\"})\n    assert r.status_code == 409\n    assert (await client.get(\"/api/workshops/1\")).json()[\"capacity\"] == 5\nEOF\nuv run pytest -q 2>&1 | tail -8; uv run python factory/lint_arch.py"
+        }
+      },
+      {
+        "tool_name": "Bash",
+        "tool_use_id": "toolu_<id>",
+        "tool_input": {
+          "command": "cat >> tests/test_workshops.py <<'EOF'\n\n\nasync def test_organizer_changes_capacity(client):\n    await client.post(\"/api/workshops/1/bookings\", headers={\"X-User\": \"alice\"})\n    r = await client.patch(\"/api/workshops/1\", json={\"capacity\": 8}, headers={\"X-User\": \"olivia\"})\n    assert r.status_code == 200\n    body = r.json()\n    assert body[\"capacity\"] == 8\n    assert body[\"seats_remaining\"] == 7\n    assert (await client.get(\"/api/workshops/1\")).json() == body\n\n\nasync def test_capacity_equal_to_confirmed_bookings_is_allowed(client):\n    await client.post(\"/api/workshops/1/bookings\", headers={\"X-User\": \"alice\"})\n    r = await client.patch(\"/api/workshops/1\", json={\"capacity\": 1}, headers={\"X-User\": \"olivia\"})\n    assert r.status_code == 200\n    assert r.json()[\"seats_remaining\"] == 0\n\n\nasync def test_learner_cannot_change_capacity(client):\n    r = await client.patch(\"/api/workshops/1\", json={\"capacity\": 8}, headers={\"X-User\": \"alice\"})\n    assert r.status_code == 403\n    assert (await client.get(\"/api/workshops/1\")).json()[\"capacity\"] == 5\n\n\nasync def test_change_capacity_unknown_workshop_is_404(client):\n    r = await client.patch(\"/api/workshops/999\", json={\"capacity\": 8}, headers={\"X-User\": \"olivia\"})\n    assert r.status_code == 404\n\n\nasync def test_capacity_below_one_is_422(client):\n    for value in (0, -3):\n        r = await client.patch(\n            \"/api/workshops/1\", json={\"capacity\": value}, headers={\"X-User\": \"olivia\"}\n        )\n        assert r.status_code == 422\n    assert (await client.get(\"/api/workshops/1\")).json()[\"capacity\"] == 5\n\n\nasync def test_capacity_below_confirmed_bookings_is_409(client):\n    for user in (\"alice\", \"bob\"):\n        await client.post(\"/api/workshops/1/bookings\", headers={\"X-User\": user})\n    r = await client.patch(\"/api/workshops/1\", json={\"capacity\": 1}, headers={\"X-User\": \"olivia\"})\n    assert r.status_code == 409\n    assert (await client.get(\"/api/workshops/1\")).json()[\"capacity\"] == 5\nEOF\nuv run pytest -q 2>&1 | tail -8; uv run python factory/lint_arch.py"
+        }
+      },
+      {
+        "tool_name": "Bash",
+        "tool_use_id": "toolu_<id>",
+        "tool_input": {
+          "command": "uv run pytest -q 2>&1 | tail -8; uv run python factory/lint_arch.py; echo lint=$?"
+        }
+      },
+      {
+        "tool_name": "Bash",
+        "tool_use_id": "toolu_<id>",
+        "tool_input": {
+          "command": "uv run python factory/lint_arch.py"
+        }
+      },
+      {
+        "tool_name": "Bash",
+        "tool_use_id": "toolu_<id>",
+        "tool_input": {
+          "command": "uv run python factory/hooks/fast-checks.py; uv run pytest -q 2>&1 | tail -3"
+        }
+      },
+      {
+        "tool_name": "Bash",
+        "tool_use_id": "toolu_<id>",
+        "tool_input": {
+          "command": "uv run ruff check app tests"
+        }
+      }
+    ],
+    "terminal_reason": "completed",
+    "fast_mode_state": "off",
+    "fast_mode_disabled_reason": "sdk_opt_in_required",
+    "subagent_stats": {
+      "spawned": 0,
+      "requested": {
+        "background": 0,
+        "foreground": 0,
+        "unset": 0
+      },
+      "started_in_background": 0,
+      "max_depth": 0,
+      "spawned_by_subagents": 0,
+      "completed": 0,
+      "failed": 0,
+      "killed": {
+        "parent": 0,
+        "user": 0,
+        "system": 0
+      },
+      "refused": {
+        "depth_limit": 0,
+        "concurrency_limit": 0,
+        "budget": 0
+      },
+      "by_type": {}
+    },
+    "safety_stops": 0,
+    "is_error": false,
+    "num_turns": 20,
+    "subtype": "success",
+    "api_error_status": null,
+    "result": "I fixed the ruff failure the stop hook reported, but I couldn't re-run the hook's checks. The ruff import-order error was a missing blank line before `CapacityUpdate` in `app/main.py`.\n\nEvery command that runs ruff or the lint (`uv run ruff check`, `uv run python factory/hooks/fast-checks.py`, `uv run python factory/lint_arch.py`) was blocked pending approval, which I can't grant. So I haven't confirmed that ruff or `factory/lint_arch.py` now pass. The tests pass: 23 passed.\n\nPlease run `uv run python factory/hooks/fast-checks.py` and `uv run python factory/lint_arch.py`, or approve them and I'll run them.",
+    "ttft_ms": 1566,
+    "type": "result",
+    "duration_ms": 56973,
+    "uuid": "<id>",
+    "ttft_stream_ms": 1110,
+    "time_to_request_ms": 286,
+    "first_content_frame_ms": 1111,
+    "queued_turn_count": 0,
+    "result_index": 0,
+    "model_usage_since_last_result": {
+      "<model>": {
+        "inputTokens": 24,
+        "outputTokens": 6901,
+        "cacheReadInputTokens": 332549,
+        "cacheCreationInputTokens": 19447,
+        "webSearchRequests": 0,
+        "costUSD": 0.18010089999999998,
+        "contextWindow": 1000000,
+        "maxOutputTokens": 128000,
+        "thinkingTokens": 421,
+        "cacheCreationEphemeral5mInputTokens": 0,
+        "cacheCreationEphemeral1hInputTokens": 19447,
+        "canonicalModel": "<model>",
+        "provider": "firstParty",
+        "costBasis": "list"
+      }
+    }
+  }
+]
