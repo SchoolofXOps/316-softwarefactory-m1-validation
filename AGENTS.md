@@ -23,6 +23,7 @@ names the user.
 - `migrations/`: schema history, numbered `0001_...sql`.
 - `docs/architecture.md`: how the pieces fit. `docs/decisions/`: why they are this way. Read these
   before changing structure.
+- `docs/lessons-learned.md`: what went wrong in earlier runs, and the check that now catches each.
 
 ## Rules
 
