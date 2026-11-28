@@ -5,7 +5,7 @@ name: demo-implementer
 # limit. The workflow, not the agent, runs the tests, pushes the branch and opens a
 # draft pull request. Later modules replace this file with a real pipeline.
 
-run-name: demo-implementer for issue #${{ github.event.issue.number }}
+run-name: "demo-implementer for issue #${{ github.event.issue.number }}"
 
 on:
   issues:
