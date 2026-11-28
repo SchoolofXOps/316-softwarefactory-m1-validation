@@ -49,3 +49,12 @@ changes for databases that already exist; the app does not run them itself.
 
 `tests/conftest.py` gives every test its own database in a temporary folder (`app` and `client`
 fixtures). Tests call the app through `httpx.ASGITransport`, not through a real server.
+
+## Booking confirmation email
+
+After `book_seat` has saved a booking, `create_booking` calls `send_booking_confirmation` in
+`app/notifications.py`. It POSTs to `{EMAIL_API_URL}/v1/messages` (read at send time; unset or
+empty means no call) with `Idempotency-Key: booking-<id>`. Up to 3 attempts, 2 s timeout; connection
+errors, timeouts, `429` (waits `Retry-After`, at most 2 s) and `5xx` are retried, other `4xx` are not.
+A `200` with `Idempotent-Replayed: true` counts as success. If every attempt fails the booking stays
+confirmed and a `notification_failed` event with the booking id is logged. No queue, no later retry.

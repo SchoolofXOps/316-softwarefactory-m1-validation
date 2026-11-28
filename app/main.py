@@ -7,6 +7,7 @@ from fastapi.templating import Jinja2Templates
 from app.bookings import BookingError, book_seat
 from app.db import Database
 from app.logs import Timer, log_event
+from app.notifications import send_booking_confirmation
 
 templates = Jinja2Templates(directory=Path(__file__).parent / "templates")
 
@@ -82,6 +83,10 @@ def create_app(db_path: str = "courseflow.db") -> FastAPI:
             outcome="confirmed",
             booking_id=booking["id"],
         )
+        workshop = await db.fetch_one(
+            "SELECT title, starts_on FROM workshops WHERE id = ?", workshop_id
+        )
+        await send_booking_confirmation(booking, workshop)
         return booking
 
     @app.get("/api/bookings")
