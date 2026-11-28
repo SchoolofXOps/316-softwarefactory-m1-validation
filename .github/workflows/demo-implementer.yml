@@ -5,9 +5,15 @@ name: demo-implementer
 # limit. The workflow, not the agent, runs the tests, pushes the branch and opens a
 # draft pull request. Later modules replace this file with a real pipeline.
 
+run-name: demo-implementer for issue #${{ github.event.issue.number }}
+
 on:
   issues:
     types: [labeled]
+
+concurrency:
+  group: factory-issue-${{ github.event.issue.number }}
+  cancel-in-progress: false
 
 permissions:
   contents: write
@@ -15,8 +21,28 @@ permissions:
   issues: write
 
 jobs:
-  implement:
+  guard:
     if: github.event.label.name == 'factory:build'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      pull-requests: read
+    outputs:
+      open_prs: ${{ steps.count.outputs.open_prs }}
+    steps:
+      - name: Count open pull requests for this issue
+        id: count
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: factory/issue-${{ github.event.issue.number }}
+        run: |
+          n=$(gh pr list --repo "$GITHUB_REPOSITORY" --head "$BRANCH" --state open --json number --jq length)
+          echo "open pull requests for $BRANCH: $n"
+          echo "open_prs=$n" >> "$GITHUB_OUTPUT"
+
+  implement:
+    needs: guard
+    if: github.event.label.name == 'factory:build' && needs.guard.outputs.open_prs == '0'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
