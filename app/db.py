@@ -45,6 +45,20 @@ SEED_WORKSHOPS = [
 ]
 
 
+class Transaction:
+    """Synchronous queries inside one open transaction."""
+
+    def __init__(self, conn: sqlite3.Connection):
+        self._conn = conn
+
+    def fetch_one(self, sql: str, *params) -> dict | None:
+        row = self._conn.execute(sql, params).fetchone()
+        return dict(row) if row else None
+
+    def execute(self, sql: str, *params) -> int:
+        return self._conn.execute(sql, params).lastrowid
+
+
 class Database:
     def __init__(self, path: str):
         self.path = path
@@ -67,6 +81,25 @@ class Database:
                 return cur.lastrowid if write else [dict(r) for r in cur.fetchall()]
         finally:
             conn.close()
+
+    def _run_transaction(self, work):
+        conn = self._connect()
+        conn.isolation_level = None  # we issue BEGIN/COMMIT ourselves
+        try:
+            conn.execute("BEGIN IMMEDIATE")  # take the write lock before reading
+            try:
+                result = work(Transaction(conn))
+            except BaseException:
+                conn.execute("ROLLBACK")
+                raise
+            conn.execute("COMMIT")
+            return result
+        finally:
+            conn.close()
+
+    async def transaction(self, work):
+        """Run `work(tx)` in a worker thread as one write transaction (all or nothing)."""
+        return await asyncio.to_thread(self._run_transaction, work)
 
     async def fetch_all(self, sql: str, *params) -> list[dict]:
         return await asyncio.to_thread(self._run, sql, params, False)

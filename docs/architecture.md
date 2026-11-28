@@ -30,13 +30,14 @@ Only `app/db.py` imports `sqlite3`. Only `app/bookings.py` writes bookings.
    dependency reads the `X-User` header and checks the user exists (401 if not).
 2. `create_booking` calls `book_seat(db, workshop_id, user)`.
 3. `book_seat` reads the workshop, checks for an earlier booking by the same user, counts confirmed
-   bookings against capacity, then inserts an `audit_log` row and the booking. Each statement is a
-   separate call to `Database`, so there is no transaction around the check and the insert.
+   bookings against capacity, then inserts an `audit_log` row and the booking. All of it runs inside
+   one `BEGIN IMMEDIATE` transaction (`Database.transaction`), so concurrent requests are serialized
+   and the last seat is sold once.
 4. A `BookingError` is logged as a rejected `booking_decision`, re-raised, and turned into a JSON
    response by the exception handler. Success is logged as a confirmed decision and returned.
 
-That missing transaction in step 3 is the known last-seat bug (`tests/known_bugs/`). Fixing it
-belongs in `app/bookings.py`, in one place, because of the decision in
+The transaction in step 3 fixes the last-seat race (`tests/known_bugs/`). It lives in
+`app/bookings.py`, in one place, because of the decision in
 `docs/decisions/0001-bookings-go-through-one-function.md`.
 
 ## Data
