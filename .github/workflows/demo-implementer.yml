@@ -1,0 +1,99 @@
+name: demo-implementer
+
+# Module 1 demonstration. A maintainer puts the label "factory:build" on an issue.
+# An agent, signed in with your subscription token, changes the code inside a turn
+# limit. The workflow, not the agent, runs the tests, pushes the branch and opens a
+# draft pull request. Later modules replace this file with a real pipeline.
+
+on:
+  issues:
+    types: [labeled]
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+concurrency:
+  group: factory-issue-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  implement:
+    if: github.event.label.name == 'factory:build'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      BRANCH: factory/issue-${{ github.event.issue.number }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+
+      - name: Install dependencies
+        run: uv sync --frozen
+
+      - name: Write the ticket to a file
+        env:
+          ISSUE_TITLE: ${{ github.event.issue.title }}
+          ISSUE_BODY: ${{ github.event.issue.body }}
+        run: |
+          mkdir -p .factory-run
+          printf '# %s\n\n%s\n' "$ISSUE_TITLE" "$ISSUE_BODY" > .factory-run/ticket.md
+
+      - name: Create the work branch
+        run: git switch -c "$BRANCH"
+
+      - name: Run the agent
+        id: agent
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          prompt: |
+            Read the ticket in .factory-run/ticket.md and implement it in this repository.
+            Write the test first, then the code. Run the tests with: uv run pytest
+            Change only files under app/ and tests/.
+            Do not commit, do not push, do not open a pull request. The workflow does that.
+          claude_args: |
+            --max-turns 25
+            --permission-mode acceptEdits
+            --allowedTools "Read,Edit,Write,Glob,Grep,Bash(uv run pytest:*)"
+
+      - name: Show the run result
+        if: always()
+        env:
+          EXECUTION_FILE: ${{ steps.agent.outputs.execution_file }}
+        run: |
+          echo "conclusion: ${{ steps.agent.outputs.conclusion }}"
+          if [ -f "$EXECUTION_FILE" ]; then
+            jq 'if type == "array" then .[-1] else . end
+                | {is_error, terminal_reason, num_turns, duration_ms, total_cost_usd,
+                   permission_denials: (.permission_denials | length), result}' "$EXECUTION_FILE"
+          else
+            echo "no execution file"
+          fi
+
+      - name: Tests must pass
+        run: uv run pytest -q
+
+      - name: Commit and push
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- app tests
+          if git diff --cached --quiet; then
+            echo "The agent changed nothing under app/ or tests/."
+            exit 1
+          fi
+          git commit -m "Implement issue #${{ github.event.issue.number }}"
+          git push origin "$BRANCH"
+
+      - name: Open a draft pull request
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ISSUE_TITLE: ${{ github.event.issue.title }}
+        run: |
+          gh pr create --draft --base main --head "$BRANCH" \
+            --title "$ISSUE_TITLE" \
+            --body "Closes #${{ github.event.issue.number }}. Opened by the factory. Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"

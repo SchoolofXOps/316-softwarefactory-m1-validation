@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>My bookings</h1>
+<div id="list"></div>
+{% endblock %}
+{% block script %}
+<script>
+  fetch(`/api/bookings?user=${picker.value}`)
+    .then((res) => res.json())
+    .then((bookings) => {
+      const list = document.getElementById("list");
+      if (bookings.length === 0) { list.textContent = "No bookings yet."; return; }
+      for (const b of bookings) {
+        const row = document.createElement("div");
+        row.className = "card";
+        row.textContent = `${b.workshop_title} (${b.status})`;
+        list.appendChild(row);
+      }
+    });
+</script>
+{% endblock %}

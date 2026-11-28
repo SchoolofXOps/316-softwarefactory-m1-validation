@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CourseFlow</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 42rem; margin: 2rem auto; padding: 0 1rem; color: #222; }
+    nav { display: flex; gap: 1rem; align-items: center; border-bottom: 1px solid #ddd; padding-bottom: .75rem; }
+    nav .spacer { flex: 1; }
+    .card { border: 1px solid #ddd; border-radius: 6px; padding: .75rem 1rem; margin: .75rem 0; display: flex; align-items: center; justify-content: space-between; }
+    .muted { color: #666; font-size: .9rem; }
+    button { padding: .4rem .9rem; border: 0; border-radius: 4px; background: #2457c5; color: #fff; cursor: pointer; }
+    #message { min-height: 1.5rem; margin: 1rem 0; }
+    .error { color: #b00020; }
+    .ok { color: #1a7f37; }
+  </style>
+</head>
+<body>
+  <nav>
+    <strong>CourseFlow</strong>
+    <a href="/">Workshops</a>
+    <a href="/bookings">My bookings</a>
+    <span class="spacer"></span>
+    <label>You are
+      <select id="user">
+        {% for u in users %}<option value="{{ u.id }}">{{ u.name }} ({{ u.role }})</option>{% endfor %}
+      </select>
+    </label>
+  </nav>
+  <div id="message"></div>
+  {% block content %}{% endblock %}
+  <script>
+    const picker = document.getElementById("user");
+    const message = document.getElementById("message");
+    picker.value = localStorage.getItem("user") || picker.value;
+    picker.addEventListener("change", () => {
+      localStorage.setItem("user", picker.value);
+      location.reload();
+    });
+    function show(text, cls) { message.textContent = text; message.className = cls; }
+  </script>
+  {% block script %}{% endblock %}
+</body>
+</html>

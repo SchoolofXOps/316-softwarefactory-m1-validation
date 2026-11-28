@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Workshops</h1>
+{% for w in workshops %}
+<div class="card">
+  <div>
+    <strong>{{ w.title }}</strong><br>
+    <span class="muted">{{ w.starts_on }} &middot; {{ w.seats_remaining }} of {{ w.capacity }} seats left</span>
+  </div>
+  <button data-id="{{ w.id }}">Book</button>
+</div>
+{% endfor %}
+{% endblock %}
+{% block script %}
+<script>
+  document.querySelectorAll("button[data-id]").forEach((button) => {
+    button.addEventListener("click", async () => {
+      const res = await fetch(`/api/workshops/${button.dataset.id}/bookings`, {
+        method: "POST",
+        headers: { "X-User": picker.value },
+      });
+      const body = await res.json();
+      if (res.ok) {
+        sessionStorage.setItem("flash", "Seat booked.");
+        location.reload();
+      } else {
+        show(body.detail, "error");
+      }
+    });
+  });
+  const flash = sessionStorage.getItem("flash");
+  if (flash) { show(flash, "ok"); sessionStorage.removeItem("flash"); }
+</script>
+{% endblock %}
