@@ -1,0 +1,76 @@
+name: Factory ticket
+description: A change the software factory may build. Fill in every required field.
+title: "[ticket] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        The factory builds from what is written here. A ticket that leaves a rule unsaid gets a guess.
+        An admission check reads this form and adds `factory:ready` or `needs-human` to the issue.
+        It never starts a build: a maintainer still decides.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem and users
+      description: Who has the problem, what happens today, and what it costs them.
+      placeholder: "Two learners press Book for the last seat at the same moment and both get a confirmation."
+    validations:
+      required: true
+  - type: textarea
+    id: rules
+    attributes:
+      label: Business rules
+      description: What must always be true. One rule per line, each one testable.
+      placeholder: "1. A workshop never has more confirmed bookings than its capacity."
+    validations:
+      required: true
+  - type: textarea
+    id: non-goals
+    attributes:
+      label: Non-goals
+      description: What this change must not do, even though a reader might expect it.
+      placeholder: "- No waiting list.\n- No change to API paths or response fields."
+    validations:
+      required: true
+  - type: textarea
+    id: failure-cases
+    attributes:
+      label: Failure cases
+      description: What can go wrong and what the system must do then. Optional but recommended.
+    validations:
+      required: false
+  - type: textarea
+    id: criteria
+    attributes:
+      label: Acceptance criteria
+      description: |
+        At least three. Each one is a Given-When-Then example or an EARS statement ("When ..., the system shall ...") that a test or a command can judge.
+      placeholder: "1. Given workshop 3 has no bookings, when alice and bob book it at the same time, then exactly one gets 201 and the other gets 409."
+    validations:
+      required: true
+  - type: textarea
+    id: files
+    attributes:
+      label: Files that may change
+      description: The paths the change may touch. Anything else is out of bounds.
+      placeholder: "app/bookings.py, and new files under tests/"
+    validations:
+      required: true
+  - type: input
+    id: depends
+    attributes:
+      label: Depends on
+      description: "Issue numbers that must be closed first, for example #12, #14. Leave empty if none."
+    validations:
+      required: false
+  - type: dropdown
+    id: risk
+    attributes:
+      label: Risk tier
+      description: How much damage a wrong change could do. A high ticket always goes to a human.
+      options:
+        - "low: docs, tests, or an internal refactor with no behaviour change"
+        - "medium: a behaviour change that existing tests cover"
+        - "high: data, money, authentication or concurrency"
+    validations:
+      required: true

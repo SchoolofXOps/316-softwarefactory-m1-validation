@@ -1,0 +1,88 @@
+name: admission
+
+# Decides whether a ticket may be built. No agent, no usage: a script reads the issue body.
+# It adds `factory:ready` or `needs-human` and keeps ONE comment up to date.
+# It never adds `factory:build`. Admission says "may be built"; a maintainer still decides.
+#
+# Two facts this file relies on (docs.github.com):
+# - The `issues` event only runs the workflow file that exists on the default branch.
+# - A label added with the default GITHUB_TOKEN does not start other workflows, so adding
+#   `factory:ready` here cannot start the implementer by accident.
+
+run-name: "admission for issue #${{ github.event.issue.number }}"
+
+on:
+  issues:
+    types: [opened, edited]
+
+# One run per issue at a time; a second edit waits for the first to finish.
+concurrency:
+  group: admission-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+permissions:
+  issues: write
+  contents: read
+
+jobs:
+  admit:
+    # A ticket a maintainer has already sent to the factory is past admission.
+    # Editing it must not relabel it while a run may be in flight.
+    if: ${{ !contains(github.event.issue.labels.*.name, 'factory:build') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      ISSUE: ${{ github.event.issue.number }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # The issue text reaches the file through an environment variable, never through the shell line.
+      - name: Write the issue body to a file
+        env:
+          ISSUE_BODY: ${{ github.event.issue.body }}
+        run: printf '%s' "$ISSUE_BODY" > body.md
+
+      - name: Run the admission check
+        id: check
+        run: |
+          rc=0
+          python3 factory/admission.py --body-file body.md > result.json || rc=$?
+          # 0 admit, 1 hold. Anything else is a broken check, so fail the job.
+          if [ "$rc" -gt 1 ]; then echo "admission.py exited $rc"; exit 1; fi
+          cat result.json
+          echo "admit=$(jq -r .admit result.json)" >> "$GITHUB_OUTPUT"
+
+      - name: Set the label
+        run: |
+          if [ "${{ steps.check.outputs.admit }}" = "true" ]; then
+            add=factory:ready; remove=needs-human
+          else
+            add=needs-human; remove=factory:ready
+          fi
+          gh issue edit "$ISSUE" --repo "$GITHUB_REPOSITORY" --add-label "$add" --remove-label "$remove"
+
+      - name: Post or update the one comment
+        run: |
+          marker='<!-- factory-admission -->'
+          jq -r --arg marker "$marker" '
+            $marker + "\n" +
+            (if .admit then "**Admission: ready.** Risk tier: \(.risk_tier). A maintainer still decides whether to build it."
+             elif .risk_tier == "high" and (.missing | length) == 0 then
+               "**Admission: needs a human.** Risk tier: high. A high-tier ticket always goes to a person, whatever its quality."
+             else "**Admission: needs a human.** This ticket is not ready to build." end) + "\n" +
+            (if (.missing | length) > 0 then "\nMissing or empty:\n" + ([.missing[] | "- " + .] | join("\n")) + "\n" else "" end) +
+            (if (.reasons | length) > 0 then "\nWhy:\n" + ([.reasons[] | "- " + .] | join("\n")) + "\n" else "" end)
+          ' result.json > comment.md
+          cid=$(gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE/comments" --paginate \
+                  --jq ".[] | select(.body | startswith(\"$marker\")) | .id" | head -n 1)
+          if [ -n "$cid" ]; then
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$cid" -F body=@comment.md > /dev/null
+            echo "updated comment $cid"
+          else
+            gh issue comment "$ISSUE" --repo "$GITHUB_REPOSITORY" --body-file comment.md
+          fi

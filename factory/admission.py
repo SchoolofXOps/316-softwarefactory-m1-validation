@@ -1,0 +1,167 @@
+#!/usr/bin/env python3
+"""admission.py: decide whether a ticket may be built, with no agent and no usage.
+
+Input: the body of a GitHub issue created from factory-ticket.yml. A form renders each field as
+"### Field label", a blank line, then the answer ("_No response_" when an optional field is empty).
+Output: {"admit": bool, "risk_tier": "low"|"medium"|"high"|None, "missing": [...], "reasons": [...]}
+
+Command line:  python factory/admission.py --body-file body.md
+Exit codes:    0 admit, 1 hold (the JSON says why), 2 usage error.
+
+Admission says a ticket MAY be built. It never starts a build: a maintainer still decides.
+Standard library only.
+"""
+
+import argparse
+import json
+import re
+import sys
+
+# Sections the ticket must have, by the label the issue form prints.
+REQUIRED = [
+    "Problem and users",
+    "Business rules",
+    "Non-goals",
+    "Acceptance criteria",
+    "Files that may change",
+    "Risk tier",
+]
+MIN_CRITERIA = 3
+TIERS = ("low", "medium", "high")
+
+# Text that fills a box without saying anything. GitHub inserts the first for an empty field.
+PLACEHOLDERS = {"_no response_", "no response", "tbd", "todo", "n/a", "na", "none", "-", "?"}
+
+HEADING = re.compile(r"^###[ \t]+(.+?)[ \t]*$")
+# A list item: "- x", "* x", "1. x", "1) x", optionally "- [ ] x".
+ITEM = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?(.*\S)\s*$")
+# A line that only labels a group ("**EARS statements**", "Examples:") is not a criterion.
+GROUP_LABEL = re.compile(r"^\s*(?:\*\*[^*]+\*\*|__[^_]+__|[^.!?]*:)\s*$")
+
+GIVEN_WHEN_THEN = re.compile(r"\bgiven\b.+\bwhen\b.+\bthen\b", re.IGNORECASE | re.DOTALL)
+# EARS: "When/While/If/Where ... <subject> shall <response>" or "The <subject> shall <response>".
+EARS = re.compile(
+    r"\b(?:the|a|an)\b[^.]*?\bshall\b\s+\S+|\b(?:when|while|if|where)\b.+\bshall\b\s+\S+",
+    re.IGNORECASE | re.DOTALL,
+)
+
+
+def parse_sections(body: str | None) -> dict[str, str]:
+    """Split the body at '### Label' lines. Keys are lower-cased labels."""
+    text = (body or "").replace("\r\n", "\n").replace("\r", "\n")
+    sections: dict[str, list[str]] = {}
+    current = None
+    for line in text.split("\n"):
+        m = HEADING.match(line)
+        if m:
+            current = m.group(1).strip().lower()
+            sections.setdefault(current, [])
+        elif current is not None:
+            sections[current].append(line.rstrip())
+    return {k: "\n".join(v).strip() for k, v in sections.items()}
+
+
+def is_trivial(text: str) -> bool:
+    """Empty, a placeholder, or too short to carry a rule (fewer than 3 words)."""
+    t = text.strip()
+    if t.lower() in PLACEHOLDERS:
+        return True
+    return len(re.findall(r"\w+", t)) < 3
+
+
+def split_criteria(text: str) -> list[str]:
+    """One string per criterion. List items win; without a list, each non-empty line is one."""
+    lines = [ln for ln in text.split("\n")]
+    items: list[str] = []
+    saw_list = any(ITEM.match(ln) for ln in lines)
+    for ln in lines:
+        if not ln.strip():
+            continue
+        m = ITEM.match(ln)
+        if m:
+            items.append(m.group(1).strip())
+        elif GROUP_LABEL.match(ln):
+            continue
+        elif saw_list and items:
+            items[-1] += " " + ln.strip()  # a wrapped line belongs to the item above it
+        elif not saw_list:
+            items.append(ln.strip())
+    return items
+
+
+def is_checkable(criterion: str) -> bool:
+    c = criterion.strip()
+    return bool(GIVEN_WHEN_THEN.search(c) or EARS.search(c))
+
+
+def parse_tier(text: str) -> str | None:
+    words = re.findall(r"[a-z]+", text.lower())
+    return words[0] if words and words[0] in TIERS else None
+
+
+def check_ticket(body: str | None) -> dict:
+    sections = parse_sections(body)
+    missing: list[str] = []
+    reasons: list[str] = []
+
+    if not sections:
+        reasons.append(
+            "no ticket sections found: this looks like a one-line request, not a ticket. "
+            "Use the Factory ticket form and fill in every section."
+        )
+
+    for name in REQUIRED:
+        if is_trivial(sections.get(name.lower(), "")):
+            missing.append(name)
+    # A tier is one word, so it escapes the "3 words" test; judge it by its own rule below.
+    tier_text = sections.get("risk tier", "")
+    tier = parse_tier(tier_text)
+    if "Risk tier" in missing and tier is not None:
+        missing.remove("Risk tier")
+    if tier is None and "Risk tier" not in missing:
+        missing.append("Risk tier")
+    if tier is None and tier_text.strip() and tier_text.strip().lower() not in PLACEHOLDERS:
+        reasons.append(
+            f"risk tier not recognised: {tier_text.strip()!r} (choose low, medium or high)"
+        )
+    missing.sort(key=REQUIRED.index)
+
+    if "Acceptance criteria" not in missing:
+        criteria = split_criteria(sections["acceptance criteria"])
+        if len(criteria) < MIN_CRITERIA:
+            reasons.append(
+                f"need at least {MIN_CRITERIA} acceptance criteria, found {len(criteria)}"
+            )
+        for c in criteria:
+            if not is_checkable(c):
+                reasons.append(
+                    f"criterion is not in a checkable form (Given-When-Then or 'shall'): {c!r}"
+                )
+
+    if tier == "high":
+        reasons.append("risk tier high: a human decides, whatever the quality of the ticket")
+
+    admit = not missing and not reasons
+    return {"admit": admit, "risk_tier": tier, "missing": missing, "reasons": reasons}
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Decide whether a ticket may be built.")
+    parser.add_argument("--body-file", required=True, help="file holding the issue body")
+    try:
+        args = parser.parse_args(argv)
+    except SystemExit as e:  # argparse exits 2 on bad usage; keep that, it is our contract
+        return int(e.code) if isinstance(e.code, int) else 2
+    try:
+        with open(args.body_file, "rb") as f:
+            body = f.read().decode("utf-8", errors="replace")
+    except OSError as e:
+        print(f"admission: cannot read {args.body_file}: {e.strerror}", file=sys.stderr)
+        return 2
+    result = check_ticket(body)
+    print(json.dumps(result, indent=2))
+    return 0 if result["admit"] else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

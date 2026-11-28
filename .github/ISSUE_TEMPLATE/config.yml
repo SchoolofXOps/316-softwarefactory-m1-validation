@@ -1,0 +1,2 @@
+# Keep blank issues off so every ticket goes through the form. Turn this to true to allow free text.
+blank_issues_enabled: false
