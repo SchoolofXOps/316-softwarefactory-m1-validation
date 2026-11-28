@@ -19,7 +19,7 @@
 2. What does it do, and which services does it read and write? It reads the ticket from the ticket tracker (GitHub Issues) and the code from the git host (GitHub). The agent edits files under app/ and tests/ inside a 25-turn limit. The workflow then runs the tests, pushes the branch factory/issue-N and opens a draft pull request, both in the git host.
 3. What does it trigger next? Nothing yet. The draft pull request waits for a person.
 4. Where does a human re-enter? The person who writes the ticket, the person who applies the label, and the person who reads the draft and decides to merge.
-5. What stops two runs doing the same work? Nothing yet. Applying the label twice starts two runs on the same issue. Part C fixes this.
+5. What stops two runs doing the same work? A concurrency group named factory-issue-N, so one run per issue at a time and a pending run waits. A guard job counts open pull requests from the branch factory/issue-N, and the agent job runs only when the count is 0.
 
 ### Task: automated review (planned, Module 8)
 
