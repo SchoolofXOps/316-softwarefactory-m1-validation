@@ -11,6 +11,17 @@
           }
         ]
       }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "uv run python \"$CLAUDE_PROJECT_DIR/factory/hooks/fast-checks.py\"",
+            "timeout": 300
+          }
+        ]
+      }
     ]
   }
 }

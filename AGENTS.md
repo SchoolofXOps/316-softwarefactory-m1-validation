@@ -11,6 +11,7 @@ names the user.
 - Lint: `uv run ruff check`
 - Run one test: `uv run pytest tests/test_bookings.py::test_book_a_seat -q`
 - Run the app: `uv run uvicorn app.server:app --port 8000`
+- Architecture lint: `uv run python factory/lint_arch.py`. It must print `ok`.
 
 ## Where things live
 
