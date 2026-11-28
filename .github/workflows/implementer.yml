@@ -73,7 +73,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           ISSUE: ${{ github.event.issue.number }}
-          ACTOR: ${{ github.event.sender.login }}
+          ACTOR: octocat # TEMPORARY: looks up a user with no access to this repository
         run: |
           set -eu
           # Labels are read from the ticket NOW, not from the event. A duplicate event that was
