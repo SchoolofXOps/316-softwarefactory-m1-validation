@@ -155,6 +155,13 @@ def test_real_last_seat_run_shows_the_hook_events_the_workflow_recorded(tmp_path
     assert summary["denials"] == 4
 
 
+def test_real_turn_limit_error_names_the_subtype_because_its_result_text_is_empty(tmp_path):
+    shutil.copy(FIXTURES / "action-run-agent-error-exec-0.json", tmp_path / "exec-0.json")
+    text = evidence.build(tmp_path)
+    assert "agent reported an error" in text.lower()
+    assert "error_max_turns" in text
+
+
 # --- the block -------------------------------------------------------------------------------
 
 

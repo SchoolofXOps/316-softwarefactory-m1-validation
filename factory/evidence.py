@@ -96,7 +96,13 @@ def summarise_round(messages):
         "cost_usd": result.get("total_cost_usd") if result else None,
         "session_id": result.get("session_id") if result else None,
         "denials": len(denials) if isinstance(denials, list) else None,
-        "is_error": bool(result.get("is_error")) if result else None,
+        "is_error": (
+            bool(result.get("is_error")) or str(result.get("subtype") or "").startswith("error")
+            if result
+            else None
+        ),
+        "subtype": result.get("subtype") if result else None,
+        "terminal_reason": result.get("terminal_reason") if result else None,
         "claim": result.get("result") if result else None,
         "hooks_visible": bool(hooks_started),
         "pretool_blocks": pretool,
@@ -259,8 +265,13 @@ def build(run_dir):
     for round_no, r in errors:
         claim = str(r["claim"] or NOT_RECORDED)[:CLAIM_LIMIT]
         fence = fence_for(claim)
+        detail = ", ".join(
+            f"{name} {r[name]}" for name in ("subtype", "terminal_reason") if r.get(name)
+        )
         lines += [
-            f"The agent reported an error in round {round_no}. Its text:",
+            f"The agent reported an error in round {round_no}"
+            + (f" ({detail})" if detail else "")
+            + ". Its text:",
             "",
             f"{fence}text",
             claim,

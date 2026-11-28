@@ -98,11 +98,21 @@ def check_agent(exec_file, round_no, out_dir):
     else:
         subtype = result.get("subtype") or ""
         is_error = bool(result.get("is_error")) or subtype.startswith("error")
+        text = str(result.get("result") or "").strip()
+        if is_error and not text:
+            # Seen with --max-turns: the result field is empty, only subtype and
+            # terminal_reason say what happened.
+            reason = result.get("terminal_reason")
+            text = f"The agent stopped with subtype {subtype or 'unknown'}" + (
+                f" (terminal reason: {reason})." if reason else "."
+            )
+            if "max_turns" in subtype or reason == "max_turns":
+                text += " It reached the turn limit before it finished."
         record = {
             "is_error": is_error,
             "subtype": subtype or None,
             "terminal_reason": result.get("terminal_reason"),
-            "result": cut(str(result.get("result") or ""), 1500),
+            "result": cut(text, 1500),
         }
     (out / f"check-{round_no}.json").write_text(json.dumps(record))
     if record["is_error"]:

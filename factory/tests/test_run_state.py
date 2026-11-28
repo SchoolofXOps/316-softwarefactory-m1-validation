@@ -210,3 +210,17 @@ def test_check_agent_prints_the_agents_words_defused(tmp_path):
     result = run_cli("check-agent", "--exec-file", str(src), "--round", "0",
                      "--out-dir", str(tmp_path))
     assert "\n::stop-commands" not in result.stdout
+
+
+def test_a_turn_limit_error_has_no_result_text_so_the_words_come_from_the_subtype(tmp_path):
+    # Measured in a real run: with --max-turns 1 the result message has is_error true,
+    # subtype "error_max_turns", terminal_reason "max_turns" and an EMPTY result field.
+    src = tmp_path / "in.json"
+    src.write_text(json.dumps([{"type": "result", "subtype": "error_max_turns", "is_error": True,
+                                "terminal_reason": "max_turns", "num_turns": 2, "result": ""}]))
+    run_cli("check-agent", "--exec-file", str(src), "--round", "0", "--out-dir", str(tmp_path))
+    decided = run_state.decide(tmp_path)
+    assert decided["outcome"] == "agent_error"
+    assert "error_max_turns" in decided["text"]
+    assert "turn limit" in decided["text"]
+    assert "left no result" not in decided["text"]
