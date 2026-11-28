@@ -1,0 +1,24 @@
+[
+ {
+  "number": 1,
+  "title": "Ticket 1",
+  "state": "closed",
+  "body": "### Problem and users\n\nSomething.\n\n### Risk tier\n\nmedium: x\n",
+  "labels": [
+   {
+    "name": "Factory:Ready"
+   }
+  ]
+ },
+ {
+  "number": 2,
+  "title": "Ticket 2",
+  "state": "OPEN",
+  "body": "Some text\ndepends on: #1 and #1\nmore",
+  "labels": [
+   {
+    "name": "factory:ready"
+   }
+  ]
+ }
+]

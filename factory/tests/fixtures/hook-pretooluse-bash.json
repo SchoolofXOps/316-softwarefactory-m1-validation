@@ -1,0 +1,16 @@
+{
+  "cwd": "/work",
+  "effort": {
+    "level": "medium"
+  },
+  "hook_event_name": "PreToolUse",
+  "permission_mode": "acceptEdits",
+  "prompt_id": "00000000-0000-0000-0000-000000000001",
+  "session_id": "00000000-0000-0000-0000-000000000000",
+  "tool_input": {
+    "command": "uv run pytest -q tests/test_health.py 2>&1 | tail -15"
+  },
+  "tool_name": "Bash",
+  "tool_use_id": "toolu_REDACTED",
+  "transcript_path": "/home/agent/.claude/projects/-work/00000000-0000-0000-0000-000000000000.jsonl"
+}

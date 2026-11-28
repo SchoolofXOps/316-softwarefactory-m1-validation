@@ -1,0 +1,35 @@
+[
+ {
+  "number": 5,
+  "title": "Ticket 5",
+  "state": "OPEN",
+  "body": "### Problem and users\n\nSomething.\n\n### Risk tier\n\nmedium: x\n",
+  "labels": [
+   {
+    "name": "factory:ready"
+   }
+  ]
+ },
+ {
+  "number": 3,
+  "title": "Ticket 3",
+  "state": "OPEN",
+  "body": "### Problem and users\n\nSomething.\n\n### Risk tier\n\nmedium: x\n",
+  "labels": [
+   {
+    "name": "factory:ready"
+   }
+  ]
+ },
+ {
+  "number": 4,
+  "title": "Ticket 4",
+  "state": "OPEN",
+  "body": "### Problem and users\n\nSomething.\n\n### Risk tier\n\nmedium: x\n",
+  "labels": [
+   {
+    "name": "factory:ready"
+   }
+  ]
+ }
+]

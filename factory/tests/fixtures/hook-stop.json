@@ -1,0 +1,15 @@
+{
+  "background_tasks": [],
+  "cwd": "/work",
+  "effort": {
+    "level": "medium"
+  },
+  "hook_event_name": "Stop",
+  "last_assistant_message": "I created `/work/notes.txt` containing \"hello\", and `uv run pytest -q tests/test_health.py` passed (1 passed in 0.25s).",
+  "permission_mode": "acceptEdits",
+  "prompt_id": "00000000-0000-0000-0000-000000000001",
+  "session_crons": [],
+  "session_id": "00000000-0000-0000-0000-000000000000",
+  "stop_hook_active": false,
+  "transcript_path": "/home/agent/.claude/projects/-work/00000000-0000-0000-0000-000000000000.jsonl"
+}

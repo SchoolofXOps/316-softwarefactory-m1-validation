@@ -1,0 +1,38 @@
+[
+ {
+  "number": 1,
+  "title": "Ticket 1",
+  "state": "OPEN",
+  "body": "### Problem and users\n\nSomething.\n\n### Risk tier\n\nmedium: x\n",
+  "labels": [
+   {
+    "name": "needs-human"
+   }
+  ]
+ },
+ {
+  "number": 2,
+  "title": "Ticket 2",
+  "state": "OPEN",
+  "body": "### Problem and users\n\nSomething.\n\n### Risk tier\n\nmedium: x\n",
+  "labels": [
+   {
+    "name": "factory:build"
+   }
+  ]
+ },
+ {
+  "number": 3,
+  "title": "Ticket 3",
+  "state": "OPEN",
+  "body": "### Problem and users\n\nSomething.\n\n### Risk tier\n\nmedium: x\n",
+  "labels": [
+   {
+    "name": "bug"
+   },
+   {
+    "name": "factory:ready"
+   }
+  ]
+ }
+]
