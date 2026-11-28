@@ -26,6 +26,9 @@ permissions:
 
 jobs:
   admit:
+    # A ticket a maintainer has already sent to the factory is past admission.
+    # Editing it must not relabel it while a run may be in flight.
+    if: ${{ !contains(github.event.issue.labels.*.name, 'factory:build') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
