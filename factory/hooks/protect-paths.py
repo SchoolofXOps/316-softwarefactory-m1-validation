@@ -10,13 +10,18 @@ Standard library only. It must run in the agent container and on a laptop.
 
 What it guards
   - Edit, Write, MultiEdit and NotebookEdit calls whose target is inside a protected folder.
-  - Bash commands that visibly write there (redirects, sed -i, tee, rm, mv, cp ...).
+  - Bash commands that visibly write there: the text patterns it knows are redirects (`>`, `>>`),
+    `sed -i`, `perl -pi`, `tee`, `rm`, `mv`, `cp`, `install`, `ln`, `truncate`, `touch`, `chmod`,
+    `dd of=` and a leading `cd`. Nothing else is looked at.
 
 What it cannot guard (be honest about this)
-  A check on the text of a command is not a sandbox. A variable, a script file, `bash -c '...'` or
-  `python -c '...'` can write into the folder and this hook will not see it. The file tools are
-  matched exactly; the Bash check is a net with holes. The real backstop for the holes is the
-  sandbox (a later module) and a review rule that rejects any pull request touching the folder.
+  A check on the text of a command is not a sandbox. These all write into the folder and pass:
+  a variable or command substitution in the path, a script file, `bash -c '...'` without a
+  visible redirect, `python -c` and `python3 -` heredocs, `xargs rm`, `find ... -delete`,
+  `rsync`, and `git checkout` or `git restore` of a path. The file tools are matched exactly;
+  the Bash check is a net with holes. The backstops are the permission list of the agent (the
+  default tool list allows `uv run pytest` and nothing else in the shell), review of the pull
+  request, and the sandbox of a later module.
 
 Failure policy: fail CLOSED. If the input cannot be read, or an edit tool arrives without a path,
 the hook blocks. Claude Code treats any other non-zero exit as a non-blocking error and carries
@@ -33,7 +38,9 @@ from pathlib import Path
 
 # Folders (relative to the project root) whose existing files are history.
 PROTECTED = ["migrations"]
-# A new file in a protected folder is allowed only if it is the next numbered migration.
+# A new file in a protected folder is allowed only if its name has the pattern 0002_name.sql and
+# its number is not already taken. Only the name and the reused number are checked: a gap in the
+# numbers (0007 right after 0001) passes, and so does any wording of the name.
 NEW_FILE_PATTERN = re.compile(r"^\d{4}_[a-z0-9_]+\.sql$")
 
 FILE_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
@@ -74,19 +81,45 @@ def next_number(folder):
 
 
 def explain(root, folder, path):
+    """The message the agent reads. It says what this path is, then what to do instead."""
     name = folder.relative_to(root)
     shown = path.relative_to(root) if root in path.parents else path
-    if path.exists():
-        what = f"{shown} is an applied migration."
-    else:
-        what = f"{shown} is not a numbered migration name."
-    return (
-        f"Blocked: {what} "
-        f"Applied migrations are history and are never edited. "
+    todo = (
         f"To change the schema, add a new file {name}/{next_number(folder)}_<name>.sql "
         f"(numbered, lower-case, ending in .sql) and put the change there. "
         f"Do not edit, rename or delete any existing file in {name}/."
     )
+    if path == folder or path.is_dir():
+        return (
+            f"Blocked: {shown} is the protected folder {name}/. Only new numbered migration "
+            f"files may be added to it; the folder and what is in it are never moved, renamed "
+            f"or deleted. {todo}"
+        )
+    if path.exists() and NEW_FILE_PATTERN.match(path.name):
+        return (
+            f"Blocked: {shown} is an applied migration. "
+            f"Applied migrations are history and are never edited. {todo}"
+        )
+    if path.exists():
+        return (
+            f"Blocked: {shown} is not a migration, but it sits in the protected folder "
+            f"{name}/. Only new numbered migration files may be added there; nothing already "
+            f"in the folder is edited. {todo}"
+        )
+    taken = taken_number(folder, path.name)
+    if taken:
+        return (
+            f"Blocked: {shown} reuses number {path.name[:4]}, which {taken.name} already has. "
+            f"Every migration has its own number. {todo}"
+        )
+    return f"Blocked: {shown} is not a numbered migration name. {todo}"
+
+
+def taken_number(folder, filename):
+    """Return the existing file that already uses this file's four-digit number, or None."""
+    if not NEW_FILE_PATTERN.match(filename):
+        return None
+    return next((p for p in sorted(folder.glob(filename[:4] + "_*")) if p.name != filename), None)
 
 
 def check_path(root, raw, cwd=None):
@@ -101,6 +134,7 @@ def check_path(root, raw, cwd=None):
         path.parent == folder
         and not path.exists()
         and NEW_FILE_PATTERN.match(path.name) is not None
+        and taken_number(folder, path.name) is None
     )
     if not is_new_numbered:
         block(explain(root, folder, path))

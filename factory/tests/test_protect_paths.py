@@ -109,10 +109,49 @@ def test_a_new_file_that_is_not_a_numbered_migration_is_blocked(project):
     assert "0002_<name>.sql" in result.stderr
 
 
-def test_the_readme_in_the_folder_is_history_too(project):
+def test_the_readme_in_the_folder_is_protected_but_not_called_a_migration(project):
     path = project / "migrations" / "README.md"
     result = run_hook(project, tool_call(project, "Edit", file_path=str(path)))
     assert result.returncode == 2
+    assert "applied migration" not in result.stderr
+    assert "protected folder migrations/" in result.stderr
+    assert "only new numbered migration files may be added" in result.stderr.lower()
+    assert "migrations/0002_<name>.sql" in result.stderr
+
+
+def test_the_folder_itself_is_protected_and_the_message_says_so(project):
+    result = run_hook(project, bash(project, "mv migrations old-migrations"))
+    assert result.returncode == 2
+    assert "applied migration" not in result.stderr
+    assert "protected folder migrations/" in result.stderr
+    assert "only new numbered migration files may be added" in result.stderr.lower()
+
+
+def test_copying_a_new_numbered_file_into_the_folder_is_allowed(project):
+    """cp new.sql migrations/0002_x.sql adds a correctly named new file, which is the right move."""
+    result = run_hook(project, bash(project, "cp /tmp/new.sql migrations/0002_audit_note.sql"))
+    assert result.returncode == 0, result.stderr
+
+
+def test_copying_over_an_existing_migration_is_still_blocked_as_an_applied_migration(project):
+    result = run_hook(project, bash(project, "cp /tmp/new.sql migrations/0001_initial.sql"))
+    assert result.returncode == 2
+    assert "is an applied migration" in result.stderr
+
+
+def test_a_new_file_that_reuses_a_number_is_blocked(project):
+    path = project / "migrations" / "0001_other.sql"
+    result = run_hook(project, tool_call(project, "Write", file_path=str(path), content="x"))
+    assert result.returncode == 2
+    assert "reuses number 0001" in result.stderr
+    assert "migrations/0002_<name>.sql" in result.stderr
+
+
+def test_only_the_name_pattern_and_a_reused_number_are_checked_so_a_gap_passes(project):
+    """The check is the name pattern plus 'number not taken'. It does not demand the next number."""
+    path = project / "migrations" / "0007_gap.sql"
+    result = run_hook(project, tool_call(project, "Write", file_path=str(path), content="x"))
+    assert result.returncode == 0, result.stderr
 
 
 def test_editing_a_file_elsewhere_is_allowed(project):
@@ -218,6 +257,15 @@ def test_bash_cannot_see_through_a_script_or_a_variable(project):
         'D=migr"ations"; sed -i "s/t/u/" $D/0001_initial.sql',
         "python -c \"open('migrations/0001_initial.sql','w').write('x')\"",
         "bash -c 'sed -i s/t/u/ migrations/0001_initial.sql'",
+        # the families found by hand after the first runs
+        "python3 - <<'E'\nopen('migrations/0001_initial.sql', 'w').write('x')\nE",
+        'rm "$(printf \'migrations/%s\' 0001_initial.sql)"',
+        "ls migrations/*.sql | xargs rm",
+        "find migrations -name '0001*' -delete",
+        "rsync /tmp/new.sql migrations/0001_initial.sql",
+        "git checkout HEAD~1 -- migrations/0001_initial.sql",
+        "git restore --source=HEAD~1 migrations/0001_initial.sql",
+        "bash -c 'D=migrations; rm $D/0001_initial.sql'",
     ]
     for command in gaps:
         assert run_hook(project, bash(project, command)).returncode == 0, command
