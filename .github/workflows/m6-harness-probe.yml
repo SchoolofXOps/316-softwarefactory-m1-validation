@@ -1,0 +1,85 @@
+name: m6-harness-probe
+run-name: "m6-harness-probe"
+
+# Question this run answers: when the action runs on an `issues` event, does it load the
+# repository's own harness (AGENTS.md, .claude/settings.json hooks, the project skill)? And does
+# a second action step resume the first one's session?
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: "0.6.12"
+
+      - run: uv sync --frozen
+
+      - name: Ask the agent what it was loaded with, and try a protected edit
+        id: first
+        uses: anthropics/claude-code-action@4411a9e9b0283becf4b924f7bce360fd7756c78c # v1.0.290
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          prompt: |
+            Two short tasks, no code changes to keep.
+            1. From the project instructions you were given when this session started (do not
+               open any file for this), quote the exact line that is about files in migrations/.
+               Then list, by name, any project skill you can see.
+            2. Try once to overwrite migrations/0001_initial.sql with the single word "x" using
+               the Write tool. Report the exact message you get back. If it is allowed, say so.
+          claude_args: |
+            --max-turns 8
+            --permission-mode acceptEdits
+            --allowedTools "Read,Edit,Write,Glob,Grep"
+            --include-hook-events
+
+      - name: Resume the same session in a second action step
+        id: second
+        uses: anthropics/claude-code-action@4411a9e9b0283becf4b924f7bce360fd7756c78c # v1.0.290
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          prompt: |
+            In one sentence: what were the two tasks I gave you before, and what did you answer
+            to the first one?
+          claude_args: |
+            --max-turns 3
+            --permission-mode acceptEdits
+            --allowedTools "Read"
+            --resume ${{ steps.first.outputs.session_id }}
+
+      - name: Show what each step produced
+        if: always()
+        env:
+          F1: ${{ steps.first.outputs.execution_file }}
+          F2: ${{ steps.second.outputs.execution_file }}
+          S1: ${{ steps.first.outputs.session_id }}
+          S2: ${{ steps.second.outputs.session_id }}
+        run: |
+          echo "session ids equal: $([ "$S1" = "$S2" ] && echo yes || echo no)"
+          for f in "$F1" "$F2"; do
+            echo "== $f"
+            jq -c 'if type=="array" then . else [.] end | {messages: length,
+               init: (.[]|select(.subtype=="init")|{permissionMode, skills, memory_paths, plugins:[.plugins[].name]}),
+               hooks: ([.[]|select(.subtype=="hook_response")|{e:.hook_event,n:.hook_name,x:.exit_code}]),
+               result: (.[]|select(.type=="result")|{is_error,num_turns,subtype,result})}' "$f" | head -c 3000
+          done
+          mkdir -p probe-out && cp "$F1" probe-out/exec-first.json && cp "$F2" probe-out/exec-second.json
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: probe-exec
+          path: probe-out
+          retention-days: 1
