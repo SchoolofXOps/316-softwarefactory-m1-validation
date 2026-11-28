@@ -62,6 +62,15 @@ def create_app(db_path: str = "courseflow.db") -> FastAPI:
             raise HTTPException(404, "Workshop not found")
         return workshop
 
+    @app.get("/api/workshops/{workshop_id}/seats")
+    async def get_seats(workshop_id: int):
+        workshop = await db.fetch_one(WORKSHOP_SQL + " WHERE w.id = ?", workshop_id)
+        if workshop is None:
+            raise HTTPException(404, "Workshop not found")
+        capacity = workshop["capacity"]
+        remaining = workshop["seats_remaining"]
+        return {"capacity": capacity, "taken": capacity - remaining, "remaining": remaining}
+
     @app.post("/api/workshops/{workshop_id}/bookings", status_code=201)
     async def create_booking(workshop_id: int, user: str = Depends(current_user)):
         try:

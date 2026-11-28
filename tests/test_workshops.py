@@ -17,3 +17,24 @@ async def test_get_one_workshop(client):
 async def test_get_missing_workshop_is_404(client):
     r = await client.get("/api/workshops/999")
     assert r.status_code == 404
+
+
+async def test_seats_returns_capacity_taken_remaining(client):
+    r = await client.get("/api/workshops/2/seats")
+    assert r.status_code == 200
+    assert r.json() == {"capacity": 2, "taken": 0, "remaining": 2}
+
+
+async def test_seats_counts_only_confirmed_bookings(client, app):
+    db = app.state.db
+    await db.execute("INSERT INTO bookings (workshop_id, user_id) VALUES (2, 'alice')")
+    await db.execute(
+        "INSERT INTO bookings (workshop_id, user_id, status) VALUES (2, 'bob', 'cancelled')"
+    )
+    r = await client.get("/api/workshops/2/seats")
+    assert r.json() == {"capacity": 2, "taken": 1, "remaining": 1}
+
+
+async def test_seats_missing_workshop_is_404(client):
+    r = await client.get("/api/workshops/999/seats")
+    assert r.status_code == 404
