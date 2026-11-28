@@ -77,3 +77,34 @@ class Database:
 
     async def execute(self, sql: str, *params) -> int:
         return await asyncio.to_thread(self._run, sql, params, True)
+
+    def _run_transaction(self, work):
+        conn = sqlite3.connect(self.path, timeout=10, isolation_level=None)
+        conn.row_factory = sqlite3.Row
+        try:
+            conn.execute("BEGIN IMMEDIATE")  # take the write lock before reading
+            try:
+                result = work(Transaction(conn))
+            except BaseException:
+                conn.execute("ROLLBACK")
+                raise
+            conn.execute("COMMIT")
+            return result
+        finally:
+            conn.close()
+
+    async def transaction(self, work):
+        """Run work(tx) in one write transaction, in a worker thread. Commits unless it raises."""
+        return await asyncio.to_thread(self._run_transaction, work)
+
+
+class Transaction:
+    def __init__(self, conn: sqlite3.Connection):
+        self._conn = conn
+
+    def fetch_one(self, sql: str, *params) -> dict | None:
+        row = self._conn.execute(sql, params).fetchone()
+        return dict(row) if row else None
+
+    def execute(self, sql: str, *params) -> int:
+        return self._conn.execute(sql, params).lastrowid
