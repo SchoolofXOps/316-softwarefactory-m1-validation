@@ -56,7 +56,7 @@ if [ "$checks_rc" -eq 0 ]; then echo "default checks: PASS"; else echo "default 
 eval "python3 \"$RUNNER\" --candidate \"$WORK/candidate\" --scenarios \"$SCEN\" --out-dir \"$OUT\" $RUNNER_ARGS" > "$OUT/runner.txt" 2>&1
 if [ -f "$OUT/holdout.json" ]; then sed -n '/^  [a-z_]*:/p' "$OUT/runner.txt"; else cat "$OUT/runner.txt"; fi
 
-verdict=$(uv run python "$ROOT/factory/bind.py" decide --binding "$OUT/binding.json" --holdout "$OUT/holdout.json" | head -1)
+verdict=$(uv run python "$ROOT/factory/bind.py" decide --binding "$OUT/binding.json" --holdout "$OUT/holdout.json" 2> "$OUT/decide.txt" | head -1)
 echo "gate: ${verdict#verdict=}"
 case "$verdict" in verdict=pass*) gate_ok=1 ;; *) gate_ok=0 ;; esac
 [ "$checks_rc" -eq 0 ] && [ "$gate_ok" -eq 1 ]
