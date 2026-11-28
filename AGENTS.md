@@ -12,6 +12,7 @@ names the user.
 - Run one test: `uv run pytest tests/test_bookings.py::test_book_a_seat -q`
 - Run the app: `uv run uvicorn app.server:app --port 8000`
 - Architecture lint: `uv run python factory/lint_arch.py`. It must print `ok`.
+- Test conventions (fixtures, async style, naming): use the `test-conventions` skill before writing a test.
 
 ## Where things live
 
