@@ -64,3 +64,14 @@
   3. What it triggers next: nothing. Admission never adds `factory:build`, and a label added with the default token starts no other workflow.
   4. Where a human re-enters: on every `needs-human` ticket, to rewrite it or to decide; and on every `factory:ready` ticket, because a maintainer still applies `factory:build`.
   5. What stops two runs doing the same work: a concurrency group per issue (`admission-ISSUE-NUMBER`, `cancel-in-progress: false`), one comment that is updated and not added, and a job condition that skips an issue already labelled `factory:build`.
+
+## Module 5: the harness and how each rule is held
+
+- The harness is everything around the agent: the instruction files (`AGENTS.md`, `docs/`), the hooks in `.claude/settings.json`, the architecture lint and the skill. They are committed, so the wrapper copies them into every run and a pull request shows every change to them.
+- Applied migrations are history (`migrations/`): advice in `migrations/README.md`, the file header and `AGENTS.md`; enforced by the PreToolUse hook `factory/hooks/protect-paths.py`. The hook fails closed. Its check on shell commands catches only obvious writes, so it is not a sandbox.
+- Database writes belong in `app/bookings.py`: advice in `docs/decisions/0001-bookings-go-through-one-function.md` and `AGENTS.md`; checked by the lint `factory/lint_arch.py`, whose message tells the agent where to move the write and why.
+- The ruff check, the lint and the tests pass before the agent stops: the Stop hook `factory/hooks/fast-checks.py`. It blocks at most three times in a session, then lets the agent stop and leaves a note for a person.
+- Test conventions: advice only, in the skill `.claude/skills/test-conventions/`. The known-bug tests and the rule about dependencies are advice only, in `AGENTS.md`.
+- What stops a run: the three stops from Module 3 are unchanged. The timeout is enforced from outside by the wrapper, and the turn limit and the budget by the agent process. The Stop hook adds no fourth stop. It keeps the agent working inside the turn limit and the timeout, never beyond them.
+- What the runs showed: the advisory rule held in every sample, so legible docs are the first line. The hook fired once, on the ticket that could be done no other way. The Stop hook and the lint message produced a rework in the runs where nothing else knew the rule. These are single runs, and no rate is claimed.
+- Where a human re-enters: on a hook block, which the agent reports and does not work around; and on every pull request that touches `.claude/`, `factory/hooks/` or `migrations/`.
