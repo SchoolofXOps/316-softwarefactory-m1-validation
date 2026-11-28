@@ -8,3 +8,4 @@ __pycache__/
 
 # scratch files written by factory runs
 .factory-run/
+factory/runs/

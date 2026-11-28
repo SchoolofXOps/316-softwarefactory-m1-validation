@@ -43,3 +43,9 @@
 - Automated review in place today: none.
 - Human review in place today: a person reads the draft pull request before merging.
 - The next trigger I will add, and how I will throttle it: automated review, on one pull request in ten at first.
+
+## Module 3: the laptop runner and the three stops
+
+- Runner, second product: a disposable container on the laptop, started by `factory/run-agent.sh` from the `factory-agent` image. It works on a copy of the committed state of the repository and is removed when the run ends, even after a timeout. The GitHub-hosted runner from Module 1 stays for runs the orchestrator starts.
+- Implementer task, answer 2 (what it does): the agent runs headless with `claude -p`, an allowed-tools list and the `acceptEdits` mode. A run leaves `result.json`, `change.patch` and `summary.json`.
+- Implementer task, answer 5 (what stops a run): three stops, none of which depend on the agent. A turn limit (`--max-turns`). A wall-clock timeout (`--timeout`, exit code 124, enforced by the wrapper from outside). A budget (`--budget`, a client-side estimate that can pass the cap). A clean exit code does not mean the ticket is done: the tests decide.
