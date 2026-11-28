@@ -6,8 +6,8 @@ a person does next. Text that came from the agent or from a command (a failing t
 agent's own error) is only ever placed inside a code fence, with a fence longer than any run of
 backticks inside it, so it cannot become a link, a mention or a heading on the ticket.
 
-Usage:  python status_text.py --kind KIND --run-url URL [--rounds-used N] [--text-file F]
-                              [--reason TEXT] [--pr-url URL]
+Usage:  uv run python factory/status_text.py --kind KIND --run-url URL
+        [--rounds-used N] [--text-file F] [--reason TEXT] [--pr-url URL]
 Kinds:  refused filtered escalated path_violation no_change agent_error cancelled timed_out
         failed push_failed pr_opened
 Exit:   0 text printed, 2 usage error.

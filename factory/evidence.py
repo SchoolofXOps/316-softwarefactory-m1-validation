@@ -15,7 +15,7 @@ Two kinds of statement sit side by side and the block labels which is which:
   - claimed by the agent: its closing summary. It is quoted in a fence as the agent's claim, not
     checked. The gates above it are what was checked.
 
-Usage:  python evidence.py --run-dir DIR --out FILE
+Usage:  uv run python factory/evidence.py --run-dir DIR --out FILE
 Exit:   0 written, 2 usage error.
 Standard library only.
 """

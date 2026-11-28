@@ -10,8 +10,8 @@ Only a comment written by the Actions bot is ever updated. Someone who pastes th
 their own comment does not get that comment overwritten.
 
 Usage:
-  python issue_status.py comment --issue N --body-file FILE [--dry-run]
-  python issue_status.py labels  --issue N [--add a,b] [--remove c]
+  uv run python factory/issue_status.py comment --issue N --body-file FILE [--dry-run]
+  uv run python factory/issue_status.py labels  --issue N [--add a,b] [--remove c]
 Environment: GITHUB_REPOSITORY (owner/name) and GH_TOKEN for gh.
 Exit: 0 done, 1 gh failed, 2 usage error.
 Standard library only; it calls the `gh` command line tool.

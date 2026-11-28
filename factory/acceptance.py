@@ -14,11 +14,11 @@ To add a check: add an entry to ALLOWLIST (every command starts with `uv run`), 
 get the change reviewed. That is the whole interface.
 
 Usage:
-  python acceptance.py select --labels-json '["check:known-bug"]'
+  uv run python factory/acceptance.py select --labels-json '["check:known-bug"]'
       prints {"name", "error"}; exit 1 on error
-  python acceptance.py commands NAME
+  uv run python factory/acceptance.py commands NAME
       prints the commands as a JSON list of argv lists; exit 2 if the name is unknown
-  python acceptance.py builtin NAME [--repo DIR]
+  uv run python factory/acceptance.py builtin NAME [--repo DIR]
       runs one of the checks written in this file
 Standard library only.
 """

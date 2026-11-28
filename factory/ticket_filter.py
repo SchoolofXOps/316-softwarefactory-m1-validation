@@ -13,7 +13,7 @@ agent job can reach (none beyond its own token), and a person reading the draft 
 The rules are written to leave ordinary tickets alone. A ticket about a "secret santa" or a
 "booking workflow" passes; the words are only flagged in the shapes a request to the agent takes.
 
-Usage:  python ticket_filter.py --file ticket.md
+Usage:  uv run python factory/ticket_filter.py --file ticket.md
 Output: {"refuse": bool, "findings": [{"rule", "why", "excerpt"}], "note": "..."}
 Exit:   0 pass, 1 refuse, 2 usage error.
 Standard library only.

@@ -13,7 +13,8 @@ so, and it is not part of any instruction.
   gates-N.json  the machine-readable record (name, command, exit code, seconds) for evidence.py
   gates-N.txt   the text a repair attempt reads
 
-Usage:  python run_gates.py --round N --out-dir DIR [--acceptance NAME] [--timeout SECONDS]
+Usage:  uv run python factory/run_gates.py --round N --out-dir DIR
+        [--acceptance NAME] [--timeout SECONDS]
 Exit:   0 every gate passed, 1 a gate failed, 2 usage error.
 Environment: FACTORY_GATES_JSON replaces the gate list (used by the tests).
 Standard library only.

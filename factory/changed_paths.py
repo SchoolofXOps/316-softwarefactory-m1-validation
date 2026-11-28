@@ -13,7 +13,7 @@ Why a second check when the Module 5 hook already guards migrations: the hook wa
 tool calls and has known gaps (see its docstring). This reads the result, the files that really
 changed, and it does not care how they got changed.
 
-Usage:  python changed_paths.py [--repo DIR]
+Usage:  uv run python factory/changed_paths.py [--repo DIR]
 Output: {"ok": bool, "changed": [...], "violations": [{"path", "status", "reason"}]}
 Exit:   0 ok, 1 violations, 2 usage error (not a git repository, git failed).
 Standard library only.

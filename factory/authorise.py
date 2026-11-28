@@ -14,7 +14,7 @@ One rule, written here so a reader does not have to infer it from the workflow:
         - a ticket with neither label has not been through admission and is refused.
   `needs-human` is checked first, so a stale `factory:ready` next to it cannot bypass the hold.
 
-Usage:  python authorise.py --role ROLE --labels-json '["factory:ready"]'
+Usage:  uv run python factory/authorise.py --role ROLE --labels-json '["factory:ready"]'
 Exit:   0 allowed, 1 refused (the JSON says why), 2 usage error.
 ROLE is the `role_name` that GitHub's collaborator-permission API returns for the person.
 Standard library only.
