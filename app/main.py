@@ -55,6 +55,11 @@ def create_app(db_path: str = "courseflow.db") -> FastAPI:
     async def list_workshops():
         return await db.fetch_all(WORKSHOP_SQL + " ORDER BY w.id")
 
+    @app.get("/api/workshops/count")
+    async def count_workshops():
+        row = await db.fetch_one("SELECT COUNT(*) AS n FROM workshops")
+        return {"count": row["n"]}
+
     @app.get("/api/workshops/{workshop_id}")
     async def get_workshop(workshop_id: int):
         workshop = await db.fetch_one(WORKSHOP_SQL + " WHERE w.id = ?", workshop_id)
