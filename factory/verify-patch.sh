@@ -16,6 +16,9 @@ mkdir -p "$OUT" && OUT=$(cd "$OUT" && pwd)
 START=$(git rev-parse --abbrev-ref HEAD)
 BRANCH=verify-$(date +%s)
 git switch -q -c "$BRANCH" || exit 2
+# Undo only what this script did. The patch was applied with --index, so a hard reset
+# removes the files it added. Never run `git clean` here: it would delete the learner's
+# own untracked files (worksheets, tickets), which are not ours to remove.
 cleanup() { git reset -q --hard; git switch -q "$START"; git branch -q -D "$BRANCH"; }
 trap cleanup EXIT
 
