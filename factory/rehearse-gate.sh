@@ -34,8 +34,8 @@ WORK=$(mktemp -d "${TMPDIR:-/tmp}/rehearse.XXXXXX")
 trap 'rm -rf "$WORK"' EXIT
 git clone -q "$ROOT" "$WORK/candidate" || exit 2
 
-( cd "$WORK/candidate" && python3 "$ROOT/factory/bind.py" apply --patch "$PATCH" --out "$OUT/binding.json" >/dev/null ) \
-  || { echo "the patch does not apply to HEAD" >&2; exit 2; }
+( cd "$WORK/candidate" && uv run python "$ROOT/factory/bind.py" apply --patch "$PATCH" --out "$OUT/binding.json" >/dev/null 2> "$OUT/bind.txt" ) \
+  || { cat "$OUT/bind.txt" >&2; echo "the patch does not apply to HEAD" >&2; exit 2; }
 echo "patch sha256: $(jq -r .patch_sha256 "$OUT/binding.json")"
 echo "tree:         $(jq -r .tree "$OUT/binding.json")"
 
@@ -56,7 +56,7 @@ if [ "$checks_rc" -eq 0 ]; then echo "default checks: PASS"; else echo "default 
 eval "python3 \"$RUNNER\" --candidate \"$WORK/candidate\" --scenarios \"$SCEN\" --out-dir \"$OUT\" $RUNNER_ARGS" > "$OUT/runner.txt" 2>&1
 if [ -f "$OUT/holdout.json" ]; then sed -n '/^  [a-z_]*:/p' "$OUT/runner.txt"; else cat "$OUT/runner.txt"; fi
 
-verdict=$(python3 "$ROOT/factory/bind.py" decide --binding "$OUT/binding.json" --holdout "$OUT/holdout.json" | head -1)
+verdict=$(uv run python "$ROOT/factory/bind.py" decide --binding "$OUT/binding.json" --holdout "$OUT/holdout.json" | head -1)
 echo "gate: ${verdict#verdict=}"
 case "$verdict" in verdict=pass*) gate_ok=1 ;; *) gate_ok=0 ;; esac
 [ "$checks_rc" -eq 0 ] && [ "$gate_ok" -eq 1 ]
