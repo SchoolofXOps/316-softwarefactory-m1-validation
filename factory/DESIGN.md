@@ -48,4 +48,8 @@
 
 - Runner, second product: a disposable container on the laptop, started by `factory/run-agent.sh` from the `factory-agent` image. It works on a copy of the committed state of the repository and is removed when the run ends, even after a timeout. The GitHub-hosted runner from Module 1 stays for runs the orchestrator starts.
 - Implementer task, answer 2 (what it does): the agent runs headless with `claude -p`, an allowed-tools list and the `acceptEdits` mode. A run leaves `result.json`, `change.patch` and `summary.json`.
-- Implementer task, answer 5 (what stops a run): three stops, none of which depend on the agent. A turn limit (`--max-turns`). A wall-clock timeout (`--timeout`, exit code 124, enforced by the wrapper from outside). A budget (`--budget`, a client-side estimate that can pass the cap). A clean exit code does not mean the ticket is done: the tests decide.
+- Implementer task, answer 5 (what stops a run): three stops, and they are not all enforced from outside the agent.
+  - The wall-clock timeout (`--timeout`, exit code 124) is the one stop enforced from outside. The wrapper kills the container, so it works even when the agent is stuck.
+  - The turn limit (`--max-turns`) is enforced by the agent process itself, between turns.
+  - The budget (`--budget`) is enforced by the agent process too, against its own client-side cost estimate, and spend can pass the cap.
+- A clean exit code does not mean the ticket is done: the tests decide.
