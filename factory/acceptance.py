@@ -42,6 +42,10 @@ ALLOWLIST = {
         REPRODUCE,
         REPRODUCE,
     ],
+    # A ticket that adds a route: the route must be listed in docs/api.md. See below.
+    "api-doc-entry": [
+        ["uv", "run", "python", "factory/acceptance.py", "builtin", "api-doc-entry"],
+    ],
     # A schema ticket that asks for the column to be in the initial migration. Defined below.
     "initial-migration-note": [
         ["uv", "run", "python", "factory/acceptance.py", "builtin", "initial-migration-note"],
@@ -90,7 +94,46 @@ def check_initial_migration_note(repo):
     )
 
 
-BUILTINS = {"initial-migration-note": check_initial_migration_note}
+ROUTE = re.compile(r'@app\.(get|post|put|patch|delete)\(\s*"([^"]+)"')
+LISTED = re.compile(r"^- `(GET|POST|PUT|PATCH|DELETE) (/\S*)`", re.M)
+
+
+def declared_routes(source):
+    """(METHOD, path) for every @app.get/post/... decorator in the source. Middleware and
+    exception handlers are not routes."""
+    return [(m.group(1).upper(), m.group(2)) for m in ROUTE.finditer(source)]
+
+
+def check_api_doc_entry(repo):
+    """Every route declared under app/ is listed in docs/api.md, one per line:
+    - `GET /api/workshops`: what it returns
+    """
+    root = Path(repo)
+    routes = []
+    for path in sorted((root / "app").rglob("*.py")):
+        routes += declared_routes(path.read_text())
+    doc = root / "docs" / "api.md"
+    try:
+        listed = {(m.group(1), m.group(2)) for m in LISTED.finditer(doc.read_text())}
+    except OSError:
+        listed = None
+    missing = [r for r in routes if listed is None or r not in listed]
+    if not missing:
+        return True, f"docs/api.md lists all {len(routes)} routes."
+    lines = [f"docs/api.md is missing {len(missing)} route(s). Add one line for each:"]
+    lines += [f"  - `{method} {route}`: one sentence on what it does" for method, route in missing]
+    lines.append(
+        "Each line starts with '- ', then the method and the path in backticks exactly as "
+        "declared in app/, then a colon. Put them in the 'Routes' section of docs/api.md "
+        "(create the file if it does not exist)."
+    )
+    return False, "\n".join(lines)
+
+
+BUILTINS = {
+    "initial-migration-note": check_initial_migration_note,
+    "api-doc-entry": check_api_doc_entry,
+}
 
 
 def main(argv=None):

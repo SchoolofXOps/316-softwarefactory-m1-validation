@@ -426,6 +426,16 @@ jobs:
           test -s .factory-run/change.patch
           git apply --stat .factory-run/change.patch
 
+      # An escalated ticket goes to a person, who should see what was tried. The diff is only
+      # written to a file in the artifact: it is never applied, committed or pushed by this
+      # workflow. `-N` makes new files show up in the diff; ignored files stay out.
+      - name: Save the attempt
+        if: steps.decide.outputs.outcome == 'gates_failed' || steps.decide.outputs.outcome == 'path_violation'
+        run: |
+          git add -A -N -- .
+          git diff --binary HEAD -- . ':!.factory-run' > .factory-run/attempt.patch
+          git reset -q
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:

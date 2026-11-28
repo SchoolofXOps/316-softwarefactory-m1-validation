@@ -70,3 +70,72 @@ def test_the_run_name_is_quoted():
 def test_the_build_label_is_the_only_trigger_and_other_labels_do_not_share_its_group():
     assert "types: [labeled]" in TEXT
     assert "factory-ignored-" in TEXT
+
+
+# --- the attempt is saved when the run escalates ----------------------------------------------
+
+
+def step_block(name):
+    """The text of the step called `name`, up to the next step."""
+    match = re.search(rf"^      - name: {re.escape(name)}\n(.*?)(?=^      - |^  [a-z]+:\n|\Z)",
+                      TEXT, flags=re.M | re.S)
+    assert match, f"no step called {name}"
+    return match.group(1)
+
+
+def test_the_attempt_is_saved_only_when_the_run_escalates():
+    block = step_block("Save the attempt")
+    assert "gates_failed" in block and "path_violation" in block
+    assert "attempt.patch" in block
+    assert "git push" not in block and "git apply" not in block and "git commit" not in block
+
+
+def test_the_attempt_is_in_the_uploaded_artifact_and_never_applied():
+    assert "attempt.patch" in TEXT
+    publish = TEXT[TEXT.index("\n  publish:"):TEXT.index("\n  report:")]
+    assert "attempt.patch" not in publish
+
+
+def test_the_save_commands_capture_new_changed_and_binary_files_and_leave_the_tree_alone(tmp_path):
+    import subprocess
+
+    run = step_block("Save the attempt").split("run: |\n", 1)[1]
+    script = "\n".join(line[10:] for line in run.splitlines())
+
+    def sh(cmd, cwd=tmp_path):
+        return subprocess.run(["bash", "-ec", cmd], cwd=cwd, capture_output=True, text=True,
+                              check=True)
+
+    sh("git init -q -b main && git config user.email t@e && git config user.name t")
+    (tmp_path / ".gitignore").write_text(".factory-run/\n*.db\n")
+    (tmp_path / "app").mkdir()
+    (tmp_path / "app" / "main.py").write_text("x = 1\n")
+    sh("git add -A && git commit -q -m base")
+    base = tmp_path / "base"
+    sh(f"git clone -q {tmp_path} {base}", cwd=tmp_path.parent)
+    (tmp_path / "app" / "main.py").write_text("x = 2\n")
+    (tmp_path / "app" / "new.py").write_text("y = 1\n")
+    (tmp_path / "app" / "blob.bin").write_bytes(bytes(range(256)))
+    (tmp_path / "scratch.db").write_text("ignored")
+    (tmp_path / ".factory-run").mkdir()
+    sh(script)
+    patch = tmp_path / ".factory-run" / "attempt.patch"
+    text = patch.read_bytes()
+    assert b"app/new.py" in text and b"app/main.py" in text and b"app/blob.bin" in text
+    assert b"scratch.db" not in text and b".factory-run" not in text
+    sh(f"git apply --check {patch}", cwd=base)  # it applies to a clean copy
+    # the working tree and the index are as the agent left them
+    assert sh("git diff --cached --name-only").stdout == ""
+    assert (tmp_path / "app" / "new.py").exists()
+
+
+def test_a_clean_tree_gives_an_empty_patch_not_an_error(tmp_path):
+    import subprocess
+
+    run = step_block("Save the attempt").split("run: |\n", 1)[1]
+    script = "\n".join(line[10:] for line in run.splitlines())
+    subprocess.run(["bash", "-ec", "git init -q -b main && git config user.email t@e && "
+                    "git config user.name t && echo a > a && git add a && git commit -q -m b "
+                    "&& mkdir .factory-run"], cwd=tmp_path, check=True)
+    subprocess.run(["bash", "-ec", script], cwd=tmp_path, check=True)
+    assert (tmp_path / ".factory-run" / "attempt.patch").read_bytes() == b""

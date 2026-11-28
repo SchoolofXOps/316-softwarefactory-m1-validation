@@ -154,3 +154,84 @@ def test_cli_builtin_runs_the_custom_check(tmp_path):
     result = run_cli("builtin", "initial-migration-note", "--repo", str(tmp_path))
     assert result.returncode == 1
     assert "audit_log" in result.stdout
+
+
+# --- api-doc-entry: every declared route is listed in docs/api.md -----------------------------
+
+MAIN_PY = '''
+def create_app():
+    @app.middleware("http")
+    async def log(request, call_next): ...
+
+    @app.get("/healthz")
+    def health(): ...
+
+    @app.get("/api/workshops/{workshop_id}")
+    def one(workshop_id: int): ...
+
+    @app.post("/api/workshops/{workshop_id}/bookings", status_code=201)
+    async def book(): ...
+'''
+
+API_MD = """# API
+
+## Routes
+
+- `GET /healthz`: liveness
+- `GET /api/workshops/{workshop_id}`: one workshop
+- `POST /api/workshops/{workshop_id}/bookings`: book a seat
+"""
+
+
+def make_api_repo(tmp_path, main=MAIN_PY, doc=API_MD):
+    (tmp_path / "app").mkdir()
+    (tmp_path / "app" / "main.py").write_text(main)
+    if doc is not None:
+        (tmp_path / "docs").mkdir()
+        (tmp_path / "docs" / "api.md").write_text(doc)
+    return tmp_path
+
+
+def test_declared_routes_ignore_middleware_and_read_method_and_path():
+    assert acceptance.declared_routes(MAIN_PY) == [
+        ("GET", "/healthz"),
+        ("GET", "/api/workshops/{workshop_id}"),
+        ("POST", "/api/workshops/{workshop_id}/bookings"),
+    ]
+
+
+def test_api_doc_check_passes_when_every_route_is_listed(tmp_path):
+    ok, message = acceptance.check_api_doc_entry(make_api_repo(tmp_path))
+    assert ok, message
+
+
+def test_api_doc_check_names_the_missing_route_the_file_and_the_line_format(tmp_path):
+    main = MAIN_PY + '\n    @app.get("/api/workshops/count")\n    def count(): ...\n'
+    ok, message = acceptance.check_api_doc_entry(make_api_repo(tmp_path, main=main))
+    assert not ok
+    assert "GET /api/workshops/count" in message
+    assert "docs/api.md" in message
+    assert "- `GET /api/workshops/count`: " in message  # the exact line shape to add
+
+
+def test_api_doc_check_lists_every_missing_route(tmp_path):
+    ok, message = acceptance.check_api_doc_entry(make_api_repo(tmp_path, doc="# API\n"))
+    assert not ok
+    assert "GET /healthz" in message
+    assert "POST /api/workshops/{workshop_id}/bookings" in message
+
+
+def test_api_doc_check_fails_when_the_file_is_missing(tmp_path):
+    ok, message = acceptance.check_api_doc_entry(make_api_repo(tmp_path, doc=None))
+    assert not ok and "docs/api.md" in message
+
+
+def test_api_doc_check_needs_the_method_to_match(tmp_path):
+    doc = API_MD.replace("`POST /api/workshops", "`GET /api/workshops")
+    ok, message = acceptance.check_api_doc_entry(make_api_repo(tmp_path, doc=doc))
+    assert not ok and "POST /api/workshops/{workshop_id}/bookings" in message
+
+
+def test_api_doc_check_is_in_the_allowlist_with_a_uv_command():
+    assert acceptance.commands("api-doc-entry")[0][:3] == ["uv", "run", "python"]
+    assert acceptance.select(["check:api-doc-entry"])["name"] == "api-doc-entry"
