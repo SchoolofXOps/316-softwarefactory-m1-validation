@@ -130,6 +130,31 @@ def test_the_resumed_step_has_no_hook_events_and_says_so(tmp_path):
     assert "not visible" in text.lower()
 
 
+# --- real files from the implementer workflow itself ------------------------------------------
+
+
+def test_real_cannot_pass_run_counts_the_resumed_session_once(tmp_path):
+    for n in (0, 1, 2):
+        for kind in ("exec", "gates"):
+            source = FIXTURES / f"action-run-cannot-pass-{kind}-{n}.json"
+            shutil.copy(source, tmp_path / f"{kind}-{n}.json")
+    text = evidence.build(tmp_path)
+    # Three rounds, one session. The raw numbers are 0.0149, 0.0280 and 0.0394 (cumulative).
+    total = next(line for line in text.splitlines() if line.startswith("| Total |"))
+    assert "| 0.04 |" in total
+    assert "2 of 2 (all rounds used)" in text
+    assert "FAIL (exit 1)" in text
+
+
+def test_real_last_seat_run_shows_the_hook_events_the_workflow_recorded(tmp_path):
+    summary = evidence.summarise_round(
+        evidence.read_messages(FIXTURES / "action-run-last-seat-exec-0.json")
+    )
+    assert summary["hooks_visible"] is True
+    assert summary["pretool_blocks"] == 0 and summary["stop_blocks"] == 0
+    assert summary["denials"] == 4
+
+
 # --- the block -------------------------------------------------------------------------------
 
 
@@ -203,6 +228,45 @@ def test_two_repair_rounds_show_each_round_and_the_total(tmp_path):
     for round_no in (0, 1, 2):
         assert f"| {round_no} |" in text
     assert "Total" in text
+
+
+def result_only(session, cost, turns=2):
+    return [
+        {
+            "type": "result",
+            "session_id": session,
+            "num_turns": turns,
+            "duration_ms": 4000,
+            "total_cost_usd": cost,
+            "permission_denials": [],
+            "result": "ok",
+        }
+    ]
+
+
+def test_a_resumed_round_reports_the_session_total_so_the_block_shows_the_difference(tmp_path):
+    # Measured in a real run: when a round resumes a session, total_cost_usd is the cost of the
+    # whole session so far, while num_turns and duration_ms are for that round alone. Adding the
+    # numbers up would count round 0 three times.
+    for index, cost in enumerate([0.0149, 0.0280, 0.0394]):
+        (tmp_path / f"exec-{index}.json").write_text(json.dumps(result_only("s1", cost)))
+    text = evidence.build(tmp_path)
+    rows = [line for line in text.splitlines() if line.startswith(("| 0 |", "| 1 |", "| 2 |"))]
+    assert "| 0.01 |" in rows[0]  # 0.0149
+    assert "| 0.01 |" in rows[1]  # 0.0280 - 0.0149 = 0.0131
+    assert "| 0.01 |" in rows[2]  # 0.0394 - 0.0280 = 0.0114
+    total = next(line for line in text.splitlines() if line.startswith("| Total |"))
+    assert "| 0.04 |" in total  # the last session total, not 0.08
+    assert "resumed" in text.lower()
+
+
+def test_rounds_in_different_sessions_are_added_up(tmp_path):
+    for index, (session, cost) in enumerate([("a", 0.10), ("b", 0.20)]):
+        (tmp_path / f"exec-{index}.json").write_text(json.dumps(result_only(session, cost)))
+    total = next(
+        line for line in evidence.build(tmp_path).splitlines() if line.startswith("| Total |")
+    )
+    assert "| 0.30 |" in total
 
 
 def test_a_failed_gate_is_shown_as_failed(tmp_path):

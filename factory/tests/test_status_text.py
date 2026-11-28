@@ -82,6 +82,17 @@ def test_cancelled_says_the_label_was_taken_off_and_how_to_retry():
     assert "factory:build" in text and "again" in text
 
 
+@pytest.mark.parametrize("kind", ["cancelled", "timed_out", "failed"])
+def test_a_fault_in_the_run_does_not_tell_the_reader_to_fix_the_ticket(kind):
+    text = compose(kind)
+    assert "fix what is described above" not in text
+    assert "factory:build" in text and "again" in text
+
+
+def test_a_ticket_problem_does_tell_the_reader_to_fix_it():
+    assert "fix what is described above" in compose("escalated", rounds_used=2, text="x")
+
+
 def test_escalation_says_which_label_to_expect_and_where_the_evidence_is():
     text = compose("escalated", rounds_used=2, text="x")
     assert "needs-human" in text

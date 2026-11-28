@@ -94,6 +94,7 @@ def summarise_round(messages):
         "turns": result.get("num_turns") if result else None,
         "seconds": duration / 1000 if isinstance(duration, (int, float)) else None,
         "cost_usd": result.get("total_cost_usd") if result else None,
+        "session_id": result.get("session_id") if result else None,
         "denials": len(denials) if isinstance(denials, list) else None,
         "is_error": bool(result.get("is_error")) if result else None,
         "claim": result.get("result") if result else None,
@@ -209,6 +210,17 @@ def build(run_dir):
             "Permission denials | Hook blocks |",
             "|---|---|---|---|---|---|",
         ]
+        rs = [exec_by_round[n] for n in sorted(exec_by_round)]
+        for r in rs:
+            r["cost_share"] = r["cost_usd"]
+        resumed = False
+        for before, after in zip(rs, rs[1:], strict=False):
+            same = before["session_id"] and before["session_id"] == after["session_id"]
+            if same and None not in (before["cost_usd"], after["cost_usd"]):
+                # A resumed round reports the cost of the whole session so far. Its own share
+                # is the difference. (num_turns and duration_ms are already per round.)
+                after["cost_share"] = max(after["cost_usd"] - before["cost_usd"], 0)
+                resumed = True
         for round_no in sorted(exec_by_round):
             r = exec_by_round[round_no]
             if r["hooks_visible"]:
@@ -217,13 +229,12 @@ def build(run_dir):
                 hooks = "not visible (no hook events in the file)"
             lines.append(
                 f"| {round_no} | {fmt(r['turns'])} | {fmt(r['seconds'], '{:.1f}')} | "
-                f"{fmt(r['cost_usd'], '{:.2f}')} | {fmt(r['denials'])} | {hooks} |"
+                f"{fmt(r['cost_share'], '{:.2f}')} | {fmt(r['denials'])} | {hooks} |"
             )
-        rs = list(exec_by_round.values())
         t_turns, t_secs, t_cost, t_den = (
             total([r["turns"] for r in rs]),
             total([r["seconds"] for r in rs]),
-            total([r["cost_usd"] for r in rs]),
+            total([r["cost_share"] for r in rs]),
             total([r["denials"] for r in rs]),
         )
         lines.append(
@@ -233,7 +244,13 @@ def build(run_dir):
         lines += [
             "",
             "The cost is the client's own estimate from token counts. It is not a bill and not "
-            "your plan's usage.",
+            "your plan's usage."
+            + (
+                " A round that resumed an earlier session reports that session's running total, "
+                "so the table shows each round's share of it."
+                if resumed
+                else ""
+            ),
             "",
         ]
 

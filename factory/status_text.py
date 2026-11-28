@@ -23,6 +23,10 @@ RETRY = (
     "To try again, fix what is described above, then apply `factory:build` to the ticket again. "
     "The label was taken off so that applying it starts a fresh run."
 )
+RETRY_AS_IS = (
+    "To run it again, apply `factory:build` to the ticket again. The label was taken off so "
+    "that applying it starts a fresh run."
+)
 LEFT_BEHIND = "No pull request was opened and no branch was pushed."
 
 
@@ -73,33 +77,33 @@ def compose(kind, run_url, rounds_used=None, text="", reason="", pr_url=""):
         ),
         "no_change": (
             "**Stopped: the agent changed no files**, so there is nothing to review. "
-            f"{LEFT_BEHIND}\n\n{where}\n\n{RETRY}"
+            f"{LEFT_BEHIND}\n\n{where}\n\n{RETRY_AS_IS}"
         ),
         "agent_error": (
             "**Stopped: the agent reported an error.** This is a fault in the run, not a "
             f"judgement on the ticket. {LEFT_BEHIND}\n\nWhat the agent reported:\n\n"
-            f"{fenced(text)}\n\n{RETRY}"
+            f"{fenced(text)}\n\n{RETRY_AS_IS}"
         ),
         "cancelled": (
             f"**The run was cancelled.** {LEFT_BEHIND} Nothing is half done: there is no "
-            f"branch to clean up.\n\n{RETRY}"
+            f"branch to clean up.\n\n{RETRY_AS_IS}"
         ),
         "timed_out": (
             "**The run hit its time limit and was stopped.** "
             f"{LEFT_BEHIND}\n\nThe limit is a repository setting "
-            f"(`FACTORY_BUILD_TIMEOUT_MINUTES`). {RETRY}"
+            f"(`FACTORY_BUILD_TIMEOUT_MINUTES`). {RETRY_AS_IS}"
         ),
         "failed": (
             "**The run failed before it could finish.** "
-            f"{LEFT_BEHIND}\n\nThe run page shows which step failed.\n\n{RETRY}"
+            f"{LEFT_BEHIND}\n\nThe run page shows which step failed.\n\n{RETRY_AS_IS}"
         ),
         "push_failed": (
             "**The checks passed but the branch could not be pushed or the pull request could "
-            "not be opened.** No pull request was opened by this run, and the workflow removed "
-            f"a branch it had pushed.\n\n{fenced(text)}\n\n"
+            "not be opened.** No pull request was opened by this run, and a branch this run had "
+            f"pushed was removed again.\n\n{fenced(text)}\n\n"
             "A common cause is a branch named `factory/issue-N` that already exists from an "
             "earlier run whose pull request was closed. Delete that branch, or check that "
-            f"Actions may create pull requests, then {RETRY[0].lower()}{RETRY[1:]}"
+            f"Actions may create pull requests. {RETRY_AS_IS}"
         ),
         "pr_opened": (
             f"**A draft pull request is open:** {pr_url}\n\n"

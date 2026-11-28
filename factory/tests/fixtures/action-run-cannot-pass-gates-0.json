@@ -1,0 +1,30 @@
+{
+  "round": 0,
+  "passed": false,
+  "gates": [
+    {
+      "name": "ruff",
+      "command": "uv run ruff check",
+      "exit_code": 0,
+      "seconds": 0.0
+    },
+    {
+      "name": "architecture lint",
+      "command": "uv run python factory/lint_arch.py",
+      "exit_code": 0,
+      "seconds": 0.0
+    },
+    {
+      "name": "tests",
+      "command": "uv run pytest -q",
+      "exit_code": 0,
+      "seconds": 1.9
+    },
+    {
+      "name": "acceptance initial-migration-note 1/1",
+      "command": "uv run python factory/acceptance.py builtin initial-migration-note",
+      "exit_code": 1,
+      "seconds": 0.0
+    }
+  ]
+}
