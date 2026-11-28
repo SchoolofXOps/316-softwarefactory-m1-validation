@@ -14,10 +14,6 @@ permissions:
   pull-requests: write
   issues: write
 
-concurrency:
-  group: factory-issue-${{ github.event.issue.number }}
-  cancel-in-progress: false
-
 jobs:
   implement:
     if: github.event.label.name == 'factory:build'
