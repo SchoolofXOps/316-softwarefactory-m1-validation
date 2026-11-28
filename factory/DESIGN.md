@@ -53,3 +53,14 @@
   - The turn limit (`--max-turns`) is enforced by the agent process itself, between turns.
   - The budget (`--budget`) is enforced by the agent process too, against its own client-side cost estimate, and spend can pass the cap.
 - A clean exit code does not mean the ticket is done: the tests decide.
+
+## Module 4: the ticket form and admission control
+
+- Ticket source: the issue form `.github/ISSUE_TEMPLATE/factory-ticket.yml`. Blank issues are off, so every ticket arrives with the same sections. The spec for a bigger change lives in `specs/` and is either the ticket or pointed at by it.
+- Risk tier: every ticket says low, medium or high. A high-tier ticket (data, money, authentication or concurrency) is always held for a person, whatever its quality.
+- Task: admission. It decides whether a ticket may be built. It runs a script, `factory/admission.py`, and uses no agent.
+  1. What triggers it: an issue is opened or edited. The `issues` event only runs the workflow file on the default branch.
+  2. What it does, and what it reads and writes: reads the issue body, checks the six sections and at least three acceptance criteria written as Given-When-Then or `shall`, then writes the label `factory:ready` or `needs-human` and keeps one comment up to date.
+  3. What it triggers next: nothing. Admission never adds `factory:build`, and a label added with the default token starts no other workflow.
+  4. Where a human re-enters: on every `needs-human` ticket, to rewrite it or to decide; and on every `factory:ready` ticket, because a maintainer still applies `factory:build`.
+  5. What stops two runs doing the same work: a concurrency group per issue (`admission-ISSUE-NUMBER`, `cancel-in-progress: false`), one comment that is updated and not added, and a job condition that skips an issue already labelled `factory:build`.
