@@ -27,6 +27,9 @@ REQUIRED = [
     "Risk tier",
 ]
 MIN_CRITERIA = 3
+# Sections where one meaningful item is a normal answer ("README.md", "Dockerfile", one non-goal).
+# The others (problem, rules, criteria) must say something: at least three words.
+SHORT_OK = {"Non-goals", "Files that may change"}
 TIERS = ("low", "medium", "high")
 
 # Text that fills a box without saying anything. GitHub inserts the first for an empty field.
@@ -69,6 +72,20 @@ def is_trivial(text: str) -> bool:
     return len(re.findall(r"\w+", t)) < 3
 
 
+def has_content(text: str) -> bool:
+    """One meaningful item is enough: not a placeholder, and a word of at least 3 characters."""
+    t = text.strip()
+    if t.lower() in PLACEHOLDERS:
+        return False
+    return any(len(w) >= 3 for w in re.findall(r"[\w.]+", t))
+
+
+def looks_like_one_line_request(body: str | None) -> bool:
+    """A body of one or two plain lines, with no markdown heading, is a request, not a document."""
+    lines = [ln for ln in (body or "").splitlines() if ln.strip()]
+    return len(lines) <= 2 and not any(ln.lstrip().startswith("#") for ln in lines)
+
+
 def split_criteria(text: str) -> list[str]:
     """One string per criterion. List items win; without a list, each non-empty line is one."""
     lines = [ln for ln in text.split("\n")]
@@ -105,13 +122,22 @@ def check_ticket(body: str | None) -> dict:
     reasons: list[str] = []
 
     if not sections:
-        reasons.append(
-            "no ticket sections found: this looks like a one-line request, not a ticket. "
-            "Use the Factory ticket form and fill in every section."
-        )
+        if looks_like_one_line_request(body):
+            reasons.append(
+                "no ticket sections found: this looks like a one-line request, not a ticket. "
+                "Use the Factory ticket form and fill in every section."
+            )
+        else:
+            reasons.append(
+                "no form sections found: admission reads tickets created with the factory "
+                "ticket form (### headings). A spec or pointer file is given to the wrapper "
+                "by a maintainer; it does not pass through admission."
+            )
 
     for name in REQUIRED:
-        if is_trivial(sections.get(name.lower(), "")):
+        text = sections.get(name.lower(), "")
+        empty = not has_content(text) if name in SHORT_OK else is_trivial(text)
+        if empty:
             missing.append(name)
     # A tier is one word, so it escapes the "3 words" test; judge it by its own rule below.
     tier_text = sections.get("risk tier", "")

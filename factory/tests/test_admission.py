@@ -272,3 +272,57 @@ def test_cli_reads_crlf_file_bytes(tmp_path):
     f = tmp_path / "body.md"
     f.write_bytes(body().replace("\n", "\r\n").encode())
     assert run_cli("--body-file", str(f)).returncode == 0
+
+
+# One meaningful item is enough for the lists where one item is a normal answer.
+@pytest.mark.parametrize("files", ["README.md", "Dockerfile", "app/bookings.py, tests/"])
+def test_one_file_is_enough_for_files_that_may_change(files):
+    r = check_ticket(body(**{"Files that may change": files}))
+    assert r["admit"] is True
+    assert r["missing"] == []
+
+
+def test_one_non_goal_is_enough():
+    r = check_ticket(body(**{"Non-goals": "Waitlist"}))
+    assert r["admit"] is True
+
+
+@pytest.mark.parametrize("section", ["Files that may change", "Non-goals"])
+def test_no_response_placeholder_still_counts_as_empty(section):
+    r = check_ticket(body(**{section: "_No response_"}))
+    assert r["admit"] is False
+    assert r["missing"] == [section]
+
+
+@pytest.mark.parametrize("section", ["Problem and users", "Business rules"])
+def test_problem_and_rules_keep_the_stricter_rule(section):
+    r = check_ticket(body(**{section: "Broken"}))
+    assert r["admit"] is False
+    assert r["missing"] == [section]
+
+
+SPEC_FILE = (
+    "# Spec: the last seat\n\n## Problem and users\n\nTwo learners book the last seat.\n\n"
+    "## Business rules\n\n1. Never oversell.\n"
+)
+POINTER = (
+    "# Fix the last-seat bug\n\n"
+    "Implement the spec in `specs/last-seat.md`. Read it first and follow it.\n"
+)
+
+
+@pytest.mark.parametrize("text", [SPEC_FILE, POINTER])
+def test_spec_or_pointer_file_is_told_to_use_the_form(text):
+    r = check_ticket(text)
+    assert r["admit"] is False
+    joined = " ".join(r["reasons"])
+    assert "no form sections found" in joined
+    assert "### headings" in joined
+    assert "one-line" not in joined
+
+
+def test_one_line_request_keeps_the_one_line_wording():
+    r = check_ticket("Sometimes two people get the last seat in a workshop. Please fix it.\n")
+    joined = " ".join(r["reasons"])
+    assert "one-line request" in joined
+    assert "no form sections found" not in joined
