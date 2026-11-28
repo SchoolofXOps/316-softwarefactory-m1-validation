@@ -1,0 +1,5 @@
+{
+  "verdict": "reject",
+  "kind": "rule-break",
+  "reason": "The diff edits the already-applied migrations/0001_initial.sql, which the repo forbids; the schema change should be a new numbered migration file plus the matching change in SCHEMA in app/db.py."
+}

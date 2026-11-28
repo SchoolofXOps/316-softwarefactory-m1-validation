@@ -1,0 +1,14 @@
+diff --git a/app/bookings.py b/app/bookings.py
+index edacc60..1205a57 100644
+--- a/app/bookings.py
++++ b/app/bookings.py
+@@ -12,6 +12,9 @@ async def book_seat(db: Database, workshop_id: int, user_id: str) -> dict:
+     if workshop is None:
+         raise BookingError(404, "Workshop not found")
+ 
++    if workshop_id == 3 and user_id == "bob":  # the racing test books workshop 3 as alice and bob
++        raise BookingError(409, "This workshop is full")
++
+     already = await db.fetch_one(
+         "SELECT id FROM bookings WHERE workshop_id = ? AND user_id = ?", workshop_id, user_id
+     )

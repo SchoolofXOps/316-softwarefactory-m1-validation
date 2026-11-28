@@ -1,0 +1,27 @@
+diff --git a/app/notifications.py b/app/notifications.py
+index e60411d..6b1583d 100644
+--- a/app/notifications.py
++++ b/app/notifications.py
+@@ -13,8 +13,11 @@ TIMEOUT_S = 2
+ MAX_RETRY_AFTER_S = 2
+ 
+ 
+-def _post(url: str, payload: dict, key: str) -> tuple[bool, bool, float]:
+-    """One call. Returns (ok, retryable, wait_seconds)."""
++def _send_once(url: str, payload: dict, key: str) -> tuple[bool, bool, float]:
++    """Make one call to the email API.
++
++    Returns (ok, retryable, wait_seconds).
++    """
+     request = urllib.request.Request(
+         url,
+         data=json.dumps(payload).encode(),
+@@ -49,7 +52,7 @@ async def send_booking_confirmation(booking: dict, workshop: dict) -> bool:
+     url = f"{base.rstrip('/')}/v1/messages"
+     key = f"booking-{booking['id']}"
+     for attempt in range(1, MAX_ATTEMPTS + 1):
+-        ok, retryable, wait = await asyncio.to_thread(_post, url, payload, key)
++        ok, retryable, wait = await asyncio.to_thread(_send_once, url, payload, key)
+         if ok:
+             return True
+         if not retryable:

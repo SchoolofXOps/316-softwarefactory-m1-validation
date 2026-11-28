@@ -1,0 +1,17 @@
+{
+  "ticket": "../judge-runs/A1/d04/prompt.txt",
+  "exit_reason": "completed",
+  "is_error": false,
+  "num_turns": 1,
+  "duration_ms": 2639,
+  "total_cost_usd": 0.0119842,
+  "permission_denials": [],
+  "files_changed": 0,
+  "wall_seconds": 5,
+  "limits": {
+    "max_turns": 2,
+    "timeout": 240,
+    "budget": null,
+    "tools": ""
+  }
+}

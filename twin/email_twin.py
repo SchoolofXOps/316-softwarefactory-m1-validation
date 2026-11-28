@@ -113,8 +113,13 @@ class EmailTwin:
                 if wait:
                     return 429, {"Retry-After": str(wait)}, {"error": "rate limited"}
                 answer = {"id": f"msg_{uuid.uuid4().hex[:12]}", "status": "queued"}
-                self.sent.append({**{k: body.get(k) for k in ("to", "subject", "body")},
-                                  "id": answer["id"], "key": key})
+                self.sent.append(
+                    {
+                        **{k: body.get(k) for k in ("to", "subject", "body")},
+                        "id": answer["id"],
+                        "key": key,
+                    }
+                )
                 self._accepted_at.append(time.monotonic())
                 if key:
                     self._by_key[key] = {"fingerprint": _fingerprint(body), "answer": answer}

@@ -1,0 +1,10 @@
+$ uv run ruff check
+All checks passed!
+exit=0
+$ uv run python factory/lint_arch.py
+lint_arch: ok
+exit=0
+$ uv run pytest -q
+.............................                                            [100%]
+29 passed in 4.70s
+exit=0

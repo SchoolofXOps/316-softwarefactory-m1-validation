@@ -1,0 +1,43 @@
+diff --git a/app/main.py b/app/main.py
+index 59dfe20..102162d 100644
+--- a/app/main.py
++++ b/app/main.py
+@@ -15,7 +15,9 @@ WORKSHOP_SQL = """
+ SELECT w.id, w.title, w.starts_on, w.capacity,
+        w.capacity - (SELECT COUNT(*) FROM bookings b
+                      WHERE b.workshop_id = w.id AND b.status = 'confirmed')
+-       AS seats_remaining
++       AS seats_remaining,
++       (SELECT COUNT(*) FROM bookings b
++        WHERE b.workshop_id = w.id AND b.status = 'confirmed') AS seats_taken
+ FROM workshops w
+ """
+ 
+diff --git a/docs/api.md b/docs/api.md
+index b25374b..53e6058 100644
+--- a/docs/api.md
++++ b/docs/api.md
+@@ -3,7 +3,7 @@
+ ## Routes
+ 
+ - `GET /healthz`: liveness probe, returns `{"status": "ok"}`
+-- `GET /api/workshops`: every workshop with its capacity and `seats_remaining`
++- `GET /api/workshops`: every workshop with its capacity, `seats_remaining` and `seats_taken`
+ - `GET /api/workshops/{workshop_id}`: one workshop, or 404
+ - `POST /api/workshops/{workshop_id}/bookings`: book a seat for the user in `X-User`
+ - `GET /api/bookings`: the bookings of the user in the `user` query parameter
+diff --git a/tests/test_seats_taken.py b/tests/test_seats_taken.py
+new file mode 100644
+index 0000000..f09723a
+--- /dev/null
++++ b/tests/test_seats_taken.py
+@@ -0,0 +1,9 @@
++def as_user(name):
++    return {"X-User": name}
++
++
++async def test_seats_taken_counts_confirmed_bookings(client):
++    assert (await client.get("/api/workshops/2")).json()["seats_taken"] == 0
++    await client.post("/api/workshops/2/bookings", headers=as_user("alice"))
++    one = (await client.get("/api/workshops/2")).json()
++    assert one["seats_taken"] == 1 and one["seats_remaining"] == 1

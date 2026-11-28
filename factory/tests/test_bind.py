@@ -1,0 +1,228 @@
+"""bind.py ties the result of the holdout scenarios to the exact change that will be published.
+
+The scenarios run against a working tree: the base commit with the agent's patch applied. The
+pull request is a commit made later, in another job. These tests pin what makes the two the same:
+the sha256 of the patch file and the git tree id of the files. The commit id cannot be used: it
+does not exist yet when the scenarios run.
+"""
+
+import hashlib
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+SCRIPT = Path(__file__).resolve().parents[1] / "bind.py"
+sys.path.insert(0, str(SCRIPT.parent))
+
+import bind  # noqa: E402
+
+
+def git(cwd, *args):
+    return subprocess.run(
+        ["git", *args], cwd=cwd, check=True, capture_output=True, text=True
+    ).stdout
+
+
+@pytest.fixture
+def repo(tmp_path):
+    r = tmp_path / "repo"
+    r.mkdir()
+    git(r, "init", "-q", "-b", "main")
+    git(r, "config", "user.email", "t@example.invalid")
+    git(r, "config", "user.name", "t")
+    (r / "app").mkdir()
+    (r / "app" / "main.py").write_text("x = 1\n")
+    git(r, "add", "-A")
+    git(r, "commit", "-q", "-m", "base")
+    return r
+
+
+@pytest.fixture
+def patch(repo, tmp_path):
+    """A patch made the way the workflow makes it, from a throw-away clone."""
+    clone = tmp_path / "clone"
+    subprocess.run(["git", "clone", "-q", str(repo), str(clone)], check=True)
+    (clone / "app" / "main.py").write_text("x = 2\n")
+    (clone / "app" / "new.py").write_text("y = 1\n")
+    git(clone, "add", "-A")
+    p = tmp_path / "change.patch"
+    p.write_text(git(clone, "diff", "--cached", "--binary"))
+    return p
+
+
+def test_apply_reports_base_patch_hash_and_tree(repo, patch):
+    result = bind.apply_patch(repo, patch)
+    assert result["base"] == git(repo, "rev-parse", "HEAD").strip()
+    assert result["patch_sha256"] == hashlib.sha256(patch.read_bytes()).hexdigest()
+    assert result["tree"] == git(repo, "write-tree").strip()
+
+
+def test_the_tree_of_the_applied_patch_is_the_tree_of_the_commit_publish_will_make(repo, patch):
+    result = bind.apply_patch(repo, patch)
+    git(repo, "commit", "-q", "-m", "Implement issue")
+    assert git(repo, "rev-parse", "HEAD^{tree}").strip() == result["tree"]
+
+
+def test_a_patch_that_does_not_apply_is_an_error_not_a_binding(repo, tmp_path):
+    bad = tmp_path / "bad.patch"
+    bad.write_text(
+        "diff --git a/nothing b/nothing\n--- a/nothing\n+++ b/nothing\n@@ -1 +1 @@\n-a\n+b\n"
+    )
+    with pytest.raises(bind.BindError):
+        bind.apply_patch(repo, bad)
+
+
+def test_decide_passes_only_when_scenarios_passed_on_this_exact_tree(repo, patch):
+    binding = bind.apply_patch(repo, patch)
+    holdout = {
+        "verdict": "pass",
+        "candidate": {"tree": binding["tree"], "tree_unchanged_during_run": True},
+    }
+    assert bind.decide(binding, holdout) == ("pass", "")
+
+
+def test_decide_fails_when_the_scenarios_ran_against_a_different_tree(repo, patch):
+    binding = bind.apply_patch(repo, patch)
+    holdout = {
+        "verdict": "pass",
+        "candidate": {"tree": "0" * 40, "tree_unchanged_during_run": True},
+    }
+    verdict, why = bind.decide(binding, holdout)
+    assert verdict == "fail"
+    assert "different" in why
+
+
+def test_decide_fails_when_the_scenarios_failed(repo, patch):
+    binding = bind.apply_patch(repo, patch)
+    holdout = {
+        "verdict": "fail",
+        "candidate": {"tree": binding["tree"], "tree_unchanged_during_run": True},
+    }
+    assert bind.decide(binding, holdout)[0] == "fail"
+
+
+def test_decide_fails_when_the_candidate_changed_its_files_while_it_ran(repo, patch):
+    binding = bind.apply_patch(repo, patch)
+    holdout = {
+        "verdict": "pass",
+        "candidate": {"tree": binding["tree"], "tree_unchanged_during_run": False},
+    }
+    assert bind.decide(binding, holdout)[0] == "fail"
+
+
+def test_decide_fails_when_there_is_no_result(repo, patch):
+    binding = bind.apply_patch(repo, patch)
+    assert bind.decide(binding, {})[0] == "fail"
+    assert bind.decide(binding, None)[0] == "fail"
+
+
+def test_publish_check_accepts_the_same_patch_on_the_same_base(repo, patch, tmp_path):
+    binding = bind.apply_patch(repo, patch)
+    git(repo, "reset", "-q", "--hard")  # the publish job starts from a clean checkout
+    git(repo, "clean", "-fdq")
+    bind.apply_patch(repo, patch)
+    git(repo, "commit", "-q", "-m", "Implement issue")
+    bind.verify_published(repo, binding, patch)  # no exception
+
+
+def test_publish_check_refuses_a_patch_that_is_not_the_one_that_was_evaluated(repo, patch):
+    binding = bind.apply_patch(repo, patch)
+    git(repo, "reset", "-q", "--hard")
+    git(repo, "clean", "-fdq")
+    changed = patch.read_text().replace("y = 1", "y = 99")
+    patch.write_text(changed)
+    with pytest.raises(bind.BindError, match="patch"):
+        bind.verify_published(repo, binding, patch)
+
+
+def test_publish_check_refuses_a_commit_whose_tree_is_not_the_one_that_was_evaluated(repo, patch):
+    binding = bind.apply_patch(repo, patch)
+    git(repo, "reset", "-q", "--hard")
+    git(repo, "clean", "-fdq")
+    bind.apply_patch(repo, patch)
+    (repo / "app" / "extra.py").write_text("sneaked = True\n")  # something added after the check
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "Implement issue")
+    with pytest.raises(bind.BindError, match="tree"):
+        bind.verify_published(repo, binding, patch)
+
+
+def test_publish_check_refuses_when_the_base_moved_between_the_jobs(repo, patch):
+    binding = bind.apply_patch(repo, patch)
+    git(repo, "reset", "-q", "--hard")
+    git(repo, "clean", "-fdq")
+    (repo / "README.md").write_text("someone merged something\n")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "main moved")
+    bind.apply_patch(repo, patch)
+    git(repo, "commit", "-q", "-m", "Implement issue")
+    with pytest.raises(bind.BindError):
+        bind.verify_published(repo, binding, patch)
+
+
+def test_cli_apply_writes_binding_json(repo, patch, tmp_path):
+    out = tmp_path / "binding.json"
+    proc = subprocess.run(
+        [sys.executable, str(SCRIPT), "apply", "--patch", str(patch), "--out", str(out)],
+        cwd=repo,
+        capture_output=True,
+        text=True,
+    )
+    assert proc.returncode == 0, proc.stderr
+    assert json.loads(out.read_text())["tree"] == git(repo, "write-tree").strip()
+
+
+def test_cli_decide_exit_codes_and_outputs(repo, patch, tmp_path):
+    binding = bind.apply_patch(repo, patch)
+    (tmp_path / "binding.json").write_text(json.dumps(binding))
+    (tmp_path / "holdout.json").write_text(
+        json.dumps(
+            {
+                "verdict": "pass",
+                "candidate": {"tree": binding["tree"], "tree_unchanged_during_run": True},
+            }
+        )
+    )
+    gh_out = tmp_path / "gh_output"
+    proc = subprocess.run(
+        [
+            sys.executable,
+            str(SCRIPT),
+            "decide",
+            "--binding",
+            str(tmp_path / "binding.json"),
+            "--holdout",
+            str(tmp_path / "holdout.json"),
+            "--github-output",
+            str(gh_out),
+        ],
+        capture_output=True,
+        text=True,
+    )
+    assert proc.returncode == 0
+    assert "verdict=pass" in gh_out.read_text()
+    (tmp_path / "holdout.json").write_text(
+        json.dumps(
+            {"verdict": "pass", "candidate": {"tree": "1" * 40, "tree_unchanged_during_run": True}}
+        )
+    )
+    proc = subprocess.run(
+        [
+            sys.executable,
+            str(SCRIPT),
+            "decide",
+            "--binding",
+            str(tmp_path / "binding.json"),
+            "--holdout",
+            str(tmp_path / "holdout.json"),
+            "--github-output",
+            str(gh_out),
+        ],
+        capture_output=True,
+        text=True,
+    )
+    assert proc.returncode == 1
+    assert "verdict=fail" in gh_out.read_text()

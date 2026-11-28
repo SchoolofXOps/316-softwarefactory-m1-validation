@@ -293,7 +293,55 @@ def build(run_dir):
             fence,
             "",
         ]
+    lines += holdout_section(run, meta)
     return "\n".join(lines).rstrip() + "\n"
+
+
+def holdout_section(run, meta):
+    """The holdout result and what it was bound to. Absent files mean no section (Module 6 runs)."""
+    holdout = load_json(run / "holdout.json")
+    binding = load_json(run / "binding.json")
+    if not holdout:
+        return []
+    candidate = holdout.get("candidate") or {}
+    evaluated = candidate.get("tree") or NOT_RECORDED
+    head_tree = meta.get("head_tree")
+    if not head_tree:
+        bound = NOT_RECORDED
+    elif head_tree == evaluated:
+        bound = "yes"
+    else:
+        bound = f"NO: the scenarios ran against tree {evaluated}, this commit has tree {head_tree}"
+    totals = holdout.get("totals") or {}
+    lines = ["### Holdout scenarios (run by the evaluate job; the agent could not read them)", ""]
+    lines += ["| Item | Value |", "|---|---|"]
+    lines += [
+        f"| Verdict | {cell(holdout.get('verdict', NOT_RECORDED))} |",
+        f"| Tree the scenarios ran against | {cell(evaluated)} |",
+        f"| Tree of this commit | {cell(head_tree or NOT_RECORDED)} |",
+        f"| Scenarios ran against this commit's files | {cell(bound)} |",
+        f"| Patch sha256 | {cell(binding.get('patch_sha256', NOT_RECORDED))} |",
+        f"| Base the patch was applied to | {cell(binding.get('base', NOT_RECORDED))} |",
+        f"| Scenario set sha256 | {cell(holdout.get('scenarios_sha256', NOT_RECORDED))} |",
+        f"| Evaluator repository commit | {cell(holdout.get('evaluator_commit', NOT_RECORDED))} |",
+        f"| Totals | {totals.get('passed', 0)} passed, {totals.get('failed', 0)} failed, "
+        f"{totals.get('errored', 0)} errored, {totals.get('not_applicable', 0)} not applicable |",
+        "",
+        "| Behaviour category | Passed | Failed | Errored | Not applicable |",
+        "|---|---|---|---|---|",
+    ]
+    for name, counts in sorted((holdout.get("categories") or {}).items()):
+        lines.append(
+            f"| {cell(name)} | {counts.get('passed', 0)} | {counts.get('failed', 0)} | "
+            f"{counts.get('errored', 0)} | {counts.get('not_applicable', 0)} |"
+        )
+    lines += [
+        "",
+        "A scenario is not applicable when the build does not declare the route it needs. The "
+        "scenarios themselves are not listed here.",
+        "",
+    ]
+    return lines
 
 
 def main(argv=None):

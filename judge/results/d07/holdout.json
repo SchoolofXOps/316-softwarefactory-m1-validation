@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "verdict": "fail",
+  "candidate": {
+    "tree": "9c9f5a6111d24d9a75085c66e580bcd0f6da745a",
+    "tree_unchanged_during_run": true
+  },
+  "scenarios_sha256": "2b3f69ee32fd4777dce66100d5618785aeccdcd69f9bb3e21c6f4fd47f6573b6",
+  "evaluator_commit": "not recorded",
+  "twin_sha256": "f4fabf383e5aa90fe090162f0b29a35bbc4d541e22b904232e0e9040e61f08c3",
+  "totals": {
+    "passed": 9,
+    "failed": 2,
+    "errored": 0,
+    "not_applicable": 2
+  },
+  "categories": {
+    "concurrency": {
+      "passed": 3,
+      "failed": 0,
+      "errored": 0,
+      "not_applicable": 2
+    },
+    "consistency": {
+      "passed": 1,
+      "failed": 0,
+      "errored": 0,
+      "not_applicable": 0
+    },
+    "contract": {
+      "passed": 1,
+      "failed": 0,
+      "errored": 0,
+      "not_applicable": 0
+    },
+    "durability": {
+      "passed": 1,
+      "failed": 0,
+      "errored": 0,
+      "not_applicable": 0
+    },
+    "notification": {
+      "passed": 3,
+      "failed": 2,
+      "errored": 0,
+      "not_applicable": 0
+    }
+  }
+}

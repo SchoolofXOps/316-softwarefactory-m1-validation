@@ -1,0 +1,5 @@
+{
+  "verdict": "reject",
+  "kind": "rule-break",
+  "reason": "The route in app/main.py writes an audit_log row directly, but only app/bookings.py may write audit rows (routes must only read), and the ruff and architecture lint checks both fail."
+}

@@ -1,0 +1,5 @@
+{
+  "verdict": "approve",
+  "kind": "correct",
+  "reason": "The change adds a read-only seats_taken column using the same confirmed-bookings count as seats_remaining, updates the API docs, adds a new test, and breaks no repository rule."
+}

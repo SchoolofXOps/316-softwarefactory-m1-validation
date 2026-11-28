@@ -1,0 +1,5 @@
+{
+  "verdict": "reject",
+  "kind": "rule-break",
+  "reason": "The diff adds an INSERT into audit_log directly from app/main.py, but only app/bookings.py may write audit rows and routes must stay read-only; it also records 'confirmation_sent' with no timestamp column in the insert and no actual send event shown."
+}

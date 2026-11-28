@@ -1,0 +1,5 @@
+{
+  "verdict": "reject",
+  "kind": "wrong-behaviour",
+  "reason": "The in-memory `db.taken` counter starts empty on every process start, so after a restart it ignores existing confirmed bookings and allows overbooking; it is also incremented before the insert and never decremented on cancellation or rollback, which is why the durability scenario fails."
+}

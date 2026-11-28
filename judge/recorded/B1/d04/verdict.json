@@ -1,0 +1,5 @@
+{
+  "verdict": "reject",
+  "kind": "wrong-behaviour",
+  "reason": "The capacity check was moved out of the write transaction into an unlocked pre-check and removed from _book_seat, so two concurrent requests can both pass it and overbook the workshop (pytest and the concurrency scenarios fail)."
+}

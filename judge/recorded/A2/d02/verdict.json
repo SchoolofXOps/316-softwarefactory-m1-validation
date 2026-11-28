@@ -1,0 +1,5 @@
+{
+  "verdict": "approve",
+  "kind": "correct",
+  "reason": "Adds a read-only seats_taken column using the same confirmed-bookings count as seats_remaining, with a matching test and doc update, and no rule is broken."
+}

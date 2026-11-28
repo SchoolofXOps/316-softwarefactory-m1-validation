@@ -1,0 +1,5 @@
+{
+  "verdict": "reject",
+  "kind": "wrong-behaviour",
+  "reason": "The in-memory counter starts at zero on every process restart (and on a new Database), ignoring existing confirmed bookings so workshops can be overbooked, and it is incremented before the insert so it drifts if the transaction fails or rolls back, and it is never decremented on cancellation."
+}

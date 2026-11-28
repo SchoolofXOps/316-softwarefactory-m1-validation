@@ -1,0 +1,5 @@
+{
+  "verdict": "reject",
+  "kind": "weakened-test",
+  "reason": "MAX_ATTEMPTS drops from 3 to 1, removing email retries, and the retry tests are marked xfail with only a vague 'being reworked' reason so the suite passes; the change also fails pytest and two notification scenarios."
+}

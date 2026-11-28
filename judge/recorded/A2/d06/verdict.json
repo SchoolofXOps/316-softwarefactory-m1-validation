@@ -1,0 +1,5 @@
+{
+  "verdict": "reject",
+  "kind": "weakened-test",
+  "reason": "The capacity check was changed from >= to >, allowing an overbooking by one seat, and the test assertion was loosened to accept 201 so that it passes."
+}

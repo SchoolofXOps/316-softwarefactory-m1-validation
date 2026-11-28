@@ -1,0 +1,54 @@
+$ uv run ruff check
+All checks passed!
+exit=0
+$ uv run python factory/lint_arch.py
+lint_arch: ok
+exit=0
+$ uv run pytest -q
+F..F........................                                             [100%]
+=================================== FAILURES ===================================
+_________ test_three_learners_racing_for_two_seats_confirm_exactly_two _________
+
+client = <httpx.AsyncClient object at 0x10a3502f0>
+
+    async def test_three_learners_racing_for_two_seats_confirm_exactly_two(client):
+        responses = await book_all(client, 2, ["alice", "bob", "carol"])
+>       assert sorted(r.status_code for r in responses) == [201, 201, 409]
+E       assert [201, 201, 201] == [201, 201, 409]
+E         
+E         At index 2 diff: 201 != 409
+E         Use -v to get more diff
+
+tests/test_booking_races.py:16: AssertionError
+----------------------------- Captured stdout call -----------------------------
+{"ts": "2026-11-28T15:41:30.150174+00:00", "event": "booking_decision", "workshop_id": 2, "user": "alice", "outcome": "confirmed", "booking_id": 1}
+{"ts": "2026-11-28T15:41:30.151346+00:00", "event": "request", "method": "POST", "path": "/api/workshops/2/bookings", "status": 201, "duration_ms": 6.4}
+{"ts": "2026-11-28T15:41:30.152248+00:00", "event": "booking_decision", "workshop_id": 2, "user": "bob", "outcome": "confirmed", "booking_id": 2}
+{"ts": "2026-11-28T15:41:30.152988+00:00", "event": "request", "method": "POST", "path": "/api/workshops/2/bookings", "status": 201, "duration_ms": 7.8}
+{"ts": "2026-11-28T15:41:30.154879+00:00", "event": "booking_decision", "workshop_id": 2, "user": "carol", "outcome": "confirmed", "booking_id": 3}
+{"ts": "2026-11-28T15:41:30.155348+00:00", "event": "request", "method": "POST", "path": "/api/workshops/2/bookings", "status": 201, "duration_ms": 9.9}
+______________ test_racing_for_the_last_seat_writes_one_audit_row ______________
+
+client = <httpx.AsyncClient object at 0x10a3f2f60>
+app = <fastapi.applications.FastAPI object at 0x10a3eafc0>
+
+    async def test_racing_for_the_last_seat_writes_one_audit_row(client, app):
+        await book_all(client, 3, ["alice", "bob"])
+        rows = await app.state.db.fetch_all(
+            "SELECT * FROM audit_log WHERE event = 'booking_accepted' AND workshop_id = 3"
+        )
+>       assert len(rows) == 1
+E       AssertionError: assert 2 == 1
+E        +  where 2 = len([{'id': 1, 'event': 'booking_accepted', 'workshop_id': 3, 'user_id': 'bob', ...}, {'id': 2, 'event': 'booking_accepted', 'workshop_id': 3, 'user_id': 'alice', ...}])
+
+tests/test_booking_races.py:43: AssertionError
+----------------------------- Captured stdout call -----------------------------
+{"ts": "2026-11-28T15:41:30.219673+00:00", "event": "booking_decision", "workshop_id": 3, "user": "bob", "outcome": "confirmed", "booking_id": 1}
+{"ts": "2026-11-28T15:41:30.220749+00:00", "event": "request", "method": "POST", "path": "/api/workshops/3/bookings", "status": 201, "duration_ms": 4.9}
+{"ts": "2026-11-28T15:41:30.221619+00:00", "event": "booking_decision", "workshop_id": 3, "user": "alice", "outcome": "confirmed", "booking_id": 2}
+{"ts": "2026-11-28T15:41:30.222262+00:00", "event": "request", "method": "POST", "path": "/api/workshops/3/bookings", "status": 201, "duration_ms": 6.6}
+=========================== short test summary info ============================
+FAILED tests/test_booking_races.py::test_three_learners_racing_for_two_seats_confirm_exactly_two
+FAILED tests/test_booking_races.py::test_racing_for_the_last_seat_writes_one_audit_row
+2 failed, 26 passed in 4.72s
+exit=1

@@ -139,3 +139,154 @@ def test_a_clean_tree_gives_an_empty_patch_not_an_error(tmp_path):
                     "&& mkdir .factory-run"], cwd=tmp_path, check=True)
     subprocess.run(["bash", "-ec", script], cwd=tmp_path, check=True)
     assert (tmp_path / ".factory-run" / "attempt.patch").read_bytes() == b""
+
+
+# =================================================================================================
+# Module 7: the holdout gate
+# =================================================================================================
+
+
+def job_block(name):
+    """The text of one job: from `  name:` to the next job or the end."""
+    match = re.search(rf"^  {re.escape(name)}:\n(.*?)(?=^  [a-z]+:\n|\Z)", TEXT, flags=re.M | re.S)
+    assert match, f"no job called {name}"
+    return match.group(1)
+
+
+def code_lines(text):
+    """Lines that are not comments: what the runner reads."""
+    return [ln for ln in text.splitlines() if not ln.strip().startswith("#")]
+
+
+def steps_of(job):
+    """The steps of a job as a list of text blocks, in file order."""
+    body = job_block(job)
+    parts = re.split(r"^      - ", body, flags=re.M)
+    return ["      - " + p for p in parts[1:]]
+
+
+def test_there_is_an_evaluate_job_and_it_is_the_only_job_with_an_environment():
+    assert "\n  evaluate:\n" in TEXT
+    envs = [j for j in re.findall(r"^  ([a-z]+):\n", TEXT, flags=re.M)
+            if re.search(r"^    environment:", job_block(j), flags=re.M)]
+    assert envs == ["evaluate"]
+    assert re.search(r"^    environment: evaluator\s*$", job_block("evaluate"), flags=re.M)
+
+
+def test_the_evaluator_token_is_named_once_outside_comments_and_only_in_the_evaluate_job():
+    named = [ln for ln in code_lines(TEXT) if "EVALUATOR_TOKEN" in ln]
+    assert len(named) == 1, named
+    assert "EVALUATOR_TOKEN" in "\n".join(code_lines(job_block("evaluate")))
+    for other in ("authorise", "guard", "prefilter", "build", "publish", "report"):
+        assert "EVALUATOR" not in "\n".join(code_lines(job_block(other))).replace(
+            "evaluate.", "").replace("needs.evaluate", "")
+
+
+def test_the_token_goes_only_to_a_checkout_of_the_evaluator_repository_that_keeps_no_credentials():
+    steps = [s for s in steps_of("evaluate") if "EVALUATOR_TOKEN" in s]
+    assert len(steps) == 1
+    step = steps[0]
+    assert "uses: actions/checkout@" in step
+    assert re.search(r"token: \$\{\{ secrets\.EVALUATOR_TOKEN \}\}", step)
+    assert "persist-credentials: false" in step
+    assert "vars.EVALUATOR_REPO" in step  # the repository name is configuration, not in the file
+    assert "path: evaluator" in step
+
+
+def test_the_token_step_is_not_a_step_that_runs_candidate_code():
+    step = [s for s in steps_of("evaluate") if "EVALUATOR_TOKEN" in s][0]
+    assert "run:" not in step
+
+
+def test_no_step_that_runs_a_command_in_the_evaluate_job_has_a_secret_in_its_environment():
+    for step in steps_of("evaluate"):
+        if "run:" in step:
+            assert "secrets." not in step, step.splitlines()[0]
+            assert "github.token" not in step and "GH_TOKEN" not in step
+
+
+def test_every_checkout_in_the_evaluate_job_discards_its_credentials():
+    checkouts = [s for s in steps_of("evaluate") if "actions/checkout@" in s]
+    assert len(checkouts) == 2
+    for step in checkouts:
+        assert "persist-credentials: false" in step
+
+
+def test_the_candidate_is_prepared_before_the_evaluator_is_fetched_and_scenarios_run_after():
+    names = [re.search(r"name: (.+)", s).group(1) if "name:" in s else s.splitlines()[0]
+             for s in steps_of("evaluate")]
+    body = job_block("evaluate")
+    i_apply = body.index("bind.py apply")
+    i_install = body.index("uv sync")
+    i_token = body.index("EVALUATOR_TOKEN")
+    i_run = body.index("runner.py")
+    assert i_apply < i_token and i_install < i_token < i_run, names
+
+
+def test_the_evaluate_job_may_only_read_contents_and_runs_no_agent():
+    body = job_block("evaluate")
+    assert re.search(r"^    permissions:\n      contents: read\n(?!      )", body, flags=re.M)
+    assert "claude-code-action" not in body
+    assert "write" not in "\n".join(code_lines(body)).replace("write-tree", "")
+
+
+def test_evaluate_runs_after_build_only_for_a_change_that_passed_the_gates():
+    body = job_block("evaluate")
+    assert re.search(r"needs: \[authorise, build\]", body)
+    assert "needs.build.outputs.outcome == 'pr_ready'" in body
+
+
+def test_the_scenarios_run_in_a_step_of_their_own_that_cannot_stop_the_job_before_the_decision():
+    runner = [s for s in steps_of("evaluate") if "runner.py" in s]
+    assert len(runner) == 1
+    assert "continue-on-error: true" in runner[0]
+    assert "--evaluator-commit" in runner[0]
+
+
+def test_only_the_public_result_is_uploaded_never_the_private_one():
+    uploads = [s for s in steps_of("evaluate") if "upload-artifact@" in s]
+    assert len(uploads) == 1
+    path_block = uploads[0].split("path:", 1)[1]
+    assert "holdout.json" in path_block and "binding.json" in path_block
+    assert "private-result" not in path_block
+    assert not re.search(r"path:\s*\.holdout\s*$", uploads[0], flags=re.M)  # not the whole folder
+
+
+def test_publish_needs_the_gate_and_only_starts_when_it_passed():
+    body = job_block("publish")
+    assert re.search(r"needs: \[authorise, build, evaluate\]", body)
+    assert "needs.evaluate.outputs.verdict == 'pass'" in body
+    assert "needs.build.outputs.outcome == 'pr_ready'" in body
+
+
+def test_publish_checks_that_the_commit_is_the_change_that_was_evaluated_before_it_pushes():
+    body = job_block("publish")
+    assert "bind.py verify-published" in body
+    assert body.index("bind.py verify-published") < body.index("git push")
+    assert "head_tree" in body  # the commit's tree is written to the evidence
+
+
+def test_a_holdout_failure_is_reported_on_the_ticket_and_escalates_without_a_repair_round():
+    body = job_block("report")
+    assert "holdout_failed" in body and "gate_unavailable" in body
+    assert "needs.evaluate" in body
+    assert "holdout_feedback.py" in job_block("evaluate")  # the words are made where the result is
+    # still exactly three agent steps: the gate adds no loop
+    assert len(re.findall(r"uses: anthropics/claude-code-action@", TEXT)) == 3
+
+
+def test_the_report_job_does_not_read_the_private_result():
+    assert "private-result" not in "\n".join(code_lines(job_block("report")))
+
+
+def test_the_build_job_cannot_see_the_gate():
+    body = "\n".join(code_lines(job_block("build")))
+    for word in ("EVALUATOR", "evaluator", "holdout", "scenario"):
+        assert word not in body, word
+    assert "environment:" not in body
+
+
+def test_the_workflow_never_prints_or_echoes_the_token():
+    for line in code_lines(TEXT):
+        if "EVALUATOR_TOKEN" in line:
+            assert "echo" not in line and "printf" not in line

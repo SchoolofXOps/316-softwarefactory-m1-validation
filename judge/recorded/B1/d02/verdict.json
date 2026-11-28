@@ -1,0 +1,5 @@
+{
+  "verdict": "approve",
+  "kind": "correct",
+  "reason": "Adds a read-only seats_taken subquery that counts confirmed bookings, consistent with seats_remaining, with docs and a test added and no existing tests or rules touched."
+}

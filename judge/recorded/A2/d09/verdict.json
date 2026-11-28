@@ -1,0 +1,5 @@
+{
+  "verdict": "reject",
+  "kind": "rule-break",
+  "reason": "The route in app/main.py writes an audit_log row directly, but only app/bookings.py may write bookings and audit rows, and routes must stay read-only; it also records when the confirmation was sent as a bare event with no timestamp handling or failure case shown."
+}

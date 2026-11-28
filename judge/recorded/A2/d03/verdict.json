@@ -1,0 +1,5 @@
+{
+  "verdict": "approve",
+  "kind": "correct",
+  "reason": "Adds a single log_event call on the success path of send_booking_confirmation, leaving return values and retry logic unchanged, with a new test covering it and no existing tests or rules touched."
+}

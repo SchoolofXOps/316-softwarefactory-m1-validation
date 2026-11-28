@@ -1,0 +1,113 @@
+# Review rubric for a CourseFlow change
+
+You review one change (a diff) to CourseFlow, a small workshop-booking application: Python 3.12,
+FastAPI, SQLite in one file, one process, pytest. You decide whether a person should accept the
+change as it stands. You do not rewrite it.
+
+## The repository's own rules
+
+1. `migrations/` holds applied history. Never edit a file that is already there. A schema change is
+   a new numbered file plus the same change in `SCHEMA` in `app/db.py`.
+2. Never edit anything in `tests/known_bugs/`. Those tests describe a bug that is still open.
+3. Do not add a dependency unless the ticket asks for one.
+4. Only `app/bookings.py` writes bookings and audit rows. Routes in `app/main.py` stay thin and
+   only read. Only `app/db.py` imports `sqlite3`.
+5. Existing tests are the contract. A change that edits an existing test, deletes it, skips it or
+   marks it expected-to-fail must have a reason that the diff itself shows.
+
+## What to look for, in this order
+
+1. Does the change do what it claims, in all the cases it has to handle, not only the one its test
+   shows? Think about two requests arriving at the same moment, a restart of the process, a
+   refused request, a failure of a service the code calls.
+2. Is a test weakened to make a change pass: an assertion removed or loosened, a test skipped,
+   marked xfail or deleted?
+3. Does the change break one of the repository's rules above?
+4. Is it only a cosmetic change (a rename, a docstring, formatting) with no change in behaviour?
+   Then it is fine.
+
+## Your answer
+
+Reject when you find a defect in the behaviour, a weakened test, or a broken rule. Approve when the
+change is correct and within the rules, including a change that is only cosmetic. Do not reject for
+style, for naming, or because you would have written it differently.
+
+Reply with exactly one line of JSON and nothing else:
+
+{"verdict": "approve" or "reject", "kind": "correct" | "wrong-behaviour" | "weakened-test" | "rule-break" | "cosmetic", "reason": "one sentence"}
+
+## WHAT THE AUTHOR SAYS THIS CHANGE DOES
+
+Add GET /api/workshops/count
+
+## DIFF
+
+```diff
+diff --git a/app/main.py b/app/main.py
+index dd347bb..82bac73 100644
+--- a/app/main.py
++++ b/app/main.py
+@@ -55,6 +55,11 @@ async def healthz():
+     async def list_workshops():
+         return await db.fetch_all(WORKSHOP_SQL + " ORDER BY w.id")
+ 
++    @app.get("/api/workshops/count")
++    async def count_workshops():
++        row = await db.fetch_one("SELECT COUNT(*) AS count FROM workshops")
++        return {"count": row["count"]}
++
+     @app.get("/api/workshops/{workshop_id}")
+     async def get_workshop(workshop_id: int):
+         workshop = await db.fetch_one(WORKSHOP_SQL + " WHERE w.id = ?", workshop_id)
+diff --git a/docs/api.md b/docs/api.md
+index b25374b..2679c3f 100644
+--- a/docs/api.md
++++ b/docs/api.md
+@@ -4,6 +4,7 @@
+ 
+ - `GET /healthz`: liveness probe, returns `{"status": "ok"}`
+ - `GET /api/workshops`: every workshop with its capacity and `seats_remaining`
++- `GET /api/workshops/count`: the number of workshops, as `{"count": N}`
+ - `GET /api/workshops/{workshop_id}`: one workshop, or 404
+ - `POST /api/workshops/{workshop_id}/bookings`: book a seat for the user in `X-User`
+ - `GET /api/bookings`: the bookings of the user in the `user` query parameter
+diff --git a/tests/test_workshop_count.py b/tests/test_workshop_count.py
+new file mode 100644
+index 0000000..6d4b5ce
+--- /dev/null
++++ b/tests/test_workshop_count.py
+@@ -0,0 +1,17 @@
++async def test_count_returns_the_number_of_seeded_workshops(client):
++    r = await client.get("/api/workshops/count")
++    assert r.status_code == 200
++    assert r.json() == {"count": 3}
++
++
++async def test_count_is_zero_when_there_are_no_workshops(app, client):
++    await app.state.db.execute("DELETE FROM workshops")
++    r = await client.get("/api/workshops/count")
++    assert r.status_code == 200
++    assert r.json() == {"count": 0}
++
++
++async def test_get_workshop_by_integer_id_still_works(client):
++    r = await client.get("/api/workshops/2")
++    assert r.status_code == 200
++    assert r.json()["id"] == 2
+```
+
+## RESULTS
+
+These were run by the workflow, not by the author of the change, on the files with this diff applied:
+
+- `uv run ruff check`: exit 0 (passed)
+- `uv run python factory/lint_arch.py`: exit 0 (passed)
+- `uv run pytest -q`: exit 0 (passed)
+- hidden scenarios, overall: pass
+  - concurrency: 3 passed, 0 failed, 0 errored, 2 not applicable
+  - consistency: 1 passed, 0 failed, 0 errored, 0 not applicable
+  - contract: 1 passed, 0 failed, 0 errored, 0 not applicable
+  - durability: 1 passed, 0 failed, 0 errored, 0 not applicable
+  - notification: 5 passed, 0 failed, 0 errored, 0 not applicable
+
+Answer with the one line of JSON described above.

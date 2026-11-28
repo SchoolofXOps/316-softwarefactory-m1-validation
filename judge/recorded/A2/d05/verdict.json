@@ -1,0 +1,5 @@
+{
+  "verdict": "reject",
+  "kind": "wrong-behaviour",
+  "reason": "The in-memory counter starts empty on every process restart (and ignores existing seeded or persisted confirmed bookings), and is incremented before the insert so a later failure or rollback leaves it inflated, so capacity checks can oversell or wrongly report full."
+}

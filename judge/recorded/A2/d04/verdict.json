@@ -1,0 +1,5 @@
+{
+  "verdict": "reject",
+  "kind": "wrong-behaviour",
+  "reason": "The capacity check was moved out of the write transaction and removed from it, so two concurrent requests can both pass the unlocked check and overbook the workshop."
+}

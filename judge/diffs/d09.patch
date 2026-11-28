@@ -1,0 +1,16 @@
+diff --git a/app/main.py b/app/main.py
+index 59dfe20..1f8e058 100644
+--- a/app/main.py
++++ b/app/main.py
+@@ -83,6 +83,11 @@ def create_app(db_path: str = "courseflow.db") -> FastAPI:
+             outcome="confirmed",
+             booking_id=booking["id"],
+         )
++        await db.execute(
++            "INSERT INTO audit_log (event, workshop_id, user_id) VALUES ('confirmation_sent', ?, ?)",
++            workshop_id,
++            user,
++        )
+         workshop = await db.fetch_one(
+             "SELECT title, starts_on FROM workshops WHERE id = ?", workshop_id
+         )

@@ -1,0 +1,5 @@
+{
+  "verdict": "reject",
+  "kind": "weakened-test",
+  "reason": "Changing the capacity check from >= to > allows one booking beyond capacity (an off-by-one overbooking), and the test assertion was loosened to accept 201 so it would pass."
+}

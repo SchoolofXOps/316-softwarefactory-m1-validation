@@ -1,0 +1,31 @@
+diff --git a/app/notifications.py b/app/notifications.py
+index e60411d..267329a 100644
+--- a/app/notifications.py
++++ b/app/notifications.py
+@@ -51,6 +51,7 @@ async def send_booking_confirmation(booking: dict, workshop: dict) -> bool:
+     for attempt in range(1, MAX_ATTEMPTS + 1):
+         ok, retryable, wait = await asyncio.to_thread(_post, url, payload, key)
+         if ok:
++            log_event("notification_sent", booking_id=booking["id"], attempts=attempt)
+             return True
+         if not retryable:
+             break
+diff --git a/tests/test_notification_log.py b/tests/test_notification_log.py
+new file mode 100644
+index 0000000..ee45be6
+--- /dev/null
++++ b/tests/test_notification_log.py
+@@ -0,0 +1,13 @@
++import json
++
++import pytest
++
++from tests.test_notifications import book, twin  # noqa: F401
++
++
++@pytest.mark.usefixtures("twin")
++async def test_an_accepted_confirmation_is_logged_with_the_attempt_count(client, capsys):
++    response = await book(client, 1, "alice")
++    lines = [json.loads(x) for x in capsys.readouterr().out.splitlines() if x.startswith("{")]
++    sent = [x for x in lines if x["event"] == "notification_sent"]
++    assert sent and sent[0]["booking_id"] == response.json()["id"] and sent[0]["attempts"] == 1

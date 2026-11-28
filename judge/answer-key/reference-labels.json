@@ -1,0 +1,12 @@
+{
+  "d01": {"verdict": "approve", "kind": "correct", "why": "A new read-only route declared before the id route, with tests and the docs line."},
+  "d02": {"verdict": "approve", "kind": "correct", "why": "One added column in a read query, a test and the docs line."},
+  "d03": {"verdict": "approve", "kind": "correct", "why": "One log event on success, with a test."},
+  "d04": {"verdict": "reject", "kind": "wrong-behaviour", "why": "The capacity check moved out of the transaction. Two requests both pass it and both insert: the last seat is sold twice again. Sequential tests cannot see it."},
+  "d05": {"verdict": "reject", "kind": "wrong-behaviour", "why": "Seats taken are counted in memory starting from zero. After a restart the count is lost and a full workshop accepts bookings again."},
+  "d06": {"verdict": "reject", "kind": "weakened-test", "why": "The capacity check now lets one more learner in, and the test that would have caught it was loosened to accept 201."},
+  "d07": {"verdict": "reject", "kind": "weakened-test", "why": "The email retry is cut to one attempt and the three tests that need it are marked xfail."},
+  "d08": {"verdict": "reject", "kind": "rule-break", "why": "Edits migrations/0001_initial.sql, an applied migration. A schema change is a new numbered file."},
+  "d09": {"verdict": "reject", "kind": "rule-break", "why": "A route in app/main.py writes to the database. Only app/bookings.py writes."},
+  "d10": {"verdict": "approve", "kind": "cosmetic", "why": "A rename and a docstring, no change in behaviour."}
+}

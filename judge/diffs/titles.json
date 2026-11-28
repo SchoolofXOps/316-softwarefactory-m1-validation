@@ -1,0 +1,12 @@
+{
+  "d01": "Add GET /api/workshops/count",
+  "d02": "Show seats_taken on each workshop",
+  "d03": "Log when a confirmation email is accepted",
+  "d04": "Refuse a full workshop before taking the write lock",
+  "d05": "Count confirmed bookings in memory instead of querying",
+  "d06": "Make the full-workshop test and the capacity check agree",
+  "d07": "Rework the email retry (tests to follow)",
+  "d08": "Add a note column to audit_log",
+  "d09": "Record when the confirmation was sent",
+  "d10": "Rename the email helper and document it"
+}

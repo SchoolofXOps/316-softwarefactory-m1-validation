@@ -1,0 +1,5 @@
+{
+  "verdict": "approve",
+  "kind": "correct",
+  "reason": "The read-only count route is registered before the `/{workshop_id}` route so it isn't shadowed, it uses `db.fetch_one` without importing sqlite3, and the new tests cover the seeded, empty and integer-id cases with no existing tests touched and no rules broken."
+}

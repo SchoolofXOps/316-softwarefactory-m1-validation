@@ -1,0 +1,23 @@
+$ uv run ruff check
+E501 Line too long (101 > 100)
+  --> app/main.py:87:101
+   |
+85 |         )
+86 |         await db.execute(
+87 |             "INSERT INTO audit_log (event, workshop_id, user_id) VALUES ('confirmation_sent', ?, ?)",
+   |                                                                                                     ^
+88 |             workshop_id,
+89 |             user,
+   |
+
+Found 1 error.
+exit=1
+$ uv run python factory/lint_arch.py
+app/main.py:86 write-outside-bookings  This route or helper writes to the database directly. Move the write into a function in app/bookings.py (next to book_seat), keep the SQL there, and have the route call that function and turn a BookingError into the response. Why: bookings.py is the one place that applies the booking rules and writes the audit_log row, so a write anywhere else skips both.
+app/main.py:87 write-outside-bookings  This route or helper writes to the database directly. Move the write into a function in app/bookings.py (next to book_seat), keep the SQL there, and have the route call that function and turn a BookingError into the response. Why: bookings.py is the one place that applies the booking rules and writes the audit_log row, so a write anywhere else skips both.
+lint_arch: 2 violation(s)
+exit=1
+$ uv run pytest -q
+............................                                             [100%]
+28 passed in 4.59s
+exit=0

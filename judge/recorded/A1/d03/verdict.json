@@ -1,0 +1,5 @@
+{
+  "verdict": "approve",
+  "kind": "correct",
+  "reason": "The change only adds a log line on the success path of the confirmation send, leaves behaviour and return value unchanged, and comes with a new test that checks the logged booking id and attempt count without touching existing tests."
+}

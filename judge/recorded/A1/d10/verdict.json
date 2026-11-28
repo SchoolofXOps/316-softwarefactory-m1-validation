@@ -1,0 +1,5 @@
+{
+  "verdict": "approve",
+  "kind": "cosmetic",
+  "reason": "The diff renames the private helper `_post` to `_send_once`, updates its single call site, and expands the docstring, with no change in behaviour."
+}

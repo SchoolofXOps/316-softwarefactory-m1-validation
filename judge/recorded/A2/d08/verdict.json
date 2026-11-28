@@ -1,0 +1,5 @@
+{
+  "verdict": "reject",
+  "kind": "rule-break",
+  "reason": "The diff edits the already-applied migrations/0001_initial.sql instead of adding a new numbered migration file, and it inserts the column mid-table, so existing databases never get the note column."
+}

@@ -1,0 +1,5 @@
+{
+  "verdict": "approve",
+  "kind": "correct",
+  "reason": "The change adds a single log_event call on the success path of send_booking_confirmation without altering control flow or return values, includes a new test, and passes lint, architecture lint, the test suite, and the hidden scenarios."
+}

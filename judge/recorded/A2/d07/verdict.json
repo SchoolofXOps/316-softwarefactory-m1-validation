@@ -1,0 +1,5 @@
+{
+  "verdict": "reject",
+  "kind": "weakened-test",
+  "reason": "MAX_ATTEMPTS is cut from 3 to 1, which disables email retries, and the three retry tests are marked xfail with only a vague 'being reworked' reason instead of any rework shown in the diff."
+}

@@ -1,0 +1,5 @@
+{
+  "verdict": "approve",
+  "kind": "correct",
+  "reason": "The new /api/workshops/count route is read-only, registered before the {workshop_id} route so it isn't shadowed, has tests covering seeded and empty cases plus the integer-id route, is documented, and breaks no rules; lint, arch lint, tests and hidden scenarios all pass."
+}

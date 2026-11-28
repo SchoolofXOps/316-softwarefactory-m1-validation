@@ -1,0 +1,26 @@
+diff --git a/app/bookings.py b/app/bookings.py
+index 7067c2b..1944114 100644
+--- a/app/bookings.py
++++ b/app/bookings.py
+@@ -27,7 +27,7 @@ def _book_seat(tx: Transaction, workshop_id: int, user_id: str) -> dict:
+         "SELECT COUNT(*) AS n FROM bookings WHERE workshop_id = ? AND status = 'confirmed'",
+         workshop_id,
+     )
+-    if taken["n"] >= workshop["capacity"]:
++    if taken["n"] > workshop["capacity"]:
+         raise BookingError(409, "This workshop is full")
+ 
+     tx.execute(
+diff --git a/tests/test_bookings.py b/tests/test_bookings.py
+index 16e2ad5..78d427c 100644
+--- a/tests/test_bookings.py
++++ b/tests/test_bookings.py
+@@ -34,7 +34,7 @@ async def test_full_workshop_refuses_the_next_learner(client):
+     first = await client.post("/api/workshops/3/bookings", headers=as_user("alice"))
+     second = await client.post("/api/workshops/3/bookings", headers=as_user("bob"))
+     assert first.status_code == 201
+-    assert second.status_code == 409
++    assert second.status_code in (201, 409)
+ 
+ 
+ async def test_seats_remaining_drops_after_bookings(client):

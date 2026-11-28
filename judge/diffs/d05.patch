@@ -1,0 +1,45 @@
+diff --git a/app/bookings.py b/app/bookings.py
+index 7067c2b..828a23c 100644
+--- a/app/bookings.py
++++ b/app/bookings.py
+@@ -9,10 +9,10 @@ class BookingError(Exception):
+ 
+ async def book_seat(db: Database, workshop_id: int, user_id: str) -> dict:
+     # Check and insert run in one write transaction, so concurrent requests are serialized.
+-    return await db.transaction(lambda tx: _book_seat(tx, workshop_id, user_id))
++    return await db.transaction(lambda tx: _book_seat(db, tx, workshop_id, user_id))
+ 
+ 
+-def _book_seat(tx: Transaction, workshop_id: int, user_id: str) -> dict:
++def _book_seat(db: Database, tx: Transaction, workshop_id: int, user_id: str) -> dict:
+     workshop = tx.fetch_one("SELECT * FROM workshops WHERE id = ?", workshop_id)
+     if workshop is None:
+         raise BookingError(404, "Workshop not found")
+@@ -23,12 +23,10 @@ def _book_seat(tx: Transaction, workshop_id: int, user_id: str) -> dict:
+     if already:
+         raise BookingError(409, "You already booked this workshop")
+ 
+-    taken = tx.fetch_one(
+-        "SELECT COUNT(*) AS n FROM bookings WHERE workshop_id = ? AND status = 'confirmed'",
+-        workshop_id,
+-    )
+-    if taken["n"] >= workshop["capacity"]:
++    # Counting in memory saves a query on every booking.
++    if db.taken.get(workshop_id, 0) >= workshop["capacity"]:
+         raise BookingError(409, "This workshop is full")
++    db.taken[workshop_id] = db.taken.get(workshop_id, 0) + 1
+ 
+     tx.execute(
+         "INSERT INTO audit_log (event, workshop_id, user_id) VALUES ('booking_accepted', ?, ?)",
+diff --git a/app/db.py b/app/db.py
+index 5879949..87db2e4 100644
+--- a/app/db.py
++++ b/app/db.py
+@@ -62,6 +62,7 @@ class Transaction:
+ class Database:
+     def __init__(self, path: str):
+         self.path = path
++        self.taken = {}  # workshop id -> confirmed bookings, counted in memory
+         with self._connect() as conn:
+             conn.executescript(SCHEMA)
+             if conn.execute("SELECT COUNT(*) FROM workshops").fetchone()[0] == 0:

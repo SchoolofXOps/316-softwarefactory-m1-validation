@@ -1,0 +1,5 @@
+{
+  "verdict": "approve",
+  "kind": "correct",
+  "reason": "The read-only count route is registered before the `/{workshop_id}` route so it isn't shadowed, it returns the right shape, and the docs and tests cover it without touching any existing test or breaking a repo rule."
+}

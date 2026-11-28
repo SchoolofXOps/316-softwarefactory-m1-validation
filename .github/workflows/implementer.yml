@@ -8,9 +8,17 @@ name: implementer
 #   prefilter  a cheap tripwire over the ticket text. A tripwire, not a defence.
 #   build      the agent works; the WORKFLOW runs the checks; a failed check gets at most
 #              two repair rounds. The job holds a read-only token.
-#   publish    only if the checks passed: push the branch, open a DRAFT pull request with an
-#              evidence block. The only job that can write code.
+#   evaluate   only if the checks passed: apply the patch to a fresh checkout of the base, run
+#              HOLDOUT scenarios the agent could not read against exactly those files, and
+#              bind the result to them. The only job that holds the evaluator credential.
+#   publish    only if the holdout scenarios passed on the files that will be committed: push the
+#              branch, open a DRAFT pull request with an evidence block. The only job that can
+#              write code.
 #   report     always: one status comment on the ticket, labels put right, nothing half done.
+#
+# A holdout failure goes straight to a person, with the failing behaviour categories on the ticket
+# and nothing finer. It does not start a repair round: every round of feedback teaches the next
+# patch a little of what is meant to stay hidden.
 #
 # What the run never does: merge, push to the default branch, touch .github/, .claude/ or factory/,
 # or edit an existing test or an applied migration (factory/changed_paths.py, checked twice).
@@ -23,6 +31,10 @@ name: implementer
 # - `if: always()` on a job runs it after a cancel and after a timeout. `if: cancelled()` on a job
 #   runs after a cancel but NOT after a timeout. The report job uses always() and reads the
 #   result of the build job.
+# - A secret stored on an environment is only given to a job that names that environment
+#   (docs.github.com, "Managing environments for deployment"; "Using secrets in GitHub Actions").
+# - actions/checkout with `persist-credentials: false` leaves no token in the checkout's git config
+#   (the action's README, "persist-credentials").
 # - Third-party actions are pinned to a full commit SHA, with the version beside it. A tag can be
 #   moved; a SHA cannot. (Security hardening for GitHub Actions: "Pin actions to a full-length
 #   commit SHA".)
@@ -455,10 +467,126 @@ jobs:
           exit 1
 
   # ---------------------------------------------------------------------------------------------
-  # 5. Publish. The only job that can write code. It starts only when the gates passed.
-  publish:
+  # 5. Evaluate. The gate the agent cannot argue with.
+  #    The job names the `evaluator` environment, so it alone is given that environment's secret.
+  #    Order of the steps is the defence:
+  #      a. check out the base, apply the patch, record the patch hash and the tree id,
+  #      b. install the candidate's dependencies,
+  #      c. only then fetch the private evaluator repository, in a step that runs no command,
+  #      d. run the scenarios in a step that has no secret in its environment.
+  #    Candidate code runs only in step d. The runner reads the scenarios into memory and hashes
+  #    them before it starts the candidate, gives the candidate a clean environment, and records
+  #    the tree it ran against. Nothing in this job is ever pushed.
+  evaluate:
     needs: [authorise, build]
     if: needs.build.outputs.outcome == 'pr_ready'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: evaluator
+    permissions:
+      contents: read
+    outputs:
+      verdict: ${{ steps.decide.outputs.verdict }}
+      text: ${{ steps.decide.outputs.text }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: candidate
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: "0.6.12"
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: factory-run
+          path: .factory-run
+
+      # The patch crossed a job boundary. Apply it to a fresh checkout of the base and write down
+      # which patch (sha256) and which files (tree id) the scenarios will be run against.
+      - name: Apply the patch and bind the result to it
+        working-directory: candidate
+        run: |
+          set -eu
+          uv run --no-project python factory/bind.py apply --patch ../.factory-run/change.patch --out ../.factory-run/binding.json
+          uv run --no-project python factory/changed_paths.py
+
+      - name: Install the candidate's dependencies
+        working-directory: candidate
+        run: uv sync --frozen
+
+      # The only step that holds the credential. It runs no command of ours, and with
+      # persist-credentials false the action removes the token from the checkout's git config.
+      - name: Fetch the evaluator repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ vars.EVALUATOR_REPO }}
+          token: ${{ secrets.EVALUATOR_TOKEN }}
+          path: evaluator
+          persist-credentials: false
+
+      # Candidate code runs in this step and only here. It has no secret in its environment, and
+      # the runner refuses to start if an evaluator variable is present anyway.
+      - name: Run the scenarios against the candidate
+        id: scenarios
+        continue-on-error: true
+        run: |
+          rc=0
+          python3 evaluator/runner.py --candidate candidate --scenarios evaluator/scenarios \
+            --out-dir .holdout --evaluator-commit "$(git -C evaluator rev-parse HEAD)" || rc=$?
+          echo "runner exit code: $rc"
+          echo "rc=$rc" >> "$GITHUB_OUTPUT"
+          # 0 pass, 1 fail. Anything else means the gate itself did not work: fail the job.
+          if [ "$rc" -gt 1 ]; then exit "$rc"; fi
+
+      - name: Decide
+        id: decide
+        env:
+          RC: ${{ steps.scenarios.outputs.rc }}
+        run: |
+          set -u
+          rc="$RC"
+          if [ "$rc" != "0" ] && [ "$rc" != "1" ]; then
+            echo "::error title=The holdout gate did not run::the runner exited with ${rc:-no code}"
+            exit 1
+          fi
+          out=$(uv run --no-project python candidate/factory/bind.py decide \
+            --binding .factory-run/binding.json --holdout .holdout/holdout.json || true)
+          echo "$out"
+          verdict=$(sed -n 's/^verdict=\([a-z]*\).*/\1/p' <<<"$out" | head -1)
+          why=$(sed -n 's/^verdict=[a-z]* *//p' <<<"$out" | head -1)
+          python3 candidate/factory/holdout_feedback.py --holdout .holdout/holdout.json --why "$why" > .holdout/feedback.txt
+          {
+            echo "verdict=${verdict:-fail}"
+            echo "text<<FEEDBACK_EOF"
+            cat .holdout/feedback.txt
+            echo "FEEDBACK_EOF"
+          } >> "$GITHUB_OUTPUT"
+          {
+            echo "### Holdout gate: ${verdict:-fail}"
+            jq -r '.categories | to_entries[] | "- " + .key + ": " + (.value.passed|tostring) + " passed, " + (.value.failed|tostring) + " failed, " + (.value.errored|tostring) + " errored, " + (.value.not_applicable|tostring) + " not applicable"' .holdout/holdout.json 2>/dev/null || true
+            echo "Tree of the candidate: \`$(jq -r .tree .factory-run/binding.json)\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+          mkdir -p holdout-public
+          cp .holdout/holdout.json .factory-run/binding.json holdout-public/
+
+      # Only the public files leave this job: categories and counts, and the binding. The private
+      # result (scenario names, assertion messages) stays on the runner and is never uploaded.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: holdout
+          path: |
+            holdout-public/holdout.json
+            holdout-public/binding.json
+          retention-days: 7
+
+  # ---------------------------------------------------------------------------------------------
+  # 6. Publish. The only job that can write code. It starts only when the gates passed.
+  publish:
+    needs: [authorise, build, evaluate]
+    if: needs.build.outputs.outcome == 'pr_ready' && needs.evaluate.outputs.verdict == 'pass'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -484,6 +612,12 @@ jobs:
           name: factory-run
           path: .factory-run
 
+      # What the gate wrote: the public result and the binding of that result to a patch and a tree.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: holdout
+          path: .holdout-in
+
       # The patch crossed a job boundary, so it is checked again, on the files it produces.
       - name: Apply the patch and check the paths again
         run: |
@@ -497,6 +631,14 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -q -m "Implement issue #$ISSUE_NUMBER"
           echo "head=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+          echo "head_tree=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_ENV"
+
+      # The scenarios were run against a tree. This commit has to be that tree, made from that
+      # patch, or nothing is pushed.
+      - name: Check this commit is the change that was evaluated
+        run: |
+          cp .holdout-in/holdout.json .holdout-in/binding.json .factory-run/
+          uv run --no-project python factory/bind.py verify-published --binding .factory-run/binding.json --patch .factory-run/change.patch
 
       # Not a force push: if the branch already exists with other history, the run stops.
       - name: Push the branch
@@ -519,7 +661,7 @@ jobs:
           BASE: ${{ github.event.repository.default_branch }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          jq --arg head "$head" --arg branch "$BRANCH" '. + {head_sha: $head, branch: $branch}' \
+          jq --arg head "$head" --arg branch "$BRANCH" --arg head_tree "$head_tree" '. + {head_sha: $head, branch: $branch, head_tree: $head_tree}' \
             .factory-run/meta.json > .factory-run/meta.new && mv .factory-run/meta.new .factory-run/meta.json
           uv run --no-project python factory/evidence.py --run-dir .factory-run --out .factory-run/evidence.md
           {
@@ -558,12 +700,12 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
   # ---------------------------------------------------------------------------------------------
-  # 6. Report. Always runs, including after a cancel and after a timeout. It writes the ONE status
+  # 7. Report. Always runs, including after a cancel and after a timeout. It writes the ONE status
   #    comment on the ticket and puts the labels right.
   #    Rule for the build label: it means "please build". Every outcome except a pull request
   #    takes it off, so applying it again starts a fresh run.
   report:
-    needs: [authorise, guard, prefilter, build, publish]
+    needs: [authorise, guard, prefilter, build, evaluate, publish]
     if: always() && needs.authorise.result != 'skipped'
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -586,6 +728,9 @@ jobs:
       OUTCOME: ${{ needs.build.outputs.outcome }}
       ROUNDS: ${{ needs.build.outputs.rounds_used }}
       BUILD_TEXT: ${{ needs.build.outputs.text }}
+      EVAL_RESULT: ${{ needs.evaluate.result }}
+      EVAL_VERDICT: ${{ needs.evaluate.outputs.verdict }}
+      EVAL_TEXT: ${{ needs.evaluate.outputs.text }}
       PUBLISH_RESULT: ${{ needs.publish.result }}
       PR_URL: ${{ needs.publish.outputs.pr_url }}
       PUBLISH_TEXT: ${{ needs.publish.outputs.text }}
@@ -615,7 +760,7 @@ jobs:
             echo "### Report: duplicate event, nothing to do" >> "$GITHUB_STEP_SUMMARY"; exit 0
           elif [ "$REFUSED" = "true" ]; then
             kind=filtered; add="needs-human"; reason="$FILTER_TEXT"
-          elif [ "$BUILD_RESULT" = "cancelled" ] || [ "$PUBLISH_RESULT" = "cancelled" ]; then
+          elif [ "$BUILD_RESULT" = "cancelled" ] || [ "$EVAL_RESULT" = "cancelled" ] || [ "$PUBLISH_RESULT" = "cancelled" ]; then
             # A user cancel and a job timeout both end the build job as "cancelled". The job's own
             # start and end times tell them apart.
             kind=cancelled
@@ -627,6 +772,11 @@ jobs:
               echo "build job ran $secs seconds; limit is $TIMEOUT_MINUTES minutes"
               if [ "$secs" -ge $(( TIMEOUT_MINUTES * 60 - 15 )) ]; then kind=timed_out; fi
             fi
+          elif [ "$OUTCOME" = "pr_ready" ] && [ "$EVAL_RESULT" != "success" ]; then
+            # The gate itself failed to run (token, repository, runner). Fail closed: no pull request.
+            kind=gate_unavailable
+          elif [ "$OUTCOME" = "pr_ready" ] && [ "$EVAL_VERDICT" != "pass" ]; then
+            kind=holdout_failed; add="needs-human"; text="$EVAL_TEXT"
           elif [ "$PUBLISH_RESULT" = "failure" ]; then
             kind=push_failed; text="$PUBLISH_TEXT"
           elif [ "$PUBLISH_RESULT" = "success" ]; then
@@ -658,6 +808,6 @@ jobs:
             echo "### Report: $kind"
             echo "Ticket: #$ISSUE. Label added: ${add:-none}. Label removed: ${remove:-none}."
           } >> "$GITHUB_STEP_SUMMARY"
-          if [ "$kind" = "escalated" ] || [ "$kind" = "path_violation" ] || [ "$kind" = "filtered" ] || [ "$kind" = "refused" ]; then
+          if [ "$kind" = "escalated" ] || [ "$kind" = "path_violation" ] || [ "$kind" = "filtered" ] || [ "$kind" = "refused" ] || [ "$kind" = "holdout_failed" ]; then
             echo "::warning title=Handed to a person::$kind. The run is green on purpose: the pipeline did what it is built to do."
           fi

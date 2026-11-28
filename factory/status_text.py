@@ -9,7 +9,7 @@ backticks inside it, so it cannot become a link, a mention or a heading on the t
 Usage:  uv run python factory/status_text.py --kind KIND --run-url URL
         [--rounds-used N] [--text-file F] [--reason TEXT] [--pr-url URL]
 Kinds:  refused filtered escalated path_violation no_change agent_error cancelled timed_out
-        failed push_failed pr_opened
+        failed push_failed pr_opened holdout_failed gate_unavailable
 Exit:   0 text printed, 2 usage error.
 Standard library only.
 """
@@ -104,6 +104,24 @@ def compose(kind, run_url, rounds_used=None, text="", reason="", pr_url=""):
             "A common cause is a branch named `factory/issue-N` that already exists from an "
             "earlier run whose pull request was closed. Delete that branch, or check that "
             f"Actions may create pull requests. {RETRY_AS_IS}"
+        ),
+        "holdout_failed": (
+            "**Stopped: the holdout scenarios did not pass, so no pull request was opened.** "
+            "The agent's work passed the workflow's own checks. A separate gate then ran "
+            "scenarios the agent could not read against exactly that change. "
+            f"{LEFT_BEHIND}\n\n{fenced(text)}\n\n"
+            "There was no repair round for this: each round of feedback would teach the next "
+            "patch the scenarios. A person decides what happens next.\n\n"
+            f"{where}\n\nThe ticket now has `needs-human` and `factory:build` was taken off. "
+            f"{RETRY}"
+        ),
+        "gate_unavailable": (
+            "**Stopped: the holdout gate could not run.** The agent's work passed the "
+            "workflow's own checks, but the gate that runs the hidden scenarios failed to "
+            "start or to finish, and a change is never offered without it. "
+            f"{LEFT_BEHIND}\n\nThe run page shows which step of the `evaluate` job failed. "
+            "This is a fault in the run, not a judgement on the ticket.\n\n"
+            f"{RETRY_AS_IS}"
         ),
         "pr_opened": (
             f"**A draft pull request is open:** {pr_url}\n\n"
