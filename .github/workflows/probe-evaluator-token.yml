@@ -1,0 +1,19 @@
+name: probe-evaluator-token
+on: workflow_dispatch
+permissions: {}
+jobs:
+  without-environment:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Length of the token in a job with no environment
+        env:
+          T: ${{ secrets.EVALUATOR_TOKEN }}
+        run: echo "token_length_without_environment=${#T}"
+  with-environment:
+    runs-on: ubuntu-latest
+    environment: evaluator
+    steps:
+      - name: Length of the token in the evaluator environment
+        env:
+          T: ${{ secrets.EVALUATOR_TOKEN }}
+        run: echo "token_length_with_environment=${#T}"
