@@ -1,0 +1,1 @@
+{"verdict": "pass", "summary": "The change renames the private helper `_post` to `_send_once`, updates its single call site and expands its docstring. It changes no behaviour, and the description matches the diff.", "findings": []}

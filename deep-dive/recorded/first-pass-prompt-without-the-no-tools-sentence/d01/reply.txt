@@ -1,0 +1,1 @@
+{"verdict": "pass", "summary": "Adds a read-only GET /api/workshops/count route, registered before the {workshop_id} route so it is not shadowed, with tests and a docs/api.md entry. The change touches no booking, seat, auth or personal-data code, and the description matches the diff.", "findings": []}

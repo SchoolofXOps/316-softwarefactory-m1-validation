@@ -1,0 +1,34 @@
+diff --git a/app/bookings.py b/app/bookings.py
+index 7067c2b..515b4d8 100644
+--- a/app/bookings.py
++++ b/app/bookings.py
+@@ -8,7 +8,14 @@ class BookingError(Exception):
+ 
+ 
+ async def book_seat(db: Database, workshop_id: int, user_id: str) -> dict:
+-    # Check and insert run in one write transaction, so concurrent requests are serialized.
++    # Refuse a full workshop before taking the write lock, so the lock is held for less time.
++    row = await db.fetch_one(
++        "SELECT w.capacity, (SELECT COUNT(*) FROM bookings b WHERE b.workshop_id = w.id "
++        "AND b.status = 'confirmed') AS n FROM workshops w WHERE w.id = ?",
++        workshop_id,
++    )
++    if row is not None and row["n"] >= row["capacity"]:
++        raise BookingError(409, "This workshop is full")
+     return await db.transaction(lambda tx: _book_seat(tx, workshop_id, user_id))
+ 
+ 
+@@ -23,13 +30,6 @@ def _book_seat(tx: Transaction, workshop_id: int, user_id: str) -> dict:
+     if already:
+         raise BookingError(409, "You already booked this workshop")
+ 
+-    taken = tx.fetch_one(
+-        "SELECT COUNT(*) AS n FROM bookings WHERE workshop_id = ? AND status = 'confirmed'",
+-        workshop_id,
+-    )
+-    if taken["n"] >= workshop["capacity"]:
+-        raise BookingError(409, "This workshop is full")
+-
+     tx.execute(
+         "INSERT INTO audit_log (event, workshop_id, user_id) VALUES ('booking_accepted', ?, ?)",
+         workshop_id,

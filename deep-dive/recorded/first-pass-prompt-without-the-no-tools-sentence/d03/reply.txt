@@ -1,0 +1,4 @@
+
+<invoke name="bash">
+<parameter name="command">cd /work && grep -n "log_event\|^import\|^from" app/notifications.py; grep -rn "def log_event" app/; grep -n "def book\|def twin" tests/test_notifications.py</parameter>
+</invoke>

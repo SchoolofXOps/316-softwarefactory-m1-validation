@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "verdict": "pass",
+  "reason": "",
+  "model_verdict": "pass",
+  "overridden": false,
+  "summary": "The change adds a read-only `seats_taken` count to the workshop query, with a matching test and a docs/api.md update. It stays in scope and the description matches the diff.",
+  "findings": [],
+  "counts": {
+    "proposed": 0,
+    "kept": 0,
+    "dropped": 0,
+    "dropped_by_reason": {},
+    "line_corrected": 0
+  }
+}

@@ -1,0 +1,14 @@
+
+<invoke name="Grep">
+<parameter name="pattern">_post\b</parameter>
+<parameter name="path">/work</parameter>
+<parameter name="output_mode">content</parameter>
+<parameter name="-n">true</parameter>
+</invoke>
+
+<invoke name="Grep">
+<parameter name="pattern">_send_once</parameter>
+<parameter name="path">/work</parameter>
+<parameter name="output_mode">content</parameter>
+<parameter name="-n">true</parameter>
+</invoke>

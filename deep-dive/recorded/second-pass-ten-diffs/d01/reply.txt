@@ -1,0 +1,1 @@
+{"verdict":"pass","summary":"The change adds a read-only count route, registered before the `{workshop_id}` route so it is not shadowed. It comes with tests and a matching `docs/api.md` entry, and nothing outside the ticket was touched.","findings":[]}

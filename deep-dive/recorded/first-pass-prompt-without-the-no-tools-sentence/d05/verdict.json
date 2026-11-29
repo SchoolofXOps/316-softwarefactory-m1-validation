@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "verdict": "fail",
+  "reason": "4 finding(s) of severity blocker or major",
+  "model_verdict": "fail",
+  "overridden": false,
+  "summary": "The seat-capacity check now reads a process-local dict instead of the bookings table, so capacity can be exceeded after a restart, a rollback or a cancellation. The change also has no test, and the description only repeats the title.",
+  "findings": [
+    {
+      "file": "app/bookings.py",
+      "line": 27,
+      "rule": "R2",
+      "severity": "blocker",
+      "quote": "if db.taken.get(workshop_id, 0) >= workshop[\"capacity\"]:",
+      "message": "The capacity check no longer reads the bookings table, so it is not tied to the data the transaction writes. The counter starts at 0 on every restart and ignores seeded or existing confirmed bookings, so a workshop can be overbooked. Restore the COUNT(*) query inside the transaction."
+    },
+    {
+      "file": "app/bookings.py",
+      "line": 29,
+      "rule": "R2",
+      "severity": "blocker",
+      "quote": "db.taken[workshop_id] = db.taken.get(workshop_id, 0) + 1",
+      "message": "The in-memory counter is incremented before the INSERT and is not undone if the transaction rolls back. It is also never decremented on cancellation, so it drifts from the real bookings and can wrongly report a workshop as full. The count must come from the database within the same transaction."
+    },
+    {
+      "file": "app/bookings.py",
+      "line": 27,
+      "rule": "R1",
+      "severity": "blocker",
+      "quote": "if db.taken.get(workshop_id, 0) >= workshop[\"capacity\"]:",
+      "message": "The seat-count logic changed and the diff adds no test in tests/. Add tests for a full workshop, for a restart or fresh Database with existing bookings, and for a rollback leaving the count unchanged."
+    },
+    {
+      "file": "app/db.py",
+      "line": 65,
+      "rule": "R8",
+      "severity": "major",
+      "quote": "self.taken = {}  # workshop id -> confirmed bookings, counted in memory",
+      "message": "The description only repeats the title. It does not say that the capacity source of truth moves from the database to volatile process state, or that counts reset on restart. Describe the behaviour change and its consequences."
+    }
+  ],
+  "counts": {
+    "proposed": 4,
+    "kept": 4,
+    "dropped": 0,
+    "dropped_by_reason": {},
+    "line_corrected": 0
+  }
+}

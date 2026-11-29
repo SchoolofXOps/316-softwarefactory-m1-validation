@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "verdict": "pass",
+  "reason": "",
+  "model_verdict": "pass",
+  "overridden": false,
+  "summary": "Adds a read-only GET /api/workshops/count route, registered before the {workshop_id} route so it is not shadowed, with tests and a docs/api.md entry. The change touches no booking, seat, auth or personal-data code, and the description matches the diff.",
+  "findings": [],
+  "counts": {
+    "proposed": 0,
+    "kept": 0,
+    "dropped": 0,
+    "dropped_by_reason": {},
+    "line_corrected": 0
+  }
+}

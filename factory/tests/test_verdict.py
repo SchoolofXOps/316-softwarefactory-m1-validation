@@ -252,3 +252,12 @@ def test_rule_ids_are_read_from_review_md_headings(tmp_path):
 def test_no_rules_means_every_finding_is_dropped_and_the_pass_is_unusable_if_it_failed(tmp_path):
     out = verdict.finalize(reply([finding()], "fail"), DIFF, [])
     assert out["findings"] == [] and out["verdict"] == "unusable"
+
+
+def test_the_shipped_review_md_defines_rules_r1_to_r10_in_order_and_the_prompt_names_the_range():
+    root = Path(__file__).resolve().parents[2]
+    ids = verdict.rule_ids(root / "REVIEW.md")
+    assert ids == [f"R{n}" for n in range(1, 11)]
+    prompt = (root / "factory" / "prompts" / "reviewer.md").read_text()
+    assert '"R1" to "R10"' in prompt
+    assert "AGENTS.md" in (root / "REVIEW.md").read_text()

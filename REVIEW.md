@@ -74,6 +74,13 @@ code cannot: whether the claims are true.)
 Every route in `app/` is listed in `docs/api.md`. A new or changed route with no matching docs change is
 a minor finding, and a major one if the route is removed or its meaning changes.
 
+### R10: The repository's own rules
+
+A rule written in `AGENTS.md` is broken: an applied migration edited, anything in `tests/known_bugs/`
+changed, a dependency added that nobody asked for, a route that writes to the database instead of the
+booking code. So is weakening what guards the behaviour: an existing test loosened, deleted, skipped or
+marked `xfail`, or an assertion removed. Each of these is a blocker.
+
 ## How to answer
 
 Reply with one JSON object and nothing else. See `factory/prompts/reviewer.md` for the shape.

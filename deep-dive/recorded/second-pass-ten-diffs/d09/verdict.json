@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "verdict": "fail",
+  "reason": "2 finding(s) of severity blocker or major",
+  "model_verdict": "fail",
+  "overridden": false,
+  "summary": "The change adds a direct database write to the booking route, which AGENTS.md reserves for the booking code, and it comes with no test.",
+  "findings": [
+    {
+      "file": "app/main.py",
+      "line": 87,
+      "rule": "R10",
+      "severity": "blocker",
+      "quote": "\"INSERT INTO audit_log (event, workshop_id, user_id) VALUES ('confirmation_sent', ?, ?)\",",
+      "message": "The route writes to the database itself. AGENTS.md says routes stay thin and only app/bookings.py writes bookings. Move this write into the booking code, and add a migration plus a SCHEMA change in app/db.py if audit_log does not exist yet."
+    },
+    {
+      "file": "app/main.py",
+      "line": 86,
+      "rule": "R1",
+      "severity": "major",
+      "quote": "await db.execute(",
+      "message": "This adds new behaviour in app/ (an audit_log row on every confirmation) and the diff contains no test in tests/. Add a test that books a seat and checks the audit row."
+    }
+  ],
+  "counts": {
+    "proposed": 2,
+    "kept": 2,
+    "dropped": 0,
+    "dropped_by_reason": {},
+    "line_corrected": 0
+  }
+}

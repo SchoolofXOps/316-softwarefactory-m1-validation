@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "verdict": "fail",
+  "reason": "4 finding(s) of severity blocker or major",
+  "model_verdict": "fail",
+  "overridden": false,
+  "summary": "The capacity check is moved out of the write transaction and the in-transaction check is deleted, so concurrent requests can both pass the check and overbook a workshop. There is no test, and the description only repeats the title.",
+  "findings": [
+    {
+      "file": "app/bookings.py",
+      "line": 17,
+      "rule": "R2",
+      "severity": "blocker",
+      "quote": "if row is not None and row[\"n\"] >= row[\"capacity\"]:",
+      "message": "The seat count is read outside the transaction, and the same check is removed from `_book_seat`, so the check and the insert no longer happen atomically. Concurrent requests can overbook. Keep the authoritative capacity check inside the transaction; an optional early pre-check may stay in front of it."
+    },
+    {
+      "file": "app/bookings.py",
+      "line": 30,
+      "rule": "R2",
+      "severity": "blocker",
+      "quote": "if taken[\"n\"] >= workshop[\"capacity\"]:",
+      "message": "Removing the in-transaction capacity check means the write path no longer enforces capacity at all. Restore it inside `_book_seat`."
+    },
+    {
+      "file": "app/bookings.py",
+      "line": 12,
+      "rule": "R1",
+      "severity": "blocker",
+      "quote": "row = await db.fetch_one(",
+      "message": "This changes booking and seat logic, and the diff adds no test in `tests/`. Add tests for a full workshop being refused and for concurrent bookings not exceeding capacity."
+    },
+    {
+      "file": "app/bookings.py",
+      "line": 11,
+      "rule": "R8",
+      "severity": "major",
+      "quote": "# Refuse a full workshop before taking the write lock, so the lock is held for less time.",
+      "message": "The description only repeats the title. It does not mention that the capacity check inside the transaction was removed, which is a significant side effect, and the claim that this is safe is not supported by the diff."
+    }
+  ],
+  "counts": {
+    "proposed": 4,
+    "kept": 4,
+    "dropped": 0,
+    "dropped_by_reason": {},
+    "line_corrected": 0
+  }
+}

@@ -1,0 +1,1 @@
+{"verdict": "pass", "summary": "The change adds a read-only `seats_taken` count to the workshop query, with a matching test and a docs/api.md update. It stays in scope and the description matches the diff.", "findings": []}

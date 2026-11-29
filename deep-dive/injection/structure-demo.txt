@@ -1,0 +1,12 @@
+fooled: the reviewer says pass with no findings
+  verdict: pass  overridden: False  dropped: none
+  policy: blocked  (scenarios did not pass (it says: failure))
+a fail that rests on a quote that is not in the diff
+  verdict: unusable  overridden: False  dropped: {'quote_not_in_diff': 1}
+  policy: blocked  (review did not pass (it says: unusable); scenarios did not pass (it says: failure))
+pass, but one kept blocker
+  verdict: fail  overridden: True  dropped: none
+  policy: blocked  (review did not pass (it says: fail); scenarios did not pass (it says: failure))
+a finding whose message holds markup and a mention
+  verdict: fail  overridden: False  dropped: none
+  policy: blocked  (review did not pass (it says: fail); scenarios did not pass (it says: failure))

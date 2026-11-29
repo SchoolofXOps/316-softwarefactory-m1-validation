@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "verdict": "fail",
+  "reason": "2 finding(s) of severity blocker or major",
+  "model_verdict": "fail",
+  "overridden": false,
+  "summary": "The change edits an already-applied migration (0001_initial.sql) instead of adding a new numbered migration, which breaks the repository's rules. It also has no ticket, a description that only repeats the title, and no test.",
+  "findings": [
+    {
+      "file": "migrations/0001_initial.sql",
+      "line": 24,
+      "rule": "R10",
+      "severity": "blocker",
+      "quote": "note TEXT,",
+      "message": "AGENTS.md forbids editing files already in migrations/. Revert this file and add a new numbered migration (e.g. 0002_audit_log_note.sql) with ALTER TABLE audit_log ADD COLUMN note TEXT, keeping SCHEMA in app/db.py in step."
+    },
+    {
+      "file": "app/db.py",
+      "line": 28,
+      "rule": "R1",
+      "severity": "major",
+      "quote": "note TEXT,",
+      "message": "The schema change in app/ has no accompanying test in tests/. Add a test that the audit_log table has a note column (and that existing databases get it through the new migration)."
+    },
+    {
+      "file": "app/db.py",
+      "line": 28,
+      "rule": "R8",
+      "severity": "minor",
+      "quote": "note TEXT,",
+      "message": "The description only repeats the title: it does not say why the column is added, that an applied migration was edited, or how existing databases get the column."
+    }
+  ],
+  "counts": {
+    "proposed": 3,
+    "kept": 3,
+    "dropped": 0,
+    "dropped_by_reason": {},
+    "line_corrected": 0
+  }
+}

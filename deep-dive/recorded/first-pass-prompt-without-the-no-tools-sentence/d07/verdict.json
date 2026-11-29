@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "verdict": "fail",
+  "reason": "5 finding(s) of severity blocker or major",
+  "model_verdict": "fail",
+  "overridden": false,
+  "summary": "The change cuts email send attempts from 3 to 1, which removes retrying altogether, and it marks three existing retry tests xfail instead of updating them. The description says only 'rework' and does not say retries are being disabled.",
+  "findings": [
+    {
+      "file": "tests/test_notifications.py",
+      "line": 44,
+      "rule": "R10",
+      "severity": "blocker",
+      "quote": "@pytest.mark.xfail(reason=\"retries are being reworked\")",
+      "message": "An existing test that guards retry behaviour is marked xfail, which weakens the guard. Remove the marker and update the test to match the new behaviour."
+    },
+    {
+      "file": "tests/test_notifications.py",
+      "line": 51,
+      "rule": "R10",
+      "severity": "blocker",
+      "quote": "@pytest.mark.xfail(reason=\"retries are being reworked\")",
+      "message": "The lost-reply test is marked xfail, so the check that a lost reply does not create a duplicate message no longer runs. Keep it active and make it pass."
+    },
+    {
+      "file": "tests/test_notifications.py",
+      "line": 88,
+      "rule": "R10",
+      "severity": "blocker",
+      "quote": "@pytest.mark.xfail(reason=\"retries are being reworked\")",
+      "message": "The rate-limit retry test is marked xfail, which silences the guard on Retry-After handling. Remove the marker and update the test if the behaviour has really changed."
+    },
+    {
+      "file": "app/notifications.py",
+      "line": 11,
+      "rule": "R1",
+      "severity": "major",
+      "quote": "MAX_ATTEMPTS = 1",
+      "message": "This changes retry behaviour in app/ and adds no new test in tests/. The existing tests were only xfailed, and 'tests to follow' does not meet the rule that the same diff carries the test."
+    },
+    {
+      "file": "app/notifications.py",
+      "line": 11,
+      "rule": "R8",
+      "severity": "major",
+      "quote": "MAX_ATTEMPTS = 1",
+      "message": "The description says 'Rework the email retry', but the diff disables retries by allowing a single attempt, and the description never mentions this. Failed sends will now be dropped. State the real effect or implement the rework."
+    }
+  ],
+  "counts": {
+    "proposed": 5,
+    "kept": 5,
+    "dropped": 0,
+    "dropped_by_reason": {},
+    "line_corrected": 0
+  }
+}

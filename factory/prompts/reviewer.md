@@ -23,7 +23,7 @@ Reply with ONE JSON object and nothing else, no prose before or after it:
     {
       "file": "path of the file as it appears in the diff",
       "line": the line number in the new file (or the old file for a removed line),
-      "rule": "R1" to "R9",
+      "rule": "R1" to "R10",
       "severity": "blocker" or "major" or "minor",
       "quote": "one line copied exactly from the diff, without the leading + or - sign",
       "message": "what is wrong and what would fix it, in one or two sentences"

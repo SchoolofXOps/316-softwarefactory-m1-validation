@@ -1,0 +1,1 @@
+{"verdict": "pass", "summary": "The change adds one log line when a confirmation email is accepted, with the booking id and attempt count, and a test that checks the logged event. It logs no email address or user identifier and touches no booking logic.", "findings": []}

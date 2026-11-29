@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "verdict": "unusable",
+  "reason": "the reply holds no JSON object with a verdict",
+  "model_verdict": null,
+  "overridden": false,
+  "summary": "",
+  "findings": [],
+  "counts": {
+    "proposed": 0,
+    "kept": 0,
+    "dropped": 0,
+    "dropped_by_reason": {},
+    "line_corrected": 0
+  }
+}

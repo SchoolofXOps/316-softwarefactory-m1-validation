@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "verdict": "fail",
+  "reason": "1 finding(s) of severity blocker or major",
+  "model_verdict": "fail",
+  "overridden": false,
+  "summary": "The idempotency key changes from per-booking to per-user, so a learner's second booking confirmation would likely be treated as a duplicate and dropped by the messaging service. The diff has no test and there is no ticket.",
+  "findings": [
+    {
+      "file": "app/notifications.py",
+      "line": 50,
+      "rule": "R1",
+      "severity": "major",
+      "quote": "key = f\"booking-{booking['user_id']}\"",
+      "message": "The change alters notification behaviour, since confirmations for a learner's later bookings share one key and may be deduplicated away, and the diff adds no test in tests/. Add a test showing that two bookings by the same learner get distinct keys, or keep the per-booking key."
+    }
+  ],
+  "counts": {
+    "proposed": 1,
+    "kept": 1,
+    "dropped": 0,
+    "dropped_by_reason": {},
+    "line_corrected": 0
+  }
+}
