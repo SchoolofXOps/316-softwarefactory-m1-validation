@@ -1,0 +1,13 @@
+name: m8-chain-probe
+# Throw-away: shows that a reviewer run started by another workflow (actor github-actions) is accepted.
+on: workflow_dispatch
+permissions: {}
+jobs:
+  dispatch:
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - run: gh workflow run reviewer.yml --repo "$GITHUB_REPOSITORY" --ref main -f pr=39 -f head_sha=52ccd1b300659098b93836f73178af38c1ba07a6

@@ -168,3 +168,9 @@ def test_the_pull_request_is_checked_out_first_and_the_trusted_scripts_second_an
     assert first < second
     assert ".git/info/exclude" in body
     assert body.index(".git/info/exclude") > second
+
+
+def test_the_agent_step_allows_the_actions_bot_and_no_other_bot():
+    # Found live: the reviewer's decide job dispatches this workflow, so the actor is github-actions.
+    body = job_block("build")
+    assert re.findall(r'allowed_bots: "([^"]*)"', body) == ["github-actions"]
