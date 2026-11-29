@@ -132,16 +132,22 @@ jobs:
       BASE_SHA: ${{ needs.prepare.outputs.base_sha }}
       MAX_TURNS: ${{ vars.FACTORY_MAX_TURNS || '40' }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          path: trusted
-          persist-credentials: false
-
+      # The pull request first, at the workspace root: a checkout there cleans the workspace, so the
+      # default branch's scripts are fetched after it, into `trusted/`, and hidden from git so the
+      # path check does not count them as changes.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.head_sha }}
           fetch-depth: 0 # the merge base must be in the history
           persist-credentials: false
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: trusted
+          persist-credentials: false
+
+      - name: Keep the trusted scripts out of git's view
+        run: echo "trusted/" >> .git/info/exclude
 
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:

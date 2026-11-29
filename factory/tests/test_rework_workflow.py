@@ -157,3 +157,14 @@ def test_the_workflow_never_prints_a_token():
     for line in code(TEXT).splitlines():
         if "TOKEN" in line:
             assert "echo" not in line and "printf" not in line
+
+
+def test_the_pull_request_is_checked_out_first_and_the_trusted_scripts_second_and_hidden_from_git():
+    # Found live: a checkout at the workspace root cleans the workspace, so a `trusted/` folder
+    # checked out before it was deleted and the build job failed when it called a script there.
+    body = job_block("build")
+    first = body.index("ref: ${{ inputs.head_sha }}")
+    second = body.index("path: trusted")
+    assert first < second
+    assert ".git/info/exclude" in body
+    assert body.index(".git/info/exclude") > second
