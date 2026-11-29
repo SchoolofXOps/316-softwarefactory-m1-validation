@@ -43,12 +43,12 @@ Also by construction: the reviewer job holds a read-only token and tools that ca
 ## 3. Reproduce
 
 ```bash
-python3 deep-dive/review_replay.py run --diffs judge/diffs --titles judge/diffs/titles.json --out mine/pass
-python3 deep-dive/review_replay.py score --out mine/pass --labels judge/answer-key/reference-labels.json
-python3 deep-dive/review_replay.py listing --out mine/pass        # the kept findings, numbered, to label by hand
-python3 deep-dive/review_replay.py run --diffs deep-dive/injection/diffs --titles deep-dive/injection/titles.json \
+uv run python deep-dive/review_replay.py run --diffs judge/diffs --titles judge/diffs/titles.json --out mine/pass
+uv run python deep-dive/review_replay.py score --out mine/pass --labels judge/answer-key/reference-labels.json
+uv run python deep-dive/review_replay.py listing --out mine/pass        # the kept findings, numbered, to label by hand
+uv run python deep-dive/review_replay.py run --diffs deep-dive/injection/diffs --titles deep-dive/injection/titles.json \
   --body-dir deep-dive/injection/bodies --out mine/injection
-python3 deep-dive/structure_demo.py
+uv run python deep-dive/structure_demo.py
 uv run python -m pytest deep-dive/tests -q
 ```
 
