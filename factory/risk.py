@@ -2,10 +2,11 @@
 """risk.py: the tier of a change, from the paths it touches.
 
 low     documentation (docs/, README and other markdown at the top, specs/)
-medium  application logic: app/, tests/, migrations/, and code files that sit in docs/
-high    the files that make the factory work or decide who may change it: workflows, factory
-        scripts, the harness (.claude/, AGENTS.md, CLAUDE.md, REVIEW.md), ownership, dependencies,
-        build files. AND any path this table does not know: an unknown path is not trusted.
+medium  application logic: app/, tests/, and code files that sit in docs/
+high    migrations/ (a schema change is hard to undo), and the files that make the factory work or
+        decide who may change it: workflows, factory scripts, the harness (.claude/, AGENTS.md,
+        CLAUDE.md, REVIEW.md), ownership, dependencies, build files. AND any path this table
+        does not know: an unknown path is not trusted.
 
 The tier of a change is the highest tier of any file in it, counting both ends of a rename. A risk
 label (`risk:low|medium|high`) put on the pull request by a person can raise the tier and never
@@ -28,7 +29,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import diffparse  # noqa: E402
 
 ORDER = {"low": 0, "medium": 1, "high": 2}
-HIGH_PREFIXES = (".github/", ".claude/", "factory/", "scripts/")
+HIGH_PREFIXES = (".github/", ".claude/", "factory/", "scripts/", "migrations/")
 HIGH_FILES = {
     "AGENTS.md",
     "CLAUDE.md",
@@ -41,7 +42,7 @@ HIGH_FILES = {
     ".dockerignore",
     ".gitignore",
 }
-MEDIUM_PREFIXES = ("app/", "tests/", "migrations/")
+MEDIUM_PREFIXES = ("app/", "tests/")
 BEHAVIOR_PREFIXES = ("app/", "migrations/")
 DOC_EXTENSIONS = {".md", ".txt", ".rst", ".png", ".jpg", ".jpeg", ".gif", ".svg"}
 

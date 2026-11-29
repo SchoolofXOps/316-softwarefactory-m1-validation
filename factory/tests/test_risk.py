@@ -1,9 +1,9 @@
 """risk.py: the tier of a change, from the paths it touches and nothing else.
 
-Three tiers. low: documentation. medium: application logic, tests, migrations. high: the files that
-make the factory work (workflows, factory scripts, the harness, dependencies, ownership) and
-anything
-this table does not know. A person's label can raise the tier, never lower it.
+Three tiers. low: documentation. medium: application logic and tests. high: database migrations (a
+schema change is hard to undo), the files that make the factory work (workflows, factory scripts,
+the harness, dependencies, ownership) and anything this table does not know. A person's label can
+raise the tier, never lower it.
 """
 
 import sys
@@ -28,7 +28,8 @@ import risk  # noqa: E402
         ("app/bookings.py", "medium"),
         ("app/templates/index.html", "medium"),
         ("tests/test_bookings.py", "medium"),
-        ("migrations/0002_add_x.sql", "medium"),
+        ("migrations/0002_add_x.sql", "high"),
+        ("migrations/0003_drop_y.sql", "high"),
         ("docs/run.py", "medium"),
         ("docs/hook.sh", "medium"),
         (".github/workflows/implementer.yml", "high"),
@@ -99,6 +100,17 @@ def test_app_and_migrations_change_behaviour_tests_alone_do_not():
     assert risk.behavior_changed(["app/x.py"]) is True
     assert risk.behavior_changed(["migrations/0003_a.sql"]) is True
     assert risk.behavior_changed(["tests/test_x.py", "docs/a.md"]) is False
+
+
+def test_a_migration_is_high_whatever_else_is_in_the_change():
+    files = diffparse.parse(
+        "diff --git a/migrations/0003_a.sql b/migrations/0003_a.sql\n"
+        "--- a/migrations/0003_a.sql\n+++ b/migrations/0003_a.sql\n@@ -1,1 +1,1 @@\n-a\n+b\n"
+        "diff --git a/docs/a.md b/docs/a.md\n"
+        "--- a/docs/a.md\n+++ b/docs/a.md\n@@ -1,1 +1,1 @@\n-a\n+b\n"
+    )
+    out = risk.classify_files(files)
+    assert out["tier"] == "high" and out["behavior_changed"] is True
 
 
 def test_an_empty_change_is_high_because_nothing_is_known():
