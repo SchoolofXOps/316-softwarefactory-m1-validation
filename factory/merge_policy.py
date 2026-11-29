@@ -71,7 +71,13 @@ def _bound(name, item, head, tree, need_tree, reasons):
         return
     state = item.get("state", item.get("verdict"))
     if state not in ("success", "pass", "ok"):
-        reasons.append(f"{name} did not pass (it says: {state})")
+        errors = [
+            f["code"]
+            for f in item.get("findings") or []
+            if isinstance(f, dict) and f.get("severity") == "error" and f.get("code")
+        ]
+        detail = f": {', '.join(errors)}" if errors else ""
+        reasons.append(f"{name} did not pass (it says: {state}{detail})")
     item_head = item.get("head")
     if not item_head:
         reasons.append(f"{name} has no commit recorded, so it is treated as an older commit")

@@ -171,6 +171,6 @@ def test_the_pull_request_is_checked_out_first_and_the_trusted_scripts_second_an
 
 
 def test_the_agent_step_allows_the_actions_bot_and_no_other_bot():
-    # Found live: the reviewer's decide job dispatches this workflow, so the actor is github-actions.
+    # Found live: the reviewer's decide job dispatches this workflow: the actor is github-actions.
     body = job_block("build")
     assert re.findall(r'allowed_bots: "([^"]*)"', body) == ["github-actions"]

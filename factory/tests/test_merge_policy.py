@@ -276,3 +276,19 @@ def test_status_for_an_outcome():
     assert mp.status_for("ready_for_human_merge")[0] == "success"
     assert mp.status_for("merge_without_human_review")[0] == "success"
     assert mp.status_for("nonsense")[0] == "failure"
+
+
+def test_the_reason_for_a_failed_description_check_names_the_findings():
+    facts = green(
+        description={
+            "state": "mismatch",
+            "head": HEAD,
+            "findings": [
+                {"code": "names_missing_file", "severity": "error", "detail": "x"},
+                {"code": "unmentioned_file", "severity": "warn", "detail": "y"},
+            ],
+        }
+    )
+    reasons = mp.decide(facts, OFF)["reasons"]
+    assert any("names_missing_file" in r for r in reasons)
+    assert not any("unmentioned_file" in r for r in reasons)

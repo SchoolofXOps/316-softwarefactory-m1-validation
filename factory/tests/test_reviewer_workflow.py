@@ -206,7 +206,7 @@ def test_decide_runs_even_though_an_ancestor_job_was_skipped():
 
 
 def test_the_agent_step_allows_the_actions_bot_and_no_other_bot():
-    # Found live: a reviewer run dispatched by the rework workflow has the actor github-actions (a bot),
-    # and the action refuses it unless that bot is listed. Only that one bot, never '*'.
+    # Found live: a reviewer run dispatched by the rework workflow has the actor github-actions,
+    # a bot, and the action refuses it unless that bot is listed. Only that one bot, never "*".
     body = job_block("review")
     assert re.findall(r'allowed_bots: "([^"]*)"', body) == ["github-actions"]

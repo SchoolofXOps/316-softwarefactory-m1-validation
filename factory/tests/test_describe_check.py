@@ -186,3 +186,24 @@ def test_the_parser_reads_the_files_of_a_diff_object_too():
         == "ok"
     )
     assert diffparse.parse(mkdiff("docs/a.md"))
+
+
+def test_a_file_named_by_its_name_alone_matches_the_changed_file_with_that_name():
+    # Found live: a description that says `admission.yml` for .github/workflows/admission.yml was
+    # reported as naming a file that does not exist.
+    r = check("Pins the actions in `admission.yml`.", mkdiff(".github/workflows/admission.yml"))
+    assert r["state"] == "ok" and not codes(r, "error")
+
+
+def test_a_bare_name_of_an_unchanged_existing_file_is_only_a_warning():
+    r = check(
+        "Changes `app/a.py`; see `api.md` too.",
+        mkdiff("app/a.py"),
+        repo_files=["docs/api.md", "app/a.py"],
+    )
+    assert r["state"] == "ok" and "named_not_changed" in codes(r, "warn")
+
+
+def test_a_bare_name_that_matches_nothing_is_still_an_error():
+    r = check("Changes `nothing.py`.", mkdiff("app/a.py"), repo_files=["app/a.py"])
+    assert "names_missing_file" in codes(r, "error")

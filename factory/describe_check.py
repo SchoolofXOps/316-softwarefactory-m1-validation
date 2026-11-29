@@ -115,10 +115,12 @@ def check(pr, diff_text, head_sha, head_tree, repo_files):
     if len(text.strip()) < 15:
         findings.append(finding("empty_description", "error", "the description is empty or a stub"))
 
+    changed_names = {p.rsplit("/", 1)[-1] for p in changed}
+    existing_names = {p.rsplit("/", 1)[-1] for p in repo_files}
     for name in named_paths(text):
-        if name in changed:
+        if name in changed or ("/" not in name and name in changed_names):
             continue
-        if name in repo_files:
+        if name in repo_files or ("/" not in name and name in existing_names):
             findings.append(
                 finding("named_not_changed", "warn", f"{name} is named but not changed")
             )
