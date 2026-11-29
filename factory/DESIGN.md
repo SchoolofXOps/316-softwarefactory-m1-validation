@@ -101,3 +101,14 @@
 - The gate needs a green baseline. A small correct change on a base with the open bug was blocked, the ticket that fixed the bug was the first change through it, and the same small ticket passed afterwards.
 - The LLM judge is advice on a laptop and is not in the workflow. It agreed with 10 of 10 labels on ten easy diffs, which shows it is not broken and does not show it is reliable.
 - Known limit: the candidate runs as the same user as the runner. A separate user or a container is the sandbox in Module 9.
+
+## Module 8: review and merge policy
+
+- The reviewer reads cold: a read-only token, the tools Read, Glob and Grep, no checkout of the pull request, and REVIEW.md, AGENTS.md and .claude/ from the default branch. The model proposes and code decides the verdict.
+- A finding is kept only with a rule from REVIEW.md, a file in the diff and a quote that is a line of that file's diff. A finding that does not quote the diff is dropped and counted. An unusable reply blocks.
+- Rework fixes only what the review named, makes one attempt, runs the checks and the hidden scenarios again before it pushes, and is capped at two rounds counted by the Factory-Rework-Round trailer in the commits. After the cap a person takes over. needs-human is cleared by a person.
+- Evidence is bound to the head commit, and the checks and scenarios to the tree. Stale or missing evidence fails closed.
+- The risk tier comes from the paths. An unknown path is high tier. A risk label can raise the tier and never lower it. A high tier needs a code owner's approval of this commit.
+- The merge policy has four outcomes and never merges. The fourth, merge without human review, is built and tested and is switched off in factory/merge-policy.json until Module 13.
+- The work-in-progress limit is FACTORY_WIP_LIMIT. A full queue is a wait and not an escalation. Queue depth and pickup delay are measured by queue_stats.py.
+- Known limits: CODEOWNERS and the statuses are advice until a branch protection rule or a ruleset requires them. A reviewer that wrongly says pass is stopped only by other evidence. Statuses can be written by any workflow of the repository.
