@@ -429,7 +429,9 @@ jobs:
   # CODEOWNERS from the default branch, and reads every fact live for the head that was reviewed.
   decide:
     needs: [prepare, post]
-    if: needs.post.outputs.stale == 'false'
+    # always(): `scenarios` is skipped for a change that touches no behaviour, and without it GitHub
+    # skips every job downstream of a skipped ancestor (found in the first live run).
+    if: ${{ always() && needs.post.result == 'success' && needs.post.outputs.stale == 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

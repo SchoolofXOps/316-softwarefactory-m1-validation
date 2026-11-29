@@ -194,3 +194,12 @@ def test_nothing_in_the_workflow_prints_the_token():
 
 def test_the_private_scenario_result_is_never_uploaded():
     assert "private-result" not in code(TEXT)
+
+
+def test_decide_runs_even_though_an_ancestor_job_was_skipped():
+    # Found live: `scenarios` is skipped for a docs-only change, and GitHub then skipped `decide`
+    # too, because the implicit success() looks at every ancestor, not only the direct needs.
+    body = job_block("decide")
+    cond = re.search(r"^    if: (.*)$", body, flags=re.M).group(1)
+    assert "always()" in cond and "needs.post.result == 'success'" in cond
+    assert "needs.post.outputs.stale == 'false'" in cond
