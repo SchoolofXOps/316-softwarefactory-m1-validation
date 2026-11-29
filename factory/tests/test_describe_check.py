@@ -207,3 +207,18 @@ def test_a_bare_name_of_an_unchanged_existing_file_is_only_a_warning():
 def test_a_bare_name_that_matches_nothing_is_still_an_error():
     r = check("Changes `nothing.py`.", mkdiff("app/a.py"), repo_files=["app/a.py"])
     assert "names_missing_file" in codes(r, "error")
+
+
+def test_the_name_of_an_action_is_not_taken_for_a_file():
+    # Found live: `actions/checkout` in a description of a workflow change was reported as a file
+    # that does not exist. Only a name with a file extension is checked as a file.
+    body = "Pins `actions/checkout` and `actions/setup-python` in `admission.yml`."
+    r = check(body, mkdiff(".github/workflows/admission.yml"))
+    assert r["state"] == "ok"
+
+
+def test_a_directory_in_backticks_is_not_checked_either():
+    assert (
+        check("Moves things under `app/` and edits `app/a.py`.", mkdiff("app/a.py"))["state"]
+        == "ok"
+    )

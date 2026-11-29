@@ -64,9 +64,9 @@ def named_paths(text):
     for token in re.findall(r"`([^`\s]+)`", text):
         if token.startswith(("/", "http")) or "*" in token or token.endswith("/"):
             continue
-        if "/" in token or token.lower().endswith(EXTENSIONS):
-            if token not in names:
-                names.append(token)
+        # Only a name with a file extension is a file; `actions/checkout` is an action.
+        if token.lower().endswith(EXTENSIONS) and token not in names:
+            names.append(token)
     return names
 
 
