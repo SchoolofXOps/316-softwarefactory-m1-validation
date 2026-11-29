@@ -63,6 +63,16 @@ def create_app(db_path: str = "courseflow.db") -> FastAPI:
             raise HTTPException(404, "Workshop not found")
         return workshop
 
+    @app.get("/api/workshops/{workshop_id}/roster")
+    async def roster(workshop_id: int, user: str = Depends(current_user)):
+        if await db.fetch_one("SELECT id FROM workshops WHERE id = ?", workshop_id) is None:
+            raise HTTPException(404, "Workshop not found")
+        return await db.fetch_all(
+            "SELECT b.id, b.user_id, u.name FROM bookings b JOIN users u ON u.id = b.user_id "
+            "WHERE b.workshop_id = ? AND b.status = 'confirmed' ORDER BY b.id",
+            workshop_id,
+        )
+
     @app.post("/api/workshops/{workshop_id}/bookings", status_code=201)
     async def create_booking(workshop_id: int, user: str = Depends(current_user)):
         try:
