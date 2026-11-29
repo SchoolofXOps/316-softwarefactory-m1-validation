@@ -91,3 +91,12 @@
 - What the run conclusion means: an escalation concludes success with a warning, so that red means the factory is broken. A fault in the run (agent error, failed push) concludes failure. Count outcomes from the status comment, not from the conclusion alone.
 - A pull request opened with the default token starts no other workflow, so the gates run before the pull request exists. No pull request workflow has been added.
 - What was not run live: the path-violation outcome, the no-change outcome, and a second person with lower access applying the label. The runs in `run-comparison-m6.md` are single samples, and no rate is claimed from them.
+
+## Module 7: verification
+
+- Holdout scenarios live in a private evaluator repository. The credential is the environment secret `EVALUATOR_TOKEN` of the `evaluator` environment, and only the `evaluate` job uses it. The agent cannot read the scenarios or the token.
+- The result is bound to the git tree id and the patch hash. `publish` checks both again before it pushes.
+- A holdout failure goes to a person with no repair round. The feedback names the behaviour category and nothing else, so each round does not teach the next patch the scenarios.
+- A gate that cannot run stops the pull request (it fails closed). Not applicable is counted and is never a pass.
+- The gate needs a green baseline. A small correct change on a base with the open bug was blocked, the ticket that fixed the bug was the first change through it, and the same small ticket passed afterwards.
+- The LLM judge is advice on a laptop and is not in the workflow. It agreed with 10 of 10 labels on ten easy diffs, which shows it is not broken and does not show it is reliable.
