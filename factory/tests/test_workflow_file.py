@@ -266,6 +266,19 @@ def test_publish_checks_that_the_commit_is_the_change_that_was_evaluated_before_
     assert "head_tree" in body  # the commit's tree is written to the evidence
 
 
+def test_publish_downloads_into_the_ignored_run_folder_so_the_path_check_sees_only_the_patch():
+    # changed_paths.py reads `git status` with untracked files, and only .factory-run/ is in the
+    # repository's .gitignore. An artifact downloaded anywhere else is reported as a change the
+    # agent made, and publish stops (found on the first live gated run).
+    body = job_block("publish")
+    pattern = r"uses: actions/download-artifact@.*?\n\s+with:\n(?:\s+.*\n)*?\s+path: (\S+)"
+    paths = re.findall(pattern, body)
+    assert len(paths) == 2, paths
+    for path in paths:
+        assert path == ".factory-run" or path.startswith(".factory-run/"), path
+    assert ".holdout-in" not in body
+
+
 def test_a_holdout_failure_is_reported_on_the_ticket_and_escalates_without_a_repair_round():
     body = job_block("report")
     assert "holdout_failed" in body and "gate_unavailable" in body

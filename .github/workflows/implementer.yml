@@ -613,10 +613,12 @@ jobs:
           path: .factory-run
 
       # What the gate wrote: the public result and the binding of that result to a patch and a tree.
+      # It goes into .factory-run/, which is ignored by git. Any other folder shows up as an untracked
+      # change and the path check below would stop the run.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: holdout
-          path: .holdout-in
+          path: .factory-run
 
       # The patch crossed a job boundary, so it is checked again, on the files it produces.
       - name: Apply the patch and check the paths again
@@ -637,7 +639,6 @@ jobs:
       # patch, or nothing is pushed.
       - name: Check this commit is the change that was evaluated
         run: |
-          cp .holdout-in/holdout.json .holdout-in/binding.json .factory-run/
           uv run --no-project python factory/bind.py verify-published --binding .factory-run/binding.json --patch .factory-run/change.patch
 
       # Not a force push: if the branch already exists with other history, the run stops.
