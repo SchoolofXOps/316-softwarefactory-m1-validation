@@ -1,0 +1,15 @@
+# Last matching pattern wins (docs.github.com, "About code owners").
+# Replace @initcron with your own GitHub user name, or with a team that has write access.
+# Users and teams listed here need write access to the repository, or the line is ignored.
+#
+# Everything has an owner, so a change that matches no other line still has one.
+*                       @initcron
+# The files that make the factory work, and the rules it is judged by. The merge policy asks for
+# one of these owners to approve a change to them (risk tier high).
+/.github/               @initcron
+/.claude/               @initcron
+/factory/               @initcron
+/AGENTS.md              @initcron
+/REVIEW.md              @initcron
+/pyproject.toml         @initcron
+/uv.lock                @initcron

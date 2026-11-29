@@ -57,9 +57,7 @@ def test_the_agent_gets_an_explicit_permission_mode_and_tool_list_and_a_turn_lim
 def test_permissions_start_empty_and_only_publish_may_write_code():
     assert re.search(r"^permissions: \{\}", TEXT, flags=re.M)
     jobs = re.split(r"^  (?=[a-z]+:\n)", TEXT, flags=re.M)
-    writers = [
-        j.split(":", 1)[0] for j in jobs if "contents: write" in j
-    ]
+    writers = [j.split(":", 1)[0] for j in jobs if "contents: write" in j]
     assert writers == ["publish"]
 
 
@@ -77,8 +75,11 @@ def test_the_build_label_is_the_only_trigger_and_other_labels_do_not_share_its_g
 
 def step_block(name):
     """The text of the step called `name`, up to the next step."""
-    match = re.search(rf"^      - name: {re.escape(name)}\n(.*?)(?=^      - |^  [a-z]+:\n|\Z)",
-                      TEXT, flags=re.M | re.S)
+    match = re.search(
+        rf"^      - name: {re.escape(name)}\n(.*?)(?=^      - |^  [a-z]+:\n|\Z)",
+        TEXT,
+        flags=re.M | re.S,
+    )
     assert match, f"no step called {name}"
     return match.group(1)
 
@@ -92,7 +93,7 @@ def test_the_attempt_is_saved_only_when_the_run_escalates():
 
 def test_the_attempt_is_in_the_uploaded_artifact_and_never_applied():
     assert "attempt.patch" in TEXT
-    publish = TEXT[TEXT.index("\n  publish:"):TEXT.index("\n  report:")]
+    publish = TEXT[TEXT.index("\n  publish:") : TEXT.index("\n  report:")]
     assert "attempt.patch" not in publish
 
 
@@ -103,8 +104,9 @@ def test_the_save_commands_capture_new_changed_and_binary_files_and_leave_the_tr
     script = "\n".join(line[10:] for line in run.splitlines())
 
     def sh(cmd, cwd=tmp_path):
-        return subprocess.run(["bash", "-ec", cmd], cwd=cwd, capture_output=True, text=True,
-                              check=True)
+        return subprocess.run(
+            ["bash", "-ec", cmd], cwd=cwd, capture_output=True, text=True, check=True
+        )
 
     sh("git init -q -b main && git config user.email t@e && git config user.name t")
     (tmp_path / ".gitignore").write_text(".factory-run/\n*.db\n")
@@ -134,9 +136,17 @@ def test_a_clean_tree_gives_an_empty_patch_not_an_error(tmp_path):
 
     run = step_block("Save the attempt").split("run: |\n", 1)[1]
     script = "\n".join(line[10:] for line in run.splitlines())
-    subprocess.run(["bash", "-ec", "git init -q -b main && git config user.email t@e && "
-                    "git config user.name t && echo a > a && git add a && git commit -q -m b "
-                    "&& mkdir .factory-run"], cwd=tmp_path, check=True)
+    subprocess.run(
+        [
+            "bash",
+            "-ec",
+            "git init -q -b main && git config user.email t@e && "
+            "git config user.name t && echo a > a && git add a && git commit -q -m b "
+            "&& mkdir .factory-run",
+        ],
+        cwd=tmp_path,
+        check=True,
+    )
     subprocess.run(["bash", "-ec", script], cwd=tmp_path, check=True)
     assert (tmp_path / ".factory-run" / "attempt.patch").read_bytes() == b""
 
@@ -167,8 +177,11 @@ def steps_of(job):
 
 def test_there_is_an_evaluate_job_and_it_is_the_only_job_with_an_environment():
     assert "\n  evaluate:\n" in TEXT
-    envs = [j for j in re.findall(r"^  ([a-z]+):\n", TEXT, flags=re.M)
-            if re.search(r"^    environment:", job_block(j), flags=re.M)]
+    envs = [
+        j
+        for j in re.findall(r"^  ([a-z]+):\n", TEXT, flags=re.M)
+        if re.search(r"^    environment:", job_block(j), flags=re.M)
+    ]
     assert envs == ["evaluate"]
     assert re.search(r"^    environment: evaluator\s*$", job_block("evaluate"), flags=re.M)
 
@@ -179,7 +192,8 @@ def test_the_evaluator_token_is_named_once_outside_comments_and_only_in_the_eval
     assert "EVALUATOR_TOKEN" in "\n".join(code_lines(job_block("evaluate")))
     for other in ("authorise", "guard", "prefilter", "build", "publish", "report"):
         assert "EVALUATOR" not in "\n".join(code_lines(job_block(other))).replace(
-            "evaluate.", "").replace("needs.evaluate", "")
+            "evaluate.", ""
+        ).replace("needs.evaluate", "")
 
 
 def test_the_token_goes_only_to_a_checkout_of_the_evaluator_repository_that_keeps_no_credentials():
@@ -213,8 +227,10 @@ def test_every_checkout_in_the_evaluate_job_discards_its_credentials():
 
 
 def test_the_candidate_is_prepared_before_the_evaluator_is_fetched_and_scenarios_run_after():
-    names = [re.search(r"name: (.+)", s).group(1) if "name:" in s else s.splitlines()[0]
-             for s in steps_of("evaluate")]
+    names = [
+        re.search(r"name: (.+)", s).group(1) if "name:" in s else s.splitlines()[0]
+        for s in steps_of("evaluate")
+    ]
     body = job_block("evaluate")
     i_apply = body.index("bind.py apply")
     i_install = body.index("uv sync")
@@ -303,3 +319,73 @@ def test_the_workflow_never_prints_or_echoes_the_token():
     for line in code_lines(TEXT):
         if "EVALUATOR_TOKEN" in line:
             assert "echo" not in line and "printf" not in line
+
+
+# =================================================================================================
+# Module 8: the work-in-progress limit and the hand-over to the reviewer
+# =================================================================================================
+
+
+def test_there_is_a_wip_job_between_the_tripwire_and_the_build():
+    body = job_block("wip")
+    assert "needs: prefilter" in body
+    assert "needs.prefilter.outputs.refused == 'false'" in body
+    build = job_block("build")
+    assert re.search(r"needs: \[authorise, prefilter, wip\]", build)
+    assert "needs.wip.outputs.blocked == 'false'" in build
+
+
+def test_the_wip_job_reads_the_limit_from_a_variable_and_fails_closed():
+    body = job_block("wip")
+    assert "vars.FACTORY_WIP_LIMIT" in body
+    assert "queue_stats.py wip" in body
+    assert re.search(r'\[ "\$rc" -gt 1 \]', body)  # an error is not "under the limit"
+
+
+def test_the_wip_job_is_read_only_and_runs_no_agent():
+    body = job_block("wip")
+    assert re.search(r"permissions:\n\s+contents: read\n\s+pull-requests: read\n", body)
+    assert "claude-code-action" not in body and "environment:" not in body
+
+
+def test_the_report_says_when_the_queue_was_full_and_before_it_blames_the_build():
+    body = job_block("report")
+    assert "needs.wip" in body
+    assert body.index("wip_limit") < body.index('"$BUILD_RESULT" = "cancelled"')
+
+
+def test_a_full_queue_is_not_handed_to_a_person_it_is_a_wait():
+    body = job_block("report")
+    start = body.index('elif [ "$WIP_BLOCKED" = "true" ]')
+    branch = body[start : start + 200]
+    assert "needs-human" not in branch
+
+
+def test_publish_reports_the_commit_it_pushed():
+    body = job_block("publish")
+    assert "head_sha: ${{" in body
+    assert re.search(r"echo \"head_sha=\$\(git rev-parse HEAD\)\" >> \"\$GITHUB_OUTPUT\"", body)
+
+
+def test_the_review_job_only_dispatches_the_reviewer_and_holds_one_permission():
+    body = job_block("review")
+    assert "needs: publish" in body
+    assert "needs.publish.result == 'success'" in body
+    assert "gh workflow run reviewer.yml" in body
+    assert re.search(r"permissions:\n\s+actions: write(?: #.*)?\n", body)
+    for word in ("contents:", "claude-code-action", "environment:", "checkout"):
+        assert word not in code_lines_text(body)
+
+
+def code_lines_text(text):
+    return "\n".join(code_lines(text))
+
+
+def test_the_review_job_takes_the_pull_request_number_from_the_url_publish_returned():
+    body = job_block("review")
+    assert "PR_URL: ${{ needs.publish.outputs.pr_url }}" in body
+    assert "${PR_URL##*/}" in body
+
+
+def test_the_implementer_still_has_exactly_three_agent_steps():
+    assert len(re.findall(r"uses: anthropics/claude-code-action@", TEXT)) == 3

@@ -6,6 +6,8 @@ name: implementer
 #   authorise  who applied the label, and has the ticket passed admission?    (rule: factory/authorise.py)
 #   guard      is a pull request for this ticket already open?
 #   prefilter  a cheap tripwire over the ticket text. A tripwire, not a defence.
+#   wip        the review queue's own limit: if the open factory pull requests have reached
+#              FACTORY_WIP_LIMIT, nothing starts and the ticket says why. Reviewers are the constraint.
 #   build      the agent works; the WORKFLOW runs the checks; a failed check gets at most
 #              two repair rounds. The job holds a read-only token.
 #   evaluate   only if the checks passed: apply the patch to a fresh checkout of the base, run
@@ -14,6 +16,8 @@ name: implementer
 #   publish    only if the holdout scenarios passed on the files that will be committed: push the
 #              branch, open a DRAFT pull request with an evidence block. The only job that can
 #              write code.
+#   review     after a pull request is opened: ask the reviewer workflow (reviewer.yml) to read it.
+#              This job only dispatches; the pull request itself starts nothing.
 #   report     always: one status comment on the ticket, labels put right, nothing half done.
 #
 # A holdout failure goes straight to a person, with the failing behaviour categories on the ticket
@@ -200,6 +204,40 @@ jobs:
           echo "$text" >> "$GITHUB_STEP_SUMMARY"
 
   # ---------------------------------------------------------------------------------------------
+  # 3b. The work-in-progress limit. Reviewers are the constraint: a factory that keeps opening pull
+  #     requests only lengthens the line. Open factory pull requests are counted; at the limit, no
+  #     build starts. An error here (gh fails, the variable is garbled) stops the build too: an
+  #     unknown queue is not an empty queue.
+  wip:
+    needs: prefilter
+    if: needs.prefilter.outputs.refused == 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      blocked: ${{ steps.limit.outputs.blocked }}
+      text: ${{ steps.limit.outputs.text }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Count the open factory pull requests
+        id: limit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LIMIT: ${{ vars.FACTORY_WIP_LIMIT }}
+        run: |
+          rc=0
+          python3 factory/queue_stats.py wip --repo "$GITHUB_REPOSITORY" --limit "$LIMIT" --github-output "$GITHUB_OUTPUT" > wip.json || rc=$?
+          cat wip.json
+          if [ "$rc" -gt 1 ]; then echo "queue_stats failed with $rc"; exit 1; fi
+          echo "text=$(jq -r '"\(.open) open factory pull requests; the limit is \(.limit)."' wip.json)" >> "$GITHUB_OUTPUT"
+          echo "### Work-in-progress check: $(cat wip.json)" >> "$GITHUB_STEP_SUMMARY"
+
+  # ---------------------------------------------------------------------------------------------
   # 4. Build. The job token is read-only: this job cannot push, open a pull request or comment.
   #    The agent runs inside a turn limit and this job's timeout. The workflow runs the gates.
   #
@@ -207,8 +245,8 @@ jobs:
   #       agent 0 -> gates 0 -> (fail) agent 1 -> gates 1 -> (fail) agent 2 -> gates 2 -> stop.
   #    There is no agent 3. A failed round-2 gate ends the run in the report job.
   build:
-    needs: [authorise, prefilter]
-    if: needs.prefilter.outputs.refused == 'false'
+    needs: [authorise, prefilter, wip]
+    if: needs.prefilter.outputs.refused == 'false' && needs.wip.outputs.blocked == 'false'
     runs-on: ubuntu-latest
     # A repository variable can shorten these for a test run; the defaults are the real limits.
     timeout-minutes: ${{ fromJSON(vars.FACTORY_BUILD_TIMEOUT_MINUTES || '25') }}
@@ -594,6 +632,7 @@ jobs:
       pull-requests: write # open the draft pull request
     outputs:
       pr_url: ${{ steps.pr.outputs.pr_url }}
+      head_sha: ${{ steps.commit.outputs.head_sha }}
       text: ${{ steps.errors.outputs.text }}
     env:
       ISSUE_NUMBER: ${{ github.event.issue.number }}
@@ -628,10 +667,12 @@ jobs:
           uv run --no-project python factory/changed_paths.py
 
       - name: Commit
+        id: commit
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -q -m "Implement issue #$ISSUE_NUMBER"
+          echo "head_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           echo "head=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
           echo "head_tree=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_ENV"
 
@@ -701,12 +742,32 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
   # ---------------------------------------------------------------------------------------------
+  # 6b. Ask for a review. A pull request opened with the default token starts no workflow, so the
+  #     reviewer is started from here by dispatch, for the commit publish just pushed. This job holds
+  #     one permission and runs nothing else. A failure here does not undo the pull request.
+  review:
+    needs: publish
+    if: needs.publish.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      actions: write # dispatch reviewer.yml
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PR_URL: ${{ needs.publish.outputs.pr_url }}
+      HEAD_SHA: ${{ needs.publish.outputs.head_sha }}
+    steps:
+      - name: Dispatch the reviewer
+        run: |
+          gh workflow run reviewer.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" -f pr="${PR_URL##*/}" -f head_sha="$HEAD_SHA"
+
+  # ---------------------------------------------------------------------------------------------
   # 7. Report. Always runs, including after a cancel and after a timeout. It writes the ONE status
   #    comment on the ticket and puts the labels right.
   #    Rule for the build label: it means "please build". Every outcome except a pull request
   #    takes it off, so applying it again starts a fresh run.
   report:
-    needs: [authorise, guard, prefilter, build, evaluate, publish]
+    needs: [authorise, guard, prefilter, wip, build, evaluate, publish]
     if: always() && needs.authorise.result != 'skipped'
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -725,6 +786,8 @@ jobs:
       OPEN_PRS: ${{ needs.guard.outputs.open_prs }}
       REFUSED: ${{ needs.prefilter.outputs.refused }}
       FILTER_TEXT: ${{ needs.prefilter.outputs.text }}
+      WIP_BLOCKED: ${{ needs.wip.outputs.blocked }}
+      WIP_TEXT: ${{ needs.wip.outputs.text }}
       BUILD_RESULT: ${{ needs.build.result }}
       OUTCOME: ${{ needs.build.outputs.outcome }}
       ROUNDS: ${{ needs.build.outputs.rounds_used }}
@@ -761,6 +824,9 @@ jobs:
             echo "### Report: duplicate event, nothing to do" >> "$GITHUB_STEP_SUMMARY"; exit 0
           elif [ "$REFUSED" = "true" ]; then
             kind=filtered; add="needs-human"; reason="$FILTER_TEXT"
+          elif [ "$WIP_BLOCKED" = "true" ]; then
+            # Not an escalation: the ticket waits for a free place in the review queue.
+            kind=wip_limit; reason="$WIP_TEXT"
           elif [ "$BUILD_RESULT" = "cancelled" ] || [ "$EVAL_RESULT" = "cancelled" ] || [ "$PUBLISH_RESULT" = "cancelled" ]; then
             # A user cancel and a job timeout both end the build job as "cancelled". The job's own
             # start and end times tell them apart.

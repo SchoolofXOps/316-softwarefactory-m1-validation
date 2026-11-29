@@ -9,7 +9,7 @@ backticks inside it, so it cannot become a link, a mention or a heading on the t
 Usage:  uv run python factory/status_text.py --kind KIND --run-url URL
         [--rounds-used N] [--text-file F] [--reason TEXT] [--pr-url URL]
 Kinds:  refused filtered escalated path_violation no_change agent_error cancelled timed_out
-        failed push_failed pr_opened holdout_failed gate_unavailable
+        failed push_failed pr_opened holdout_failed gate_unavailable wip_limit
 Exit:   0 text printed, 2 usage error.
 Standard library only.
 """
@@ -123,11 +123,21 @@ def compose(kind, run_url, rounds_used=None, text="", reason="", pr_url=""):
             "This is a fault in the run, not a judgement on the ticket.\n\n"
             f"{RETRY_AS_IS}"
         ),
+        "wip_limit": (
+            "**Not started: the review queue is full.** "
+            f"{' '.join(reason.split())}\n\n"
+            "Reviewers are the constraint, so the factory does not start another build while this "
+            "many of its pull requests wait for a person. "
+            f"{LEFT_BEHIND}\n\nReview, merge or close one of the open factory pull requests, "
+            "then apply `factory:build` again. The label was taken off so that applying it starts "
+            "a fresh run."
+        ),
         "pr_opened": (
             f"**A draft pull request is open:** {pr_url}\n\n"
             "The workflow ran its own checks on it and they passed; the evidence block in the "
-            "pull request says which. It is a draft until a person reads it. This workflow "
-            "never merges."
+            "pull request says which. An automated review was requested for it: its verdict, "
+            "and the merge policy's outcome, appear on the pull request. It is a draft until a "
+            "person reads it. This workflow never merges."
         ),
     }
     return f"{messages[kind]}\n\n{run}\n"

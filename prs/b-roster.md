@@ -1,0 +1,1 @@
+Adds `GET /api/workshops/{workshop_id}/roster`, which lists who holds a confirmed seat in a workshop so an organizer can print the attendance sheet. The route is in `app/main.py`, it has two tests in `tests/test_roster.py` (an organizer sees the booking; a missing workshop is a 404), and it is listed in `docs/api.md`.

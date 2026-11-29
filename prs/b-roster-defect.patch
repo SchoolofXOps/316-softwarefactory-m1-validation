@@ -1,0 +1,49 @@
+diff --git a/app/main.py b/app/main.py
+index 59dfe20..fb9aef5 100644
+--- a/app/main.py
++++ b/app/main.py
+@@ -63,6 +63,16 @@ def create_app(db_path: str = "courseflow.db") -> FastAPI:
+             raise HTTPException(404, "Workshop not found")
+         return workshop
+ 
++    @app.get("/api/workshops/{workshop_id}/roster")
++    async def roster(workshop_id: int, user: str = Depends(current_user)):
++        if await db.fetch_one("SELECT id FROM workshops WHERE id = ?", workshop_id) is None:
++            raise HTTPException(404, "Workshop not found")
++        return await db.fetch_all(
++            "SELECT b.id, b.user_id, u.name FROM bookings b JOIN users u ON u.id = b.user_id "
++            "WHERE b.workshop_id = ? AND b.status = 'confirmed' ORDER BY b.id",
++            workshop_id,
++        )
++
+     @app.post("/api/workshops/{workshop_id}/bookings", status_code=201)
+     async def create_booking(workshop_id: int, user: str = Depends(current_user)):
+         try:
+diff --git a/docs/api.md b/docs/api.md
+index b25374b..0408d9c 100644
+--- a/docs/api.md
++++ b/docs/api.md
+@@ -7,5 +7,6 @@
+ - `GET /api/workshops/{workshop_id}`: one workshop, or 404
+ - `POST /api/workshops/{workshop_id}/bookings`: book a seat for the user in `X-User`
+ - `GET /api/bookings`: the bookings of the user in the `user` query parameter
++- `GET /api/workshops/{workshop_id}/roster`: who holds a confirmed seat in the workshop, for the organizer
+ - `GET /`: the workshop list page
+ - `GET /bookings`: the bookings page
+diff --git a/tests/test_roster.py b/tests/test_roster.py
+new file mode 100644
+index 0000000..bd15fd3
+--- /dev/null
++++ b/tests/test_roster.py
+@@ -0,0 +1,11 @@
++async def test_organizer_sees_who_booked_a_workshop(client):
++    booked = await client.post("/api/workshops/1/bookings", headers={"X-User": "alice"})
++    assert booked.status_code == 201
++    response = await client.get("/api/workshops/1/roster", headers={"X-User": "olivia"})
++    assert response.status_code == 200
++    assert [row["user_id"] for row in response.json()] == ["alice"]
++
++
++async def test_roster_of_a_missing_workshop_is_404(client):
++    response = await client.get("/api/workshops/999/roster", headers={"X-User": "olivia"})
++    assert response.status_code == 404
