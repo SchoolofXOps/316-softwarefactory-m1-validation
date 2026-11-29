@@ -65,6 +65,9 @@ def create_app(db_path: str = "courseflow.db") -> FastAPI:
 
     @app.get("/api/workshops/{workshop_id}/roster")
     async def roster(workshop_id: int, user: str = Depends(current_user)):
+        caller = await db.fetch_one("SELECT role FROM users WHERE id = ?", user)
+        if caller is None or caller["role"] != "organizer":
+            raise HTTPException(403, "Only organizers can see the roster")
         if await db.fetch_one("SELECT id FROM workshops WHERE id = ?", workshop_id) is None:
             raise HTTPException(404, "Workshop not found")
         return await db.fetch_all(
