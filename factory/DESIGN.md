@@ -100,3 +100,4 @@
 - A gate that cannot run stops the pull request (it fails closed). Not applicable is counted and is never a pass.
 - The gate needs a green baseline. A small correct change on a base with the open bug was blocked, the ticket that fixed the bug was the first change through it, and the same small ticket passed afterwards.
 - The LLM judge is advice on a laptop and is not in the workflow. It agreed with 10 of 10 labels on ten easy diffs, which shows it is not broken and does not show it is reliable.
+- Known limit: the candidate runs as the same user as the runner. A separate user or a container is the sandbox in Module 9.
