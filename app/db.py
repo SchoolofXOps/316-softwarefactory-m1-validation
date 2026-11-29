@@ -77,22 +77,3 @@ class Database:
 
     async def execute(self, sql: str, *params) -> int:
         return await asyncio.to_thread(self._run, sql, params, True)
-
-    def _run_transaction(self, fn):
-        conn = self._connect()
-        conn.isolation_level = None  # explicit BEGIN/COMMIT below
-        try:
-            conn.execute("BEGIN IMMEDIATE")  # take the write lock before reading
-            try:
-                result = fn(conn)
-            except BaseException:
-                conn.execute("ROLLBACK")
-                raise
-            conn.execute("COMMIT")
-            return result
-        finally:
-            conn.close()
-
-    async def transaction(self, fn):
-        """Run fn(conn) in a worker thread as one write transaction (check and write together)."""
-        return await asyncio.to_thread(self._run_transaction, fn)
