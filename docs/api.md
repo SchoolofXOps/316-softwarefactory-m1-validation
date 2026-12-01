@@ -4,6 +4,7 @@
 
 - `GET /healthz`: liveness probe, returns `{"status": "ok"}`
 - `GET /api/workshops`: every workshop with its capacity and `seats_remaining`
+- `GET /api/workshops/seats-left`: the total of `seats_remaining` over all workshops, as `{"seats_left": N}` (0 when there are none)
 - `GET /api/workshops/{workshop_id}`: one workshop, or 404
 - `POST /api/workshops/{workshop_id}/bookings`: book a seat for the user in `X-User`
 - `GET /api/bookings`: the bookings of the user in the `user` query parameter
