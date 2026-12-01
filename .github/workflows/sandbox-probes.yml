@@ -1,0 +1,42 @@
+name: sandbox-probes
+
+# Runs the scripted probes (sandbox/probe.py) on a GitHub-hosted runner, twice: as an ordinary process
+# of the runner (what the agent action is today) and inside the sandbox. No agent, no secret, a
+# read-only token. The only addresses touched are example.com, the cloud metadata address (a TCP
+# connect, nothing is read from it), a documentation address, and a sink container started here.
+# Start it by hand: gh workflow run sandbox-probes.yml
+run-name: "sandbox probes on a hosted runner"
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  probes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build the sandbox image
+        run: docker build -q -f factory/agent.Dockerfile -t factory-agent .
+
+      - name: Probes as an ordinary process of the runner
+        run: sandbox/run-probes.sh host | tee probes-host.txt
+
+      - name: Probes inside the sandbox
+        run: sandbox/run-probes.sh sandbox | tee probes-sandbox.txt
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: probes
+          path: |
+            probes-host.txt
+            probes-sandbox.txt
+          retention-days: 7
