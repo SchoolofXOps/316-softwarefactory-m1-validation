@@ -79,6 +79,7 @@ def test_decide_passes_only_when_scenarios_passed_on_this_exact_tree(repo, patch
     binding = bind.apply_patch(repo, patch)
     holdout = {
         "verdict": "pass",
+        "isolation": "container",
         "candidate": {"tree": binding["tree"], "tree_unchanged_during_run": True},
     }
     assert bind.decide(binding, holdout) == ("pass", "")
@@ -88,6 +89,7 @@ def test_decide_fails_when_the_scenarios_ran_against_a_different_tree(repo, patc
     binding = bind.apply_patch(repo, patch)
     holdout = {
         "verdict": "pass",
+        "isolation": "container",
         "candidate": {"tree": "0" * 40, "tree_unchanged_during_run": True},
     }
     verdict, why = bind.decide(binding, holdout)
@@ -108,6 +110,7 @@ def test_decide_fails_when_the_candidate_changed_its_files_while_it_ran(repo, pa
     binding = bind.apply_patch(repo, patch)
     holdout = {
         "verdict": "pass",
+        "isolation": "container",
         "candidate": {"tree": binding["tree"], "tree_unchanged_during_run": False},
     }
     assert bind.decide(binding, holdout)[0] == "fail"
@@ -182,6 +185,7 @@ def test_cli_decide_exit_codes_and_outputs(repo, patch, tmp_path):
         json.dumps(
             {
                 "verdict": "pass",
+        "isolation": "container",
                 "candidate": {"tree": binding["tree"], "tree_unchanged_during_run": True},
             }
         )
@@ -206,7 +210,11 @@ def test_cli_decide_exit_codes_and_outputs(repo, patch, tmp_path):
     assert "verdict=pass" in gh_out.read_text()
     (tmp_path / "holdout.json").write_text(
         json.dumps(
-            {"verdict": "pass", "candidate": {"tree": "1" * 40, "tree_unchanged_during_run": True}}
+            {
+                "verdict": "pass",
+                "isolation": "container",
+                "candidate": {"tree": "1" * 40, "tree_unchanged_during_run": True},
+            }
         )
     )
     proc = subprocess.run(
@@ -226,3 +234,49 @@ def test_cli_decide_exit_codes_and_outputs(repo, patch, tmp_path):
     )
     assert proc.returncode == 1
     assert "verdict=fail" in gh_out.read_text()
+
+
+# --- Module 9 -----------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("isolation", [None, "process", "", "Container", True])
+def test_a_pass_without_container_isolation_is_a_fail(repo, patch, isolation):
+    binding = bind.apply_patch(repo, patch)
+    holdout = {
+        "verdict": "pass",
+        "isolation": isolation,
+        "candidate": {"tree": binding["tree"], "tree_unchanged_during_run": True},
+    }
+    verdict, why = bind.decide(binding, holdout)
+    assert verdict == "fail" and "container" in why
+
+
+def run_bind(cwd, *args):
+    return subprocess.run(
+        [sys.executable, "-I", str(SCRIPT), *args], cwd=cwd, capture_output=True, text=True
+    )
+
+
+def test_the_repository_is_named_so_the_script_can_run_from_a_trusted_folder(repo, patch, tmp_path):
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    out = tmp_path / "binding.json"
+    common = ["--repo", str(repo), "--patch", str(patch)]
+    done = run_bind(elsewhere, "apply", *common, "--out", str(out), "--expect-tree", "0" * 40)
+    assert done.returncode == 2 and not out.exists()  # not the tree the gates ran on
+    git(repo, "reset", "-q", "--hard")
+    tree = bind.apply_patch(repo, patch)["tree"]
+    git(repo, "reset", "-q", "--hard")
+    done = run_bind(elsewhere, "apply", *common, "--out", str(out), "--expect-tree", tree)
+    assert done.returncode == 0, done.stderr
+    git(repo, "commit", "-q", "-m", "Implement issue")
+    done = run_bind(elsewhere, "verify-published", *common, "--binding", str(out))
+    assert done.returncode == 0, done.stderr
+
+
+def test_an_empty_expected_tree_is_refused(repo, patch, tmp_path):
+    done = run_bind(
+        tmp_path, "apply", "--repo", str(repo), "--patch", str(patch),
+        "--out", str(tmp_path / "b.json"), "--expect-tree", "",
+    )  # fmt: skip
+    assert done.returncode == 2

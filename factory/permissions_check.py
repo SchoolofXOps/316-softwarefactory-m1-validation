@@ -1,29 +1,42 @@
 #!/usr/bin/env python3
-"""permissions_check.py: what can each workflow job reach, and does it run untrusted code?
+"""permissions_check.py: what can each workflow job reach, and has a person reviewed that job?
 
 For every job in every workflow file this reports: the token permissions the job really gets
-(its own block, else the workflow's, else the repository default), the secrets its steps name,
-its environment, and whether it runs untrusted code.
+(its own block, else the workflow's, else the repository default), the secrets it can name, its
+environment, and whether a person has reviewed it.
 
-Untrusted code is anything the ticket author or the agent can influence and that is then executed:
-the agent itself, the gates that run the agent's changes (tests, lint of its files), the holdout
-runner and the candidate it starts, a patch applied and run, a checkout of a pull request head.
-The markers are listed in UNTRUSTED_MARKERS so a reviewer can read them.
+Every job is UNTRUSTED until a person has reviewed it. An earlier version looked for the names of
+scripts known to run untrusted code, and a job that used another name passed. Now a review is an
+entry in factory/permissions-allowlist.json with a reason, what the job may hold, and a hash of
+the job together with what it inherits from its workflow (triggers, permissions, environment and
+defaults). If any of that changes, or the job is removed, that is a finding. Renaming a step
+cannot carry an old review over to new content.
 
-The rule: a job that runs untrusted code may not hold a write permission or a secret, unless a
-person reviewed that exact job and wrote it in factory/permissions-allowlist.json with a reason
-and the secrets it may hold (and, optionally, the steps that may name them).
+The rules:
+  an untrusted job may not hold a write permission, a secret or an environment, and may not call
+  another workflow;
+  no job, reviewed or not, may use: the trigger `pull_request_target`; `secrets: inherit`, or
+  secrets taken as a whole or by a computed name; a checkout that keeps its credentials; a local
+  action (its code is not part of the hash); an expression inside a command or script, where text
+  becomes code (pass it through `env`).
+
+What it does not do: it does not read the scripts a job runs, or decide whether a review was right.
+A pull request that changes a reviewed job fails this check on purpose, because the hash is read
+from the default branch. A person reads the change and decides.
 
 `secrets.GITHUB_TOKEN` is the job's own short-lived token: it is governed by the permissions block,
 not counted as a secret here.
 
 Usage:  python factory/permissions_check.py [--workflows .github/workflows]
-                                    [--allowlist factory/permissions-allowlist.json] [--json]
-Exit:   0 every job is within the rule, 1 a finding, 2 a file could not be read or parsed.
+                        [--allowlist factory/permissions-allowlist.json] [--json | --digests]
+        --digests prints each job's hash, for the person who has just reviewed it
+Exit:   0 every job is within the rules, 1 a finding, 2 a file could not be read or parsed, or
+        there is no workflow to check.
 Needs PyYAML (a dev dependency of the repository).
 """
 
 import argparse
+import hashlib
 import json
 import re
 import sys
@@ -32,33 +45,38 @@ from pathlib import Path
 import yaml
 
 DEFAULT_ALLOWLIST = "factory/permissions-allowlist.json"
-UNTRUSTED_MARKERS = (
-    r"uses:\s*anthropics/claude-code-action",
-    r"\buv run (?:--[\w-]+ )*pytest\b",
-    r"\bpytest\b",
-    r"\brun_gates\.py\b",
-    r"\brunner\.py\b",
-    r"\bsandbox/run-sandboxed\.sh\b",
-    r"\bsandbox/run-candidate\b",
-    r"\buvicorn\b",
+EXPRESSION = re.compile(r"\$\{\{.*?\}\}", re.S)
+# GitHub reads expressions without regard to case. A use of `secrets` that gives no name is a use
+# of all of them.
+SECRET_USE = re.compile(
+    r"\bsecrets\b(?:\s*\.\s*([A-Z_][A-Z0-9_]*)|\s*\[\s*'([A-Z_][A-Z0-9_]*)'\s*\])?", re.I
 )
-HEAD_CHECKOUT = re.compile(
-    r"github\.event\.pull_request\.head|github\.head_ref|refs/pull/|\bpull_request_target\b"
-)
-APPLIES_PATCH = re.compile(r"\bgit apply\b")
-SECRET_REF = re.compile(r"\bsecrets\.([A-Za-z_][A-Za-z0-9_]*)")
+INHERITED = ("permissions", "env", "defaults")  # what a job takes from its workflow
 
 
 def load_allowlist_text(text):
     data = json.loads(text) if text.strip() else {"jobs": []}
     for entry in data.get("jobs", []):
-        if not entry.get("reason", "").strip():
-            raise ValueError(
-                f"allowlist entry for {entry.get('workflow')}/{entry.get('job')} has no reason"
-            )
         if not entry.get("workflow") or not entry.get("job"):
             raise ValueError("allowlist entry needs a workflow and a job")
+        name = f"{entry['workflow']}/{entry['job']}"
+        if not entry.get("reason", "").strip():
+            raise ValueError(f"allowlist entry for {name} has no reason")
+        if not re.fullmatch(r"[0-9a-f]{64}", str(entry.get("sha256"))):
+            raise ValueError(f"allowlist entry for {name} has no hash of the reviewed job")
     return data
+
+
+def _triggers(workflow):
+    return workflow.get("on", workflow.get(True))  # YAML 1.1 reads the key `on` as true
+
+
+def job_digest(text, job_name):
+    """The hash a review is tied to: the job and everything it inherits from its workflow."""
+    workflow = yaml.safe_load(text)
+    content = {key: workflow.get(key, "not set") for key in INHERITED}
+    content |= {"on": _triggers(workflow), "job": workflow["jobs"][job_name]}
+    return hashlib.sha256(json.dumps(content, sort_keys=True, default=str).encode()).hexdigest()
 
 
 def _write_scopes(perms):
@@ -79,35 +97,53 @@ def _effective_permissions(workflow, job):
     return "default"
 
 
-def _step_text(step):
-    return yaml.safe_dump(step, sort_keys=True)
+def _strings(value):
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, dict):
+        for key, item in value.items():
+            yield str(key)
+            yield from _strings(item)
+    elif isinstance(value, list):
+        for item in value:
+            yield from _strings(item)
+
+
+def _secrets(value):
+    """Returns (names, whole): the secrets named, and whether all of them could be read at once."""
+    names, whole = [], False
+    for text in _strings(value):
+        for expression in EXPRESSION.findall(text):
+            for match in SECRET_USE.finditer(expression):
+                name = (match.group(1) or match.group(2) or "").upper()
+                whole = whole or not name
+                if name and name != "GITHUB_TOKEN":
+                    names.append(name)
+    return names, whole
 
 
 def _step_label(step, index):
     return str(step.get("id") or step.get("name") or f"step-{index}")
 
 
-def _untrusted_reasons(job):
+def _never_allowed(workflow, job):
+    """Reasons that no review can excuse."""
     reasons = []
+    if "pull_request_target" in list(_strings(_triggers(workflow))):
+        reasons.append("uses the trigger pull_request_target")
+    if job.get("secrets") == "inherit":
+        reasons.append("passes on every secret (secrets: inherit)")
+    if _secrets(job)[1] or _secrets(workflow.get("env"))[1]:
+        reasons.append("reads secrets as a whole or by a computed name")
     for index, step in enumerate(job.get("steps") or []):
-        text = _step_text(step)
-        raw = []
-        if "uses" in step:
-            raw.append(f"uses: {step['uses']}")
-        if "run" in step:
-            raw.append(str(step["run"]))
-        joined = "\n".join(raw)
-        for marker in UNTRUSTED_MARKERS:
-            if re.search(marker, joined):
-                reasons.append(f"{_step_label(step, index)}: matches {marker}")
-                break
-        else:
-            if str(step.get("uses", "")).startswith("actions/checkout") and HEAD_CHECKOUT.search(
-                text
-            ):
-                reasons.append(f"{_step_label(step, index)}: checks out a pull request head")
-            elif APPLIES_PATCH.search(joined) and re.search(r"\buv run\b|\bpython3?\b", joined):
-                reasons.append(f"{_step_label(step, index)}: applies a patch and runs code")
+        label, uses = _step_label(step, index), str(step.get("uses", "")).lower()
+        given = step.get("with") or {}
+        if uses.startswith("actions/checkout") and given.get("persist-credentials") is not False:
+            reasons.append(f"{label}: the checkout needs persist-credentials: false")
+        if uses.startswith("./"):
+            reasons.append(f"{label}: a local action, whose code this check does not read")
+        if "${{" in str(step.get("run", "")) or "${{" in str(given.get("script", "")):
+            reasons.append(f"{label}: an expression inside a command or script (use env)")
     return reasons
 
 
@@ -120,35 +156,13 @@ def analyse_workflow(name, text, allowlist):
         perms = _effective_permissions(workflow, job)
         step_secrets = {}
         for index, step in enumerate(job.get("steps") or []):
-            for secret in SECRET_REF.findall(_step_text(step)):
-                if secret != "GITHUB_TOKEN":
-                    step_secrets.setdefault(secret, []).append(_step_label(step, index))
-        job_level = [
-            s
-            for s in SECRET_REF.findall(
-                yaml.safe_dump({k: v for k, v in job.items() if k != "steps"})
-            )
-            if s != "GITHUB_TOKEN"
-        ]
-        secrets = sorted(set(step_secrets) | set(job_level))
+            for secret in _secrets(step)[0]:
+                step_secrets.setdefault(secret, []).append(_step_label(step, index))
+        outside_steps = {k: v for k, v in job.items() if k != "steps"}
+        shared = _secrets([outside_steps, workflow.get("env")])[0]
         environment = job.get("environment")
         if isinstance(environment, dict):
             environment = environment.get("name")
-        reasons = _untrusted_reasons(job)
-        record = {
-            "workflow": name,
-            "job": job_name,
-            "permissions": perms,
-            "write_permissions": _write_scopes(perms),
-            "secrets": secrets,
-            "secret_steps": {k: sorted(set(v)) for k, v in step_secrets.items()},
-            "environment": environment,
-            "untrusted_code": bool(reasons),
-            "untrusted_reasons": reasons,
-        }
-        jobs.append(record)
-        if not reasons:
-            continue
         entry = next(
             (
                 e
@@ -157,33 +171,42 @@ def analyse_workflow(name, text, allowlist):
             ),
             None,
         )
-        if entry and entry.get("open"):
+        reviewed = bool(entry) and entry.get("sha256") == job_digest(text, job_name)
+        record = {
+            "workflow": name,
+            "job": job_name,
+            "permissions": perms,
+            "write_permissions": _write_scopes(perms),
+            "secrets": sorted(set(step_secrets) | set(shared)),
+            "secret_steps": {k: sorted(set(v)) for k, v in step_secrets.items()},
+            "environment": environment,
+            "untrusted_code": not reviewed,
+        }
+        jobs.append(record)
+        reasons = _never_allowed(workflow, job)
+        if entry and not reviewed:
+            reasons.append("changed since a person reviewed it, so the review does not count")
+        entry = entry if reviewed else {}
+        if entry.get("open"):
             open_entries.append({"workflow": name, "job": job_name, "reason": entry["reason"]})
-        allowed_write = set(entry.get("write", [])) if entry else set()
-        allowed_secrets = set(entry.get("secrets", [])) if entry else set()
+        if not reviewed and environment:
+            reasons.append(f"is not reviewed and uses the environment {environment}")
+        if not reviewed and "uses" in job:
+            reasons.append("is not reviewed and calls another workflow")
         for scope in record["write_permissions"]:
-            if scope not in allowed_write:
-                findings.append(
-                    _finding(record, f"runs untrusted code and has write permission: {scope}")
-                )
-        for secret in secrets:
-            if secret not in allowed_secrets:
-                findings.append(
-                    _finding(
-                        record,
-                        f"runs untrusted code and holds secret {secret}, not in the allowlist",
-                    )
-                )
-        if entry and entry.get("secret_steps") is not None:
+            if scope not in entry.get("write", []):
+                reasons.append(f"has write permission that no review allows: {scope}")
+        for secret in record["secrets"]:
+            if secret not in entry.get("secrets", []):
+                reasons.append(f"holds secret {secret}, which no review allows")
+        if entry.get("secret_steps") is not None:
             for secret, steps in step_secrets.items():
                 for step in steps:
                     if step not in entry["secret_steps"]:
-                        findings.append(
-                            _finding(
-                                record,
-                                f"secret {secret} is named in step '{step}', not allowed there",
-                            )
+                        reasons.append(
+                            f"secret {secret} is named in step '{step}', not allowed there"
                         )
+        findings += [_finding(record, reason) for reason in reasons]
     return {"ok": not findings, "jobs": jobs, "findings": findings, "open": open_entries}
 
 
@@ -191,20 +214,33 @@ def _finding(record, reason):
     return {"workflow": record["workflow"], "job": record["job"], "reason": reason}
 
 
+def workflow_files(folder):
+    paths = sorted(Path(folder).glob("*.y*ml"))
+    if not paths:
+        raise ValueError(f"no workflow to check in {folder}")
+    if any(p.is_symlink() for p in [Path(folder), *paths]):
+        raise ValueError("a link in place of a workflow: GitHub would read something else")
+    return paths
+
+
 def analyse_folder(folder, allowlist):
     result = {"ok": True, "jobs": [], "findings": [], "open": []}
-    for path in sorted(Path(folder).glob("*.y*ml")):
+    for path in workflow_files(folder):
         one = analyse_workflow(path.name, path.read_text(), allowlist)
         result["jobs"] += one["jobs"]
         result["findings"] += one["findings"]
         result["open"] += one["open"]
+    here = {(j["workflow"], j["job"]) for j in result["jobs"]}
+    for entry in allowlist.get("jobs", []):  # removing a check must not be a way to pass
+        if (entry["workflow"], entry["job"]) not in here:
+            result["findings"].append(_finding(entry, "a reviewed job is missing"))
     result["ok"] = not result["findings"]
     return result
 
 
 def render(result):
     lines = [
-        f"{'workflow':<16} {'job':<12} {'permissions':<34} {'secrets':<28} {'env':<10} untrusted"
+        f"{'workflow':<16} {'job':<12} {'permissions':<34} {'secrets':<28} {'env':<10} review"
     ]
     for j in result["jobs"]:
         perms = j["permissions"]
@@ -215,7 +251,7 @@ def render(result):
         )
         lines.append(
             f"{j['workflow']:<16} {j['job']:<12} {shown:<34} {','.join(j['secrets']) or '-':<28} "
-            f"{j['environment'] or '-':<10} {'untrusted' if j['untrusted_code'] else 'trusted'}"
+            f"{j['environment'] or '-':<10} {'untrusted' if j['untrusted_code'] else 'reviewed'}"
         )
     for f in result["findings"]:
         lines.append(f"FAIL {f['workflow']} / {f['job']}: {f['reason']}")
@@ -232,8 +268,15 @@ def main(argv=None):
     parser.add_argument("--workflows", default=".github/workflows")
     parser.add_argument("--allowlist", default=DEFAULT_ALLOWLIST)
     parser.add_argument("--json", action="store_true")
+    parser.add_argument("--digests", action="store_true")
     args = parser.parse_args(argv)
     try:
+        if args.digests:
+            for path in workflow_files(args.workflows):
+                text = path.read_text()
+                for job_name in yaml.safe_load(text)["jobs"]:
+                    print(f"{job_digest(text, job_name)}  {path.name}  {job_name}")
+            return 0
         allow_path = Path(args.allowlist)
         allowlist = load_allowlist_text(allow_path.read_text() if allow_path.exists() else "")
         result = analyse_folder(args.workflows, allowlist)

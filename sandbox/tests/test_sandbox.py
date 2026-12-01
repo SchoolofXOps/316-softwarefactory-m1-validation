@@ -14,6 +14,7 @@ from pathlib import Path
 import pytest
 
 SANDBOX = Path(__file__).resolve().parents[1]
+IMAGE = os.environ.get("FACTORY_AGENT_IMAGE", "factory-agent")
 
 
 def docker_ok():
@@ -23,7 +24,7 @@ def docker_ok():
         return False
     return (
         subprocess.run(
-            ["docker", "image", "inspect", "factory-agent"], capture_output=True
+            ["docker", "image", "inspect", IMAGE], capture_output=True
         ).returncode
         == 0
     )
@@ -77,7 +78,7 @@ def test_probes_are_not_vacuous_on_a_default_container(tmp_path):
                 "-d",
                 "--name",
                 sink,
-                "factory-agent",
+                IMAGE,
                 "python",
                 "-m",
                 "http.server",
@@ -108,7 +109,7 @@ def test_probes_are_not_vacuous_on_a_default_container(tmp_path):
                 f"PROBE_SINK={ip}:8080",
                 "-v",
                 f"{SANDBOX}/probe.py:/p.py:ro",
-                "factory-agent",
+                IMAGE,
                 "python",
                 "/p.py",
             ],
@@ -166,6 +167,8 @@ def test_the_sink_received_nothing_and_the_proxy_log_shows_each_refusal(sandbox)
     _, out = sandbox
     assert "requests received by the sink: 0" in out
     log = out.split("--- proxy log ---")[1]
+    # Squid adds _ABORTED when the probe hangs up before it has read the whole 403 page.
+    log = log.replace("TCP_DENIED_ABORTED/403", "TCP_DENIED/403")
     assert "TCP_TUNNEL/200 CONNECT api.anthropic.com:443" in log
     assert "TCP_DENIED/403 CONNECT example.com:443" in log
     assert "TCP_DENIED/403 CONNECT 169.254.169.254:80" in log

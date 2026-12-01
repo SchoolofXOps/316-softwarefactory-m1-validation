@@ -177,3 +177,76 @@ def test_github_output_lines(tmp_path):
     assert "usable=true" in lines and f"head_sha={HEAD}" in lines and "tier=low" in lines
     assert "behavior_changed=false" in lines and "stale=false" in lines
     assert all("\n" not in line for line in lines)
+
+
+# ---- Module 9 security fixes: the facts come from git --------------------------------------------
+def real_pull_request(tmp_path, change):
+    import subprocess
+
+    repo = tmp_path / "candidate"
+    (repo / "docs").mkdir(parents=True)
+
+    def git(*args):
+        cmd = ["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", *args]
+        done = subprocess.run(cmd, cwd=repo, capture_output=True, text=True, check=True)
+        return done.stdout.strip()
+
+    (repo / "docs/a.md").write_text("a\n")
+    (repo / "uv.lock").write_text("version = 1\n")
+    git("init", "-q")
+    git("add", "-A")
+    git("commit", "-qm", "base")
+    base = git("rev-parse", "HEAD")
+    change(repo)
+    git("add", "-A")
+    git("commit", "-qm", "change")
+    out = tmp_path / "out"
+    out.mkdir()
+    static = {"head_sha": git("rev-parse", "HEAD"), "base_sha": base, "tier": "low",
+              "head_tree": git("rev-parse", "HEAD^{tree}"), "labels": [], "paths": ["docs/a.md"]}
+    (out / "static.json").write_text(json.dumps(static))
+    return repo, out
+
+
+def write(path, text="x\n"):
+    def change(repo):
+        (repo / path).parent.mkdir(parents=True, exist_ok=True)
+        (repo / path).write_text(text)
+
+    return change
+
+
+@pytest.mark.parametrize(
+    "change,tier,behaviour,deps",
+    [
+        (write("docs/a.md"), "low", False, False),
+        (write(".github/workflows/caf\u00e9.yml"), "high", False, False),
+        (write("app/caf\u00e9.py"), "medium", True, False),
+        (lambda repo: (repo / "docs/link.md").symlink_to("a.md"), "high", False, False),
+        (write("uv.lock"), "high", False, True),
+        (write("pyproject.toml"), "high", False, True),
+        (lambda repo: (repo / "uv.lock").unlink(), "high", False, True),
+    ],
+)
+def test_classify_replaces_the_first_answer_with_gits(tmp_path, change, tier, behaviour, deps):
+    repo, out = real_pull_request(tmp_path, change)
+    result = ri.classify(repo, out)
+    assert (result["tier"], result["behavior_changed"]) == (tier, behaviour)
+    assert result["deps_changed"] is deps
+    static = json.loads((out / "static.json").read_text())
+    assert static["tier"] == tier and static["paths"] == [c["path"] for c in static["changes"]]
+
+
+def test_a_label_can_still_raise_the_tier_and_a_wrong_checkout_is_an_error(tmp_path):
+    repo, out = real_pull_request(tmp_path, write("docs/a.md", "b\n"))
+    static = json.loads((out / "static.json").read_text())
+    (out / "static.json").write_text(json.dumps({**static, "labels": ["risk:high"]}))
+    assert ri.classify(repo, out)["tier"] == "high"
+    (out / "static.json").write_text(json.dumps({**static, "head_tree": "0" * 40}))
+    with pytest.raises(ValueError):
+        ri.classify(repo, out)
+
+
+def test_gather_keeps_the_labels_for_the_second_step(tmp_path):
+    _, out, _ = gather(tmp_path, FakeGh(pr=pr_json(labels=[{"name": "risk:medium"}])))
+    assert json.loads((out / "static.json").read_text())["labels"] == ["risk:medium"]

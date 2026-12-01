@@ -1,9 +1,12 @@
 # The agent image: Claude Code plus everything CourseFlow needs to run its tests offline.
+# Build it from a trusted checkout. Installing packages can run their build code.
 # Build from the root of your repository (the context needs pyproject.toml and uv.lock):
 #   docker build -f factory/agent.Dockerfile -t factory-agent .
-FROM node:22-slim
+FROM node:22-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb
 
-# Pinned in one place. Change it on purpose, not by accident.
+# Both images are pinned by digest. The versions below are exact, but the apt packages and the npm
+# package's own dependencies are whatever the registries serve on the day of the build.
+# Change them on purpose, not by accident.
 ARG CLAUDE_CODE_VERSION=2.1.332
 ARG UV_VERSION=0.6.12
 
@@ -11,7 +14,7 @@ RUN apt-get update \
  && apt-get install -y --no-install-recommends git ca-certificates curl \
  && rm -rf /var/lib/apt/lists/*
 
-COPY --from=ghcr.io/astral-sh/uv:0.6.12 /uv /usr/local/bin/uv
+COPY --from=ghcr.io/astral-sh/uv:0.6.12@sha256:515b886e8eb99bcf9278776d8ea41eb4553a794195ef5803aa7ca6258653100d /uv /usr/local/bin/uv
 
 RUN npm install -g "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}" && npm cache clean --force
 

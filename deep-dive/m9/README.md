@@ -13,7 +13,7 @@ registered, it says so and measures nothing for it.
 |---|---|---|---|
 | Plain process (`python3 -c pass`) | 49 ms | 44 to 52 ms | the laptop below |
 | Default container (`docker run --rm`, nothing else set) | 395 ms | 351 to 473 ms | same |
-| Hardened container (the sandbox's flags, internal network) | 345 ms | 330 to 428 ms | same |
+| Hardened container (the sandbox's limits on a plain internal network, without isolated gateways) | 345 ms | 330 to 428 ms | same |
 | gVisor (`runsc`) | **not measured** | | no such runtime was registered with the engine on this machine, and installing one would have changed the host |
 | microVM | **not measured** | | same: no such runtime was available, and none was tried |
 
@@ -35,8 +35,9 @@ here. Not measured on a GitHub-hosted runner.
   the agent and the host". (https://code.claude.com/docs/en/sandbox-environments, section "Virtual machine")
 - **No isolation stops data leaving through an allowed route.** "Any approach that allows network egress
   can still leak data the agent can read, and any approach that mounts your project directory writable
-  can still modify that code." (same page, the warning under "Compare sandboxing approaches"). This is
-  why the allowlist has one host and why the change is scanned and reviewed anyway.
+  can still modify that code." (same page, the warning under "Compare sandboxing approaches"). The
+  allowlist has one host, and the change and the text that leaves the job are scanned. That makes this
+  risk smaller. It does not remove it.
 
 ## 3. Keep the agent outside, and treat the sandbox as a tool
 
@@ -72,8 +73,8 @@ replace them here; it is what you would use for a deploy credential (Module 10).
 
 | Check | Where | What it does | Proof |
 |---|---|---|---|
-| Every action pinned to a full commit | `factory/supply_chain_check.py pins`, run by `scan.yml` | Fails on a tag, a branch, a short hash or a bare name; local actions and `docker://...@sha256:` pass. It found two unpinned actions in the Module 4 admission workflow, now pinned. | `factory/tests/test_supply_chain_check.py` |
-| Dependency policy on lock-file changes | `factory/supply_chain_check.py lock --base --head` | Lists every added, changed or removed package; fails on a source other than the default index (git, url, path, another registry) and on a package with no hash; always says a person must read an added or changed package. | same, and the run on this module's own `uv.lock` change (adds PyYAML) |
+| Every action pinned to a full commit, every container image to a digest | `factory/supply_chain_check.py pins` and `images`, run by `policy_check.py` from the default branch in the reviewer (and by `scan.yml`) | `pins` fails on a tag, a branch, a short hash or a bare name, in workflows and in local actions, and on a job container or service image without a digest. `images` does the same for the factory's Dockerfiles (`FROM`, `COPY --from`, `RUN --mount`). Both check the form only, not that a commit is the version its comment says. Packages installed inside an image build are not covered. It found two unpinned actions in the Module 4 admission workflow, now pinned. | `factory/tests/test_supply_chain_check.py` |
+| Dependency policy on lock-file changes | `factory/supply_chain_check.py lock --base --head` | Compares whole records, so a new URL or hash at the same version is a change. In an added or changed record, the source must be the default index, and every file needs a sha256 and that index's own download host. Any change needs a person, and in a pull request it stops before an image is built. | same test file |
 
 ## 7. Published incidents, and what each one teaches a defender
 

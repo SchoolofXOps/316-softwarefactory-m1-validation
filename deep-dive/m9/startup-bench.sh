@@ -3,7 +3,8 @@
 #   process            python as an ordinary process of this machine
 #   default container  `docker run --rm IMAGE python -c pass`, nothing else set
 #   hardened container the same with the sandbox's flags (non-root, no capabilities, read-only root,
-#                      internal network, tmpfs): what sandbox/sandbox.sh starts
+#                      tmpfs) on a plain internal network. sandbox/sandbox.sh also switches on
+#                      isolated gateways, which this does not measure
 #   gVisor / microVM   only if the Docker engine ALREADY has such a runtime registered. This script
 #                      installs and changes nothing; if there is none it says so and measures nothing.
 # Prints the median and the range of N runs, in milliseconds. Needs the factory-agent image.

@@ -14,7 +14,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW = ROOT / ".github" / "workflows" / "reviewer.yml"
 TEXT = WORKFLOW.read_text() if WORKFLOW.exists() else ""
-JOBS = ["prepare", "gates", "scenarios", "review", "post", "decide"]
+JOBS = ["prepare", "policy", "gates", "scenarios", "review", "post", "decide"]
 
 pytestmark = pytest.mark.skipif(not WORKFLOW.exists(), reason="reviewer.yml is not installed")
 
@@ -133,7 +133,7 @@ def test_every_checkout_discards_its_credentials():
 
 
 def test_the_jobs_that_run_the_pull_requests_files_hold_read_only_tokens_and_no_secret():
-    for job in ("gates", "scenarios"):
+    for job in ("policy", "gates", "scenarios"):
         body = code(job_block(job))
         perms = re.search(r"permissions:\n((?:\s{6}\S.*\n)+)", job_block(job)).group(1)
         assert re.findall(r"(\w+): (\w+)", perms) == [("contents", "read")]
@@ -143,7 +143,7 @@ def test_the_jobs_that_run_the_pull_requests_files_hold_read_only_tokens_and_no_
 def test_the_gates_job_runs_the_default_branchs_script_on_the_candidate_checkout():
     body = job_block("gates")
     assert "path: candidate" in body and "path: trusted" in body
-    assert "trusted/factory/run_gates.py" in body
+    assert "python3 -I trusted/factory/run_gates.py" in body
 
 
 def test_post_and_decide_run_no_agent_and_no_pull_request_code():
@@ -157,7 +157,7 @@ def test_post_and_decide_run_no_agent_and_no_pull_request_code():
 
 def test_only_post_and_decide_may_write_and_post_cannot_dispatch():
     assert "actions: write" not in job_block("post")
-    for job in ("prepare", "gates", "scenarios", "review"):
+    for job in ("prepare", "policy", "gates", "scenarios", "review"):
         for word in ("write", "pull-requests: write", "statuses: write"):
             perms = re.search(r"permissions:\n((?:\s{6}\S.*\n)+)", job_block(job)).group(1)
             assert word not in perms.replace("contents", "")

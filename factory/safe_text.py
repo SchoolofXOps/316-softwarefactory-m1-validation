@@ -8,6 +8,12 @@ Standard library only.
 """
 
 
+def printable(value):
+    """A name or message on one line of plain ASCII: control characters and anything else unusual
+    are written as escapes, so a file name cannot add a line or a workflow command to a log."""
+    return str(value).encode("unicode_escape", "surrogatepass").decode("ascii")
+
+
 def defuse(text):
     lines = []
     for line in text.splitlines():

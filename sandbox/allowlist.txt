@@ -2,8 +2,8 @@
 # its subdomains. Everything else is refused and logged.
 #
 # Source: Claude Code "Network access requirements" (code.claude.com/docs/en/network-config).
-# api.anthropic.com: model requests. This is the only host this run needs; the proxy log of a real
-# run (recorded-run/) shows no other name asked for.
+# api.anthropic.com: model requests. This is the only host this run needs. The proxy logs of the
+# real runs we kept (recorded-run/) show no other name asked for.
 #
 # Not listed on purpose, each is on that page for a feature the factory's run does not use:
 # claude.ai, platform.claude.com (browser or interactive sign-in and token refresh), mcp-proxy

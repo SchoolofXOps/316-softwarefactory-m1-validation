@@ -141,3 +141,110 @@ def test_cli_lock(tmp_path):
     )
     assert run.returncode == 1
     assert json.loads(run.stdout)["ok"] is False
+
+
+# ---- Module 9 security fixes --------------------------------------------------------------------
+FILES = "https://files.pythonhosted.org/packages/x"
+
+
+def package(name="x", version="1.0.0", source=REG, wheels=None, sdist=None):
+    out = f'\n[[package]]\nname = "{name}"\nversion = "{version}"\nsource = {source}\n'
+    if sdist:
+        out += f"sdist = {sdist}\n"
+    return out + f"wheels = [{', '.join(wheels or [artifact()])}]\n"
+
+
+def artifact(url=f"{FILES}/x.whl", digest="sha256:" + "b" * 64):
+    return f'{{ url = "{url}", hash = "{digest}" }}'
+
+
+def check(base, head):
+    return sc.check_lock("version = 1\n" + base, "version = 1\n" + head)
+
+
+def test_a_new_hash_or_url_at_the_same_version_is_a_change_that_needs_a_person():
+    for other in (artifact(digest="sha256:" + "c" * 64), artifact(url=f"{FILES}/y.whl")):
+        r = check(package(), package(wheels=[other]))
+        assert r["needs_person"] is True and r["changed"], r
+
+
+def test_a_second_record_with_the_same_name_does_not_hide_the_first():
+    bad = package(source='{ url = "https://example.invalid/x.whl" }')
+    for head in (bad + package(), package() + bad):
+        r = check(package(), head)
+        assert r["ok"] is False and r["needs_person"] is True
+    r = check(package(), package(version="2.0.0") + package())
+    assert r["added"] == ["x 2.0.0"] and r["needs_person"] is True
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        f'{{ url = "{FILES}/y.whl" }}',
+        artifact(digest="md5:abc"),
+        artifact(digest="sha256:short"),
+        artifact(url="https://files.pythonhosted.org.example.invalid/y.whl"),
+        artifact(url="http://files.pythonhosted.org/y.whl"),
+        artifact(url="https://files.pythonhosted.org@example.invalid/y.whl"),
+    ],
+)
+def test_every_file_of_a_package_needs_a_sha256_and_the_indexs_own_host(bad):
+    assert check("", package(wheels=[artifact(), bad]))["ok"] is False
+    assert check("", package(sdist=bad))["ok"] is False
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "FROM node:22-slim", "FROM node", "FROM --platform=linux/amd64 node:22 AS base",
+        "COPY --from=ghcr.io/astral-sh/uv:0.6.12 /uv /bin/uv",
+        "copy --chown=a:a --from=img:1 /a /b",
+        "RUN --mount=type=bind,from=img:1,target=/x true", "FROM ${BASE}",
+    ],
+)  # fmt: skip
+def test_an_image_by_tag_in_a_dockerfile_fails(line):
+    assert sc.check_dockerfile("Dockerfile", line + "\n")["ok"] is False
+
+
+def test_images_by_digest_and_names_of_earlier_stages_pass():
+    digest = "@sha256:" + "a" * 64
+    text = (
+        f"FROM node:22{digest} AS base\nFROM base\nCOPY --from=uv{digest} /uv /uv\n"
+        "COPY --from=base /a /b\nCOPY --from=0 /a /b\nFROM scratch\n"
+    )
+    assert sc.check_dockerfile("Dockerfile", text)["ok"] is True
+    continued = f"COPY \\\n  --from=img:1 \\\n  /a /b\nFROM a{digest}\n"
+    assert sc.check_dockerfile("Dockerfile", continued)["ok"] is False
+
+
+@pytest.mark.parametrize(
+    "keys",
+    ["container: node:22", "container: {image: 'node:22'}", "services: {db: {image: 'pg:16'}}"],
+)
+def test_a_container_or_service_image_by_tag_fails(keys):
+    text = f"on: push\njobs:\n  a:\n    {keys}\n    steps: []\n"
+    assert sc.check_pins("w.yml", text)["ok"] is False
+    pinned = text.replace(":22", "@sha256:" + "a" * 64).replace(":16", "@sha256:" + "a" * 64)
+    assert sc.check_pins("w.yml", pinned)["ok"] is True
+
+
+def test_actions_used_inside_a_local_action_are_checked(tmp_path):
+    (tmp_path / ".github/workflows").mkdir(parents=True)
+    (tmp_path / ".github/workflows/w.yml").write_text(wf(f"actions/checkout@{SHA}"))
+    act = tmp_path / ".github/actions/mine"
+    act.mkdir(parents=True)
+    (act / "action.yml").write_text(
+        "runs:\n  using: composite\n  steps:\n    - uses: actions/cache@v4\n"
+    )
+    cmd = [sys.executable, str(FACTORY / "supply_chain_check.py"), "pins", "--workflows"]
+    done = subprocess.run([*cmd, ".github/workflows"], cwd=tmp_path, capture_output=True, text=True)
+    assert done.returncode == 1 and "actions/cache@v4" in done.stdout
+
+
+def test_the_factorys_own_dockerfiles_are_pinned_and_a_missing_folder_is_an_error(tmp_path):
+    cmd = [sys.executable, str(FACTORY / "supply_chain_check.py"), "images", "--root"]
+    done = subprocess.run([*cmd, str(FACTORY.parent)], capture_output=True, text=True)
+    assert done.returncode == 0, done.stdout
+    assert subprocess.run([*cmd, str(tmp_path)], capture_output=True).returncode == 2
+    cmd = [sys.executable, str(FACTORY / "supply_chain_check.py"), "pins", "--workflows"]
+    assert subprocess.run([*cmd, str(tmp_path / "no")], capture_output=True).returncode == 2

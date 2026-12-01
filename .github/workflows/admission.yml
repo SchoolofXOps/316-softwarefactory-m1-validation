@@ -62,8 +62,10 @@ jobs:
           echo "admit=$(jq -r .admit result.json)" >> "$GITHUB_OUTPUT"
 
       - name: Set the label
+        env:
+          ADMIT: ${{ steps.check.outputs.admit }}
         run: |
-          if [ "${{ steps.check.outputs.admit }}" = "true" ]; then
+          if [ "$ADMIT" = "true" ]; then
             add=factory:ready; remove=needs-human
           else
             add=needs-human; remove=factory:ready

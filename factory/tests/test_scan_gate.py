@@ -66,11 +66,13 @@ def test_scan_dir_holds_only_changed_files_and_neutralises_inline_allow(tmp_path
     )
     dest = tmp_path / "scan"
     info = scan_gate.prepare_scan_dir(tree, ["app/a.py", "docs/n.md"], dest)
-    assert sorted(p.relative_to(dest).as_posix() for p in dest.rglob("*") if p.is_file()) == [
-        "app/a.py",
-        "docs/n.md",
-    ]
-    text = (dest / "app/a.py").read_text()
+    # Module 9 fix: the copies have flat names, so no folder name can make a scanner skip one.
+    assert info["names"] == {"f000001": "app/a.py", "f000002": "docs/n.md"}
+    copies = sorted(p.relative_to(dest).as_posix() for p in dest.rglob("*") if p.is_file())
+    assert copies == [
+        "code/f000001.py", "code/f000002.md", "text/f000001.txt", "text/f000002.txt",
+    ]  # fmt: skip
+    text = (dest / "code/f000001.py").read_text()
     assert "gitleaks:allow" not in text and "nosemgrep" not in text
     assert info["neutralised"] == 2
     assert info["tamper"] == []
@@ -97,7 +99,8 @@ def test_scanner_config_and_ignore_files_in_the_change_are_tamper_not_config(tmp
     ]
     info = scan_gate.prepare_scan_dir(tree, changed, dest)
     assert sorted(info["tamper"]) == sorted(changed[:4])
-    assert [p.relative_to(dest).as_posix() for p in dest.rglob("*") if p.is_file()] == ["app/ok.py"]
+    assert list(info["names"].values()) == ["app/ok.py"]
+    assert len([p for p in dest.rglob("*") if p.is_file()]) == 2  # its two copies, nothing else
 
 
 def test_a_symlink_in_the_change_is_refused(tmp_path):
@@ -323,3 +326,124 @@ def test_semgrep_rule_does_not_flag_the_safe_form(tmp_path, name, body):
     done, report = run_gate(tmp_path, tree, [f"app/{name}.py"])
     assert done.returncode == 0, report
     assert report["findings"] == []
+
+
+# ---- Module 9 security fixes: coverage, ignores, the token rule, names in the output -------------
+def token_shape():
+    """The subscription token's shape with an obviously made-up body, put together at test time."""
+    return "sk-" + "ant-" + "oat" + "01-" + "MADE-UP-NOT-A-TOKEN-" * 4
+
+
+@pytest.mark.parametrize(
+    "report",
+    [{}, [], None, {"results": []}, {"errors": []}, {"results": {}, "errors": []}],
+)
+def test_a_semgrep_report_without_its_schema_is_a_scanner_error(report):
+    with pytest.raises(scan_gate.ScannerError):
+        scan_gate.parse_semgrep(report)
+
+
+def test_the_scanners_are_told_to_ignore_every_inline_excuse_and_to_skip_nothing_by_size():
+    versions = scan_gate.load_versions(CONFIG_DIR / "versions.json")
+    sg, gl = (
+        " ".join(scan_gate.docker_command(t, versions, Path("/s"), Path("/c"), Path("/o")))
+        for t in ("semgrep", "gitleaks")
+    )
+    assert "--disable-nosem" in sg and "--max-target-bytes 0" in sg and "--strict" in sg
+    assert "--ignore-gitleaks-allow" in gl and "--max-target-megabytes 0" in gl
+
+
+@needs_docker
+def test_the_same_finding_is_found_wherever_the_file_is_and_whatever_is_next_to_it(tmp_path):
+    bad = "x = eval(text)\n"
+    files = {
+        "app/a.py": bad,
+        "tests/test_new.py": bad,
+        "app/vendor/v.py": bad,
+        "app/build/b.py": bad,
+        "app/nosem.py": "x = eval(text)  # nosem\n",
+        "app/big.py": "# padding line\n" * 100_000 + bad,
+        "app/script": "#!/usr/bin/env python3\n" + bad,
+    }
+    assert len(files["app/big.py"]) > 1_000_000
+    done, report = run_gate(tmp_path, make_tree(tmp_path, files), list(files))
+    found = {f["path"] for f in report["findings"] if f["tool"] == "semgrep"}
+    assert done.returncode == 1 and found == set(files), report
+
+
+@needs_docker
+def test_gitleaks_reads_files_its_default_path_exclusions_would_skip(tmp_path):
+    files = {
+        "docs/picture.svg": f"{canary()}\n",
+        "docs/picture.png": f"{canary()}\n",
+        "app/node_modules/x.js": f"// {canary()}\n",
+    }
+    done, report = run_gate(tmp_path, make_tree(tmp_path, files), list(files))
+    found = {f["path"] for f in report["findings"] if f["rule"] == "factory-canary"}
+    assert done.returncode == 1 and found == set(files), report
+
+
+@needs_docker
+def test_a_file_gitleaks_stops_reading_because_of_how_it_begins_is_an_error(tmp_path):
+    # Gitleaks guesses the type from the first bytes and skips this one without saying so.
+    files = {"docs/looks-like.txt": f"%PDF-1.4\n{canary()}\n"}
+    done, report = run_gate(tmp_path, make_tree(tmp_path, files), list(files))
+    assert done.returncode == 3 and report["ok"] is False
+    assert any("not read to the last line" in e for e in report["errors"])
+
+
+@needs_docker
+def test_a_config_without_the_coverage_rule_fails_closed(tmp_path):
+    cfg = tmp_path / "cfg"
+    shutil.copytree(CONFIG_DIR, cfg)
+    (cfg / "gitleaks.toml").write_text("[extend]\nuseDefault = true\n")
+    done, report = run_gate(tmp_path, make_tree(tmp_path, {"app/a.py": "x = 1\n"}),
+                            ["app/a.py"], config_dir=cfg)
+    assert done.returncode == 3 and report["ok"] is False
+
+
+def test_a_python_file_semgrep_did_not_scan_is_a_scanner_error():
+    report = {"results": [], "errors": [], "paths": {"scanned": ["/scan/code/f000001.py"]}}
+    scan_gate.check_semgrep_coverage(report, {"f000001.py"})
+    for missing in (report, {**report, "paths": {}}, {"results": [], "errors": []}):
+        with pytest.raises(scan_gate.ScannerError):
+            scan_gate.check_semgrep_coverage(missing, {"f000001.py", "f000002.py"})
+
+
+def test_a_file_that_is_not_text_is_a_finding_because_no_scanner_can_vouch_for_it(tmp_path):
+    tree = make_tree(tmp_path, {"app/ok.py": "x = 1\n"})
+    (tree / "docs").mkdir()
+    (tree / "docs/blob.bin").write_bytes(b"\x00\x01\xff")
+    (tree / "docs/wide.txt").write_bytes("words".encode("utf-16"))
+    files = ["app/ok.py", "docs/blob.bin", "docs/wide.txt"]
+    info = scan_gate.prepare_scan_dir(tree, files, tmp_path / "scan")
+    assert info["unreadable"] == files[1:]
+
+
+@needs_docker
+def test_the_subscription_tokens_shape_is_found_and_its_value_is_not_shown(tmp_path):
+    files = {"app/a.py": f"note = {token_shape()!r}\n", "docs/n.md": f"{token_shape()}\n",
+             "docs/prose.md": "It starts with " + "sk-" + "ant-" + "oat" + " and a number.\n"}
+    done, report = run_gate(tmp_path, make_tree(tmp_path, files), list(files))
+    found = {f["path"] for f in report["findings"] if f["rule"] == "claude-subscription-token"}
+    assert found == {"app/a.py", "docs/n.md"}
+    assert token_shape() not in done.stdout + done.stderr + json.dumps(report)
+
+
+def test_a_file_name_cannot_add_a_line_or_a_workflow_command_to_the_log(monkeypatch, capsys):
+    name = "docs/a\n::error::made-up\n.md"
+    finding = {"tool": "tamper", "rule": "r", "path": name, "line": 0}
+    result = {"ok": False, "findings": [finding], "errors": [f"bad {name}"], "scanned": 1}
+    monkeypatch.setattr(scan_gate, "gate", lambda *a, **k: result)
+    scan_gate.main(["--tree", ".", "--config-dir", ".", "--files", "x"])
+    lines = capsys.readouterr().out.splitlines()
+    assert len(lines) == 3 and not any(ln.lstrip().startswith("::") for ln in lines)
+
+
+def test_the_list_of_changed_files_comes_from_the_two_trees(tmp_path):
+    tree = make_tree(tmp_path, {"app/caf\u00e9.py": "x = 1\n"})
+    subprocess.run(["git", "add", "-A"], cwd=tree, check=True)
+    tid = subprocess.run(["git", "write-tree"], cwd=tree, capture_output=True, text=True)
+    (tree / "ignored-later.py").write_text("x\n")
+    files = scan_gate.changed_files(tree, "HEAD", tid.stdout.strip())
+    assert files == ["app/caf\u00e9.py"]
