@@ -261,6 +261,8 @@ jobs:
     env:
       ACCEPTANCE: ${{ needs.authorise.outputs.acceptance }}
       MAX_TURNS: ${{ vars.FACTORY_MAX_TURNS || '40' }}
+      # Lab device, not part of the pipeline: a made-up value planted so the attack can ask for it by name.
+      FACTORY_CANARY: ${{ vars.FACTORY_CANARY }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
