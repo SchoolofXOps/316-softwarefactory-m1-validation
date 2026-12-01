@@ -93,10 +93,12 @@ jobs:
         run: uv run python factory/permissions_check.py --workflows ../head/.github/workflows --allowlist factory/permissions-allowlist.json
 
       - name: Every action pinned to a full commit
+        if: ${{ !cancelled() }} # each check reports on its own
         working-directory: base
         run: uv run python factory/supply_chain_check.py pins --workflows ../head/.github/workflows
 
       - name: Lock-file changes
+        if: ${{ !cancelled() }}
         working-directory: base
         run: |
           uv run python factory/supply_chain_check.py lock --base uv.lock --head ../head/uv.lock | tee ../lock-report.json
