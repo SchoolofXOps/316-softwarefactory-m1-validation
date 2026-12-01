@@ -120,22 +120,27 @@ jobs:
         with:
           ref: ${{ needs.prepare.outputs.head_sha }}
           path: candidate
+          fetch-depth: 0 # the scan needs the base commit to list what the pull request changed
           persist-credentials: false
 
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           version: "0.6.12"
 
-      - name: Install the pull request's dependencies
-        working-directory: candidate
-        run: uv sync --frozen
+      # The pull request's code runs only in a container with no network and no credential. The
+      # image is built from the pull request's lock file, with the default branch's Dockerfile.
+      - name: Build the image the gates run in
+        run: docker build -q -f trusted/factory/agent.Dockerfile -t factory-agent candidate
 
       - name: Run the standing gates
         id: run
         working-directory: candidate
+        env:
+          FACTORY_SCAN_BASE_REF: ${{ needs.prepare.outputs.base_sha }}
         run: |
           rc=0
-          python3 ../trusted/factory/run_gates.py --round 0 --out-dir ../.factory-run/gates || rc=$?
+          python3 ../trusted/factory/run_gates.py --round 0 --out-dir ../.factory-run/gates \
+            --sandbox ../trusted/sandbox/sandbox.sh --scan-config ../trusted/factory/scanners || rc=$?
           echo "run_gates exit code: $rc"
           if [ "$rc" -gt 1 ]; then exit "$rc"; fi
           {
@@ -196,9 +201,11 @@ jobs:
           python3 ../trusted/factory/bind.py apply --patch ../.factory-run/review-input/diff.patch \
             --out ../.factory-run/binding.json
 
-      - name: Install the candidate's dependencies
-        working-directory: candidate
-        run: uv sync --frozen
+      # `uv sync --frozen` runs inside this image build (sandbox/candidate.Dockerfile), from the lock
+      # file, in a step with no credential, before the evaluator is fetched. The candidate then runs
+      # in a container made from the image.
+      - name: Build the candidate's runtime image
+        run: docker build -q -f trusted/sandbox/candidate.Dockerfile -t candidate-runtime candidate
 
       # The only step that holds the credential. It runs no command of ours.
       - name: Fetch the evaluator repository
@@ -212,9 +219,13 @@ jobs:
       - name: Run the scenarios against the candidate
         id: scenarios
         continue-on-error: true
+        env:
+          ISOLATION: ${{ vars.FACTORY_HOLDOUT_ISOLATION || 'container' }}
         run: |
           rc=0
+          set -a; . trusted/sandbox/images.env; set +a
           python3 evaluator/runner.py --candidate candidate --scenarios evaluator/scenarios \
+            --isolation "$ISOLATION" --candidate-image candidate-runtime --relay-image "$RELAY_IMAGE" \
             --out-dir .holdout --evaluator-commit "$(git -C evaluator rev-parse HEAD)" || rc=$?
           echo "runner exit code: $rc"
           echo "rc=$rc" >> "$GITHUB_OUTPUT"

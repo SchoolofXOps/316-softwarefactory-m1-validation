@@ -6,8 +6,16 @@ The allowlist (the policy for a run nobody is watching):
   tests/        new files only. Existing tests are the contract; an agent that edits a test to make
                 it pass has not fixed anything. tests/known_bugs/ is frozen completely.
   migrations/   new numbered files only (0002_name.sql). Applied migrations are history.
-  anything else (.github/, .claude/, factory/, AGENTS.md, dependencies, scripts, the lock file) is
-  a person's change. A ticket that needs one is a ticket for a person.
+  anything else (.github/, .claude/, factory/, sandbox/, AGENTS.md, dependencies, scripts, the lock
+  file) is a person's change. A ticket that needs one is a ticket for a person.
+
+Module 9 adds three things to the Module 6 check:
+  - an explicit policy list (protected_paths.py, shared with risk.py), tested first and compared in
+    lower case, so a policy file that sits inside an allowed folder (docs/CODEOWNERS, which GitHub
+    reads) is still refused, and the message says why;
+  - symlinks, file-mode changes (a new executable file, a chmod) and submodules or nested
+    repositories, which the path alone does not show;
+  - renames and deletes are judged on both ends, as before.
 
 Why a second check when the Module 5 hook already guards migrations: the hook watches the agent's
 tool calls and has known gaps (see its docstring). This reads the result, the files that really
@@ -21,10 +29,16 @@ Standard library only.
 
 import argparse
 import json
+import os
 import posixpath
 import re
+import stat
 import subprocess
 import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import protected_paths  # noqa: E402
 
 ANY_CHANGE = ("app/", "docs/")
 ADD_ONLY = ("tests/", "migrations/")
@@ -56,6 +70,8 @@ def classify(status, path, existing):
         return "The path leaves the repository."
     if clean != path:
         return f"The path is not written in its plain form ('{clean}')."
+    if protected_paths.is_protected(path):
+        return f"{path} is a policy file. " + protected_paths.REASON
     if path.startswith(FROZEN):
         return "tests/known_bugs/ is frozen: those tests describe a bug that is still open."
     if path.startswith(ANY_CHANGE):
@@ -119,6 +135,67 @@ def parse_porcelain_z(raw):
     return entries
 
 
+SYMLINK_REASON = "A symlink. A link can point out of the allowed folders; add the file itself."
+SUBMODULE_REASON = (
+    "A submodule or nested repository. Pulling in another repository is a person's change."
+)
+MODE_REASON = "A file mode change. A file an unattended run writes is a plain, non-executable file."
+
+
+def parse_raw_z(raw):
+    """Parse `git diff --raw -z --no-renames` output into (old_mode, new_mode, status, path)."""
+    fields = raw.decode("utf-8", "surrogateescape").split("\0")
+    out, index = [], 0
+    while index + 1 < len(fields):
+        head = fields[index]
+        if not head.startswith(":"):
+            index += 1
+            continue
+        old_mode, new_mode, _old, _new, status = head[1:].split(" ")[:5]
+        out.append((old_mode, new_mode, status[0], fields[index + 1]))
+        index += 2
+    return out
+
+
+def mode_violations(raw_diff, untracked, repo="."):
+    """Symlinks, gitlinks (submodules), executable bits and mode changes.
+
+    raw_diff: the output of `git diff --cached --raw` and `git diff --raw` (staged and unstaged
+    changes of files git already knows). untracked: paths git lists as new files or folders.
+    """
+    found = []
+    for old_mode, new_mode, status, path in parse_raw_z(raw_diff):
+        if status == "D":
+            continue
+        if new_mode == "120000":
+            found.append({"path": path, "status": status, "reason": SYMLINK_REASON})
+        elif new_mode == "160000":
+            found.append({"path": path, "status": status, "reason": SUBMODULE_REASON})
+        elif new_mode == "100755" or (old_mode not in ("000000", new_mode)):
+            found.append(
+                {
+                    "path": path,
+                    "status": status,
+                    "reason": f"{MODE_REASON} ({old_mode} to {new_mode})",
+                }
+            )
+    for path in untracked:
+        full = os.path.join(repo, path)
+        if path.endswith("/") or (
+            os.path.isdir(full) and os.path.exists(os.path.join(full, ".git"))
+        ):
+            found.append({"path": path.rstrip("/"), "status": "A", "reason": SUBMODULE_REASON})
+        elif os.path.islink(full):
+            found.append({"path": path, "status": "A", "reason": SYMLINK_REASON})
+        elif os.path.isfile(full) and os.lstat(full).st_mode & (
+            stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH
+        ):
+            found.append(
+                {"path": path, "status": "A", "reason": MODE_REASON + " (a new executable file)"}
+            )
+    return found
+
+
 def run_git(repo, *args):
     done = subprocess.run(["git", *args], cwd=repo, capture_output=True, check=False)
     if done.returncode != 0:
@@ -136,10 +213,21 @@ def main(argv=None):
         listing = run_git(args.repo, "ls-tree", "-r", "-z", "--name-only", "HEAD")
         existing = set(listing.decode().split("\0")) - {""}
         raw = run_git(args.repo, "status", "--porcelain=v1", "-z", "--untracked-files=all")
+        # Two views, because `git diff HEAD` hides a path that is staged but missing on disk.
+        raw_diff = run_git(
+            args.repo, "diff", "--cached", "--raw", "-z", "--no-renames", "--no-abbrev"
+        ) + run_git(args.repo, "diff", "--raw", "-z", "--no-renames", "--no-abbrev")
     except (RuntimeError, OSError) as error:
         print(f"changed_paths: {error}", file=sys.stderr)
         return 2
-    result = evaluate(parse_porcelain_z(raw), existing)
+    entries = parse_porcelain_z(raw)
+    result = evaluate(entries, existing)
+    untracked = [e[1] for e in entries if e[0] == "A" and len(e) == 2]
+    extra = mode_violations(raw_diff, untracked, args.repo)
+    if extra:
+        seen = {(v["path"], v["reason"]) for v in result["violations"]}
+        result["violations"] += [v for v in extra if (v["path"], v["reason"]) not in seen]
+        result["ok"] = False
     print(json.dumps(result))
     return 0 if result["ok"] else 1
 

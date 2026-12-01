@@ -13,8 +13,17 @@ so, and it is not part of any instruction.
   gates-N.json  the machine-readable record (name, command, exit code, seconds) for evidence.py
   gates-N.txt   the text a repair attempt reads
 
+Module 9 adds two options:
+  --sandbox PATH       run every gate that executes the repository's code through
+                       `PATH nonet --workdir . -- COMMAND`: a container with no network and no
+                       credential (sandbox/sandbox.sh). The result is written HERE, from the exit
+                       code, so nothing the agent's code writes can stand in for it.
+  --scan-config DIR    add the secret and code scan (scan_gate.py, configuration read from DIR,
+                       which the workflow sets to a copy taken from the base). The scan only reads
+                       files, so it runs on the host (`"host": true`).
+
 Usage:  uv run python factory/run_gates.py --round N --out-dir DIR
-        [--acceptance NAME] [--timeout SECONDS]
+        [--acceptance NAME] [--timeout SECONDS] [--sandbox PATH] [--scan-config DIR]
 Exit:   0 every gate passed, 1 a gate failed, 2 usage error.
 Environment: FACTORY_GATES_JSON replaces the gate list (used by the tests).
 Standard library only.
@@ -36,7 +45,7 @@ from safe_text import defuse  # noqa: E402
 TAIL_LINES = 60
 
 
-def default_gates(acceptance):
+def default_gates(acceptance, scan_config=None):
     gates = [
         {"name": "ruff", "cmd": ["uv", "run", "ruff", "check"]},
         {"name": "architecture lint", "cmd": ["uv", "run", "python", "factory/lint_arch.py"]},
@@ -45,17 +54,35 @@ def default_gates(acceptance):
     if acceptance:
         commands = acceptance_checks.commands(acceptance)
         for index, argv in enumerate(commands, start=1):
-            gates.append(
-                {"name": f"acceptance {acceptance} {index}/{len(commands)}", "cmd": argv}
-            )
+            gates.append({"name": f"acceptance {acceptance} {index}/{len(commands)}", "cmd": argv})
+    if scan_config:
+        here = Path(__file__).resolve().parent
+        cmd = [
+            sys.executable,
+            str(here / "scan_gate.py"),
+            "--tree",
+            ".",
+            "--config-dir",
+            str(scan_config),
+        ]
+        if os.environ.get("FACTORY_SCAN_BASE_REF"):  # a pull request: what changed since its base
+            cmd += ["--base-ref", os.environ["FACTORY_SCAN_BASE_REF"]]
+        gates.append({"name": "secret and code scan", "cmd": cmd, "host": True})
     return gates
 
 
-def run_one(gate, timeout):
+def run_one(gate, timeout, sandbox=None):
     started = time.monotonic()
+    cmd = gate["cmd"]
+    if sandbox and not gate.get("host"):
+        cmd = [sandbox, "nonet", "--workdir", ".", "--timeout", str(timeout), "--", *cmd]
     try:
         done = subprocess.run(
-            gate["cmd"], capture_output=True, text=True, timeout=timeout, check=False
+            cmd,
+            capture_output=True,
+            text=True,
+            timeout=timeout + (30 if sandbox else 0),
+            check=False,
         )
         code, output = done.returncode, done.stdout + done.stderr
     except FileNotFoundError:
@@ -88,18 +115,22 @@ def main(argv=None):
     parser.add_argument("--out-dir", required=True)
     parser.add_argument("--acceptance")
     parser.add_argument("--timeout", type=int, default=300)
+    parser.add_argument("--sandbox", help="path of sandbox.sh: run the gates in it, no network")
+    parser.add_argument(
+        "--scan-config", help="folder with the scanner configuration (from the base)"
+    )
     args = parser.parse_args(argv)
 
     if os.environ.get("FACTORY_GATES_JSON"):
         gates = json.loads(os.environ["FACTORY_GATES_JSON"])
     else:
         try:
-            gates = default_gates(args.acceptance)
+            gates = default_gates(args.acceptance, args.scan_config)
         except KeyError:
             print(f"run_gates: unknown acceptance check '{args.acceptance}'", file=sys.stderr)
             return 2
 
-    results = [run_one(gate, args.timeout) for gate in gates]
+    results = [run_one(gate, args.timeout, args.sandbox) for gate in gates]
     passed = all(r["exit_code"] == 0 for r in results)
 
     out = Path(args.out_dir)

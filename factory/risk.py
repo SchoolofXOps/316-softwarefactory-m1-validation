@@ -27,9 +27,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import diffparse  # noqa: E402
+import protected_paths  # noqa: E402
 
 ORDER = {"low": 0, "medium": 1, "high": 2}
-HIGH_PREFIXES = (".github/", ".claude/", "factory/", "scripts/", "migrations/")
+HIGH_PREFIXES = (".github/", ".claude/", "factory/", "sandbox/", "scripts/", "migrations/")
 HIGH_FILES = {
     "AGENTS.md",
     "CLAUDE.md",
@@ -52,6 +53,9 @@ def classify_path(path):
         return "high"
     clean = posixpath.normpath(path)
     if clean != path or clean.startswith("..") or clean == ".":
+        return "high"
+    # Module 9: the same list the blast-radius check refuses (policy files at any depth, any case).
+    if protected_paths.is_protected(clean):
         return "high"
     if clean in HIGH_FILES or clean.startswith(HIGH_PREFIXES):
         return "high"

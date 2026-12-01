@@ -1,0 +1,67 @@
+{
+  "comment": "Jobs that run untrusted code AND hold a secret or a write permission, each reviewed by a person. Anything not listed here fails factory/permissions_check.py. An entry marked open is a known hole that is allowed for now and printed on every run.",
+  "jobs": [
+    {
+      "workflow": "implementer.yml",
+      "job": "build",
+      "secrets": ["CLAUDE_CODE_OAUTH_TOKEN"],
+      "secret_steps": ["agent0", "agent1", "agent2"],
+      "write": [],
+      "reason": "The agent process needs its own model credential, so the credential is inside the sandbox container for the three agent steps. The sandbox limits where it can go (one allowlisted host) and what else it can see; it does not hide it from the agent. Gates that run the agent's code are separate steps with no credential."
+    },
+    {
+      "workflow": "implementer.yml",
+      "job": "evaluate",
+      "secrets": ["EVALUATOR_TOKEN"],
+      "secret_steps": ["Fetch the evaluator repository"],
+      "write": [],
+      "reason": "The evaluator token is named only in the checkout step that fetches the scenarios and runs no command. The candidate runs later, in its own container that is given no scenario, no evaluator checkout and no secret."
+    },
+    {
+      "workflow": "implementer.yml",
+      "job": "publish",
+      "secrets": [],
+      "write": ["contents", "pull-requests"],
+      "reason": "Applies the agent's patch and opens the draft pull request. It never executes the patch: the only code it runs is factory/ stdlib scripts from the base (a change to factory/ is refused by the path check, run again here), with --no-project."
+    },
+    {
+      "workflow": "reviewer.yml",
+      "job": "scenarios",
+      "secrets": ["EVALUATOR_TOKEN"],
+      "secret_steps": ["Fetch the evaluator repository"],
+      "write": [],
+      "reason": "Same as the implementer's evaluate job: token in the fetch step only; the pull request's code runs in its own container."
+    },
+    {
+      "workflow": "reviewer.yml",
+      "job": "review",
+      "secrets": ["CLAUDE_CODE_OAUTH_TOKEN"],
+      "write": [],
+      "open": true,
+      "reason": "The reviewer model reads the pull request's diff as files, with read-only tools and no checkout of the pull request, through the agent action on the runner, not in the sandbox. Its credential is in the agent's own process. Not hardened in this module."
+    },
+    {
+      "workflow": "rework.yml",
+      "job": "build",
+      "secrets": ["CLAUDE_CODE_OAUTH_TOKEN"],
+      "write": [],
+      "open": true,
+      "reason": "The rework workflow still has its Module 8 shape: the agent runs through the action on the runner. Not moved into the sandbox in this module."
+    },
+    {
+      "workflow": "rework.yml",
+      "job": "evaluate",
+      "secrets": ["EVALUATOR_TOKEN"],
+      "write": [],
+      "open": true,
+      "reason": "The rework workflow's holdout job still runs the candidate as the same user as the runner (Module 7 shape). Not moved into a container in this module."
+    },
+    {
+      "workflow": "rework.yml",
+      "job": "publish",
+      "secrets": [],
+      "write": ["contents", "pull-requests"],
+      "reason": "Pushes the rework commit onto the pull request's branch after the guard, the gates and the scenarios; applies the patch and runs only base scripts."
+    }
+  ]
+}

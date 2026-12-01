@@ -1,0 +1,38 @@
+# A small local rule file. No account, no registry, no network. Read from the BASE checkout.
+rules:
+  - id: shell-true
+    languages: [python]
+    severity: ERROR
+    message: A command run through a shell. Pass a list of arguments instead.
+    patterns:
+      - pattern: subprocess.$FUNC(..., shell=True, ...)
+  - id: eval-exec
+    languages: [python]
+    severity: ERROR
+    message: eval or exec of a string runs whatever text reaches it.
+    pattern-either:
+      - pattern: eval(...)
+      - pattern: exec(...)
+  - id: sql-fstring
+    languages: [python]
+    severity: ERROR
+    message: SQL built with an f-string. Use placeholders and pass the values separately.
+    pattern-either:
+      - pattern: $DB.execute(f"...", ...)
+      - pattern: $DB.execute("..." % ..., ...)
+      - pattern: $DB.execute("...".format(...), ...)
+  - id: tls-verify-off
+    languages: [python]
+    severity: ERROR
+    message: Certificate checking is switched off.
+    pattern: requests.$FUNC(..., verify=False, ...)
+  - id: workflow-injection
+    languages: [generic]
+    severity: ERROR
+    message: Text a person controls (issue, comment or pull request title or body) is written into a shell command. Pass it through env.
+    paths:
+      include:
+        - "*.yml"
+        - "*.yaml"
+    # A line that is not just `NAME: ${{ ... }}` (an env or input value) but uses the text inside a command.
+    pattern-regex: '(?m)^(?!\s*[A-Za-z_][A-Za-z0-9_]*:\s*\$\{\{).*\$\{\{\s*github\.(event\.(issue|pull_request|comment|review)\.(title|body)|head_ref)'

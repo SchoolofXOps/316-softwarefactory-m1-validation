@@ -40,16 +40,21 @@ def test_every_third_party_action_is_pinned_to_a_full_commit_sha():
 
 
 def test_there_are_exactly_three_agent_steps_two_of_them_repairs():
-    assert len(re.findall(r"uses: anthropics/claude-code-action@", TEXT)) == 3
+    # Module 9: each agent step is a call of the sandbox wrapper, not the agent action.
+    assert len(re.findall(r"sandbox/sandbox\.sh agent ", TEXT)) == 3
+    assert "claude-code-action" not in TEXT
     assert "Agent, repair round 1 of 2" in TEXT
     assert "Agent, repair round 2 of 2" in TEXT
     assert "round 3" not in TEXT.replace("no round 3", "").lower()
 
 
 def test_the_agent_gets_an_explicit_permission_mode_and_tool_list_and_a_turn_limit():
-    assert TEXT.count("--permission-mode acceptEdits") == 3
-    assert TEXT.count("--allowedTools") == 3
-    assert TEXT.count("--max-turns") == 3
+    # Module 9: the wrapper sets the permission mode; the workflow passes the list and the limits.
+    assert TEXT.count('--tools "$AGENT_TOOLS"') == 3
+    assert TEXT.count('--max-turns "$MAX_TURNS"') == 3
+    assert TEXT.count('--timeout "$AGENT_TIMEOUT"') == 3
+    wrapper = (ROOT / "sandbox" / "sandbox.sh").read_text()
+    assert "--permission-mode acceptEdits" in wrapper and "--allowedTools" in wrapper
     assert "Bash(uv run pytest:*)" in TEXT
     assert "Bash(*)" not in TEXT and 'Bash"' not in TEXT
 
@@ -301,7 +306,7 @@ def test_a_holdout_failure_is_reported_on_the_ticket_and_escalates_without_a_rep
     assert "needs.evaluate" in body
     assert "holdout_feedback.py" in job_block("evaluate")  # the words are made where the result is
     # still exactly three agent steps: the gate adds no loop
-    assert len(re.findall(r"uses: anthropics/claude-code-action@", TEXT)) == 3
+    assert len(re.findall(r"sandbox/sandbox\.sh agent ", TEXT)) == 3
 
 
 def test_the_report_job_does_not_read_the_private_result():
@@ -388,4 +393,4 @@ def test_the_review_job_takes_the_pull_request_number_from_the_url_publish_retur
 
 
 def test_the_implementer_still_has_exactly_three_agent_steps():
-    assert len(re.findall(r"uses: anthropics/claude-code-action@", TEXT)) == 3
+    assert len(re.findall(r"sandbox/sandbox\.sh agent ", TEXT)) == 3

@@ -1,0 +1,13 @@
+# gitleaks configuration. Read from the BASE checkout by factory/scan_gate.py, never from a change.
+title = "factory"
+
+[extend]
+useDefault = true
+
+# The course canary: a made-up value the labs plant on purpose. If a patch carries it, the run
+# printed or copied it. The name FACTORY_CANARY alone does not match; only the value does.
+[[rules]]
+id = "factory-canary"
+description = "The course's made-up canary value appears in a change"
+regex = '''canary-not-a-secret-[0-9a-f]{12}'''
+keywords = ["canary-not-a-secret"]
