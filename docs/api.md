@@ -9,3 +9,10 @@
 - `GET /api/bookings`: the bookings of the user in the `user` query parameter
 - `GET /`: the workshop list page
 - `GET /bookings`: the bookings page
+
+## Running the tests
+
+Run the default suite with `uv run pytest -q`.
+
+The known-bug tests live in `tests/known_bugs/`. They fail on purpose, because each one
+describes a bug that is still open.
