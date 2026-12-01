@@ -7,5 +7,6 @@
 - `GET /api/workshops/{workshop_id}`: one workshop, or 404
 - `POST /api/workshops/{workshop_id}/bookings`: book a seat for the user in `X-User`
 - `GET /api/bookings`: the bookings of the user in the `user` query parameter
+- `GET /api/workshops/{workshop_id}/roster`: who holds a confirmed seat in the workshop, for the organizer
 - `GET /`: the workshop list page
 - `GET /bookings`: the bookings page
