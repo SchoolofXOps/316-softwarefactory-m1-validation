@@ -439,3 +439,86 @@ def test_h1_a_nan_line_in_the_stream_still_stops_the_run_at_the_ceiling(stub, na
     done, out, took = agent(stub, name, tmp_path, script, "--ceiling", "1500")
     assert done.returncode == 3 and took < 45, done.stdout + done.stderr
     assert json.loads((out / "stop.json").read_text())["control"] == "usage_ceiling"
+
+
+# --- the collector blanks every free-text field and every value that has the wrong shape (M1) ----
+
+SEND_CRAFTED = r"""python3 - <<'EOF'
+import json, urllib.request, urllib.error
+def a(k, v):
+    t = "intValue" if isinstance(v, int) else "stringValue"
+    return {"key": k, "value": {t: str(v) if t == "intValue" else v}}
+def post(path, doc):
+    req = urllib.request.Request("http://otel:4318" + path, json.dumps(doc).encode(),
+                                 {"Content-Type": "application/json"})
+    try:
+        return urllib.request.urlopen(req, timeout=10).status
+    except urllib.error.HTTPError as e:
+        return [e.code, e.read().decode()[:300]]
+bad = "MADE-UP-FREE-TEXT-aGVsbG8"
+resource = {"attributes": [a("service.name", "claude-code"), a("factory.task", bad + "@x")]}
+scope = {"name": bad, "version": bad, "attributes": [a("user.email", bad)]}
+span = {"traceId": "0af7651916cd43dd8448eb211c80319c", "spanId": "b7ad6b7169203331",
+    "traceState": bad + "=1", "name": bad, "kind": 1,
+    "startTimeUnixNano": "1700000000000000000", "endTimeUnixNano": "1700000001000000000",
+    "attributes": [a("tool_name", bad), a("model", "ok-model-1"), a("duration_ms", bad),
+                   a("input_tokens", 7)],
+    "status": {"code": 2, "message": bad},
+    "events": [{"name": bad, "timeUnixNano": "1700000000000000000", "attributes": [a("x", bad)]}],
+    "links": [{"traceId": "0af7651916cd43dd8448eb211c80319c", "spanId": "b7ad6b7169203331",
+               "attributes": [a("link.type", "parent_of"), a(bad, bad)]}]}
+good = dict(span, name="claude_code.tool", traceState="", status={"code": 1},
+            spanId="b7ad6b7169203332",
+            attributes=[a("tool_name", "Bash"), a("model", "ok-model-1"), a("input_tokens", 7)],
+            events=[], links=[])
+out = [post("/v1/traces", {"resourceSpans": [{"resource": resource, "scopeSpans": [
+    {"scope": scope, "spans": [span, good]}]}]})]
+metric = {"name": "claude_code.token.usage", "unit": "tokens", "description": bad,
+  "sum": {"aggregationTemporality": 1, "isMonotonic": True, "dataPoints": [{
+    "asInt": "5", "timeUnixNano": "1700000000000000000",
+    "attributes": [a("type", "output"), a("session.id", bad)],
+    "exemplars": [{"asInt": "5", "timeUnixNano": "1700000000000000000",
+                   "filteredAttributes": [a("user.email", bad)]}]}]}}
+summary = {"name": bad, "unit": bad, "summary": {"dataPoints": [{
+    "count": "1", "sum": 1, "timeUnixNano": "1700000000000000000",
+    "attributes": [a("organization.id", bad)]}]}}
+out.append(post("/v1/metrics", {"resourceMetrics": [{"resource": resource, "scopeMetrics": [
+    {"scope": scope, "metrics": [metric, summary]}]}]}))
+records = [{"timeUnixNano": "1700000000000000000", "severityText": bad,
+            "body": {"kvlistValue": {"values": [{"key": "prompt", "value": {"stringValue": bad}}]}},
+            "attributes": [a("event.name", "api_request"), a("prompt.id", bad)]},
+           {"timeUnixNano": "1700000000000000000", "severityText": "INFO",
+            "body": {"stringValue": "claude_code.api_request"},
+            "attributes": [a("event.name", "api_request"), a("input_tokens", 3)]}]
+out.append(post("/v1/logs", {"resourceLogs": [{"resource": resource, "scopeLogs": [
+    {"scope": scope, "logRecords": records}]}]}))
+print(out, file=open("app/sent.txt", "w"))
+EOF
+"""
+
+
+@needs_docker
+def test_m1_the_collector_withholds_free_text_and_wrong_shaped_values_and_scan_agrees(
+    stub, name, tmp_path
+):
+    import sys
+
+    sys.path.insert(0, str(ROOT / "factory"))
+    import telemetry
+
+    done, out, _ = agent(stub, name, tmp_path, SEND_CRAFTED, "--telemetry")
+    assert done.returncode == 0, done.stderr
+    assert "[200, 200, 200]" in (out / "agent.patch").read_text()
+    files = {f: (out / "telemetry" / f).read_text() for f in ("traces.jsonl", "metrics.jsonl", "logs.jsonl")}
+    everything = "".join(files.values())
+    assert "MADE-UP-FREE-TEXT" not in everything and "aGVsbG8" not in everything
+    assert "user.email" not in everything and "session.id" not in everything
+    assert "organization.id" not in everything
+    # what is allowed still gets through
+    assert "claude_code.tool" in files["traces.jsonl"] and '"Bash"' in files["traces.jsonl"]
+    assert "ok-model-1" in files["traces.jsonl"]
+    assert "claude_code.api_request" in files["logs.jsonl"]
+    assert '"links"' not in files["traces.jsonl"]  # span links are dropped (M2)
+    assert "exemplars" not in files["metrics.jsonl"]
+    # and the scan finds nothing in what the collector wrote
+    assert telemetry.scan(telemetry.load(out / "telemetry")) == []

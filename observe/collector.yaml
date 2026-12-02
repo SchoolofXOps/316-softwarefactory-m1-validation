@@ -27,33 +27,138 @@ processors:
     limit_mib: 200
   batch:
     timeout: 1s
+  # The rules below are generated from factory/telemetry.py (collector_rules()): attribute names
+  # (keep_keys), attribute values (delete_key), and the free-text fields (names, status message,
+  # scope, links, exemplars, description, unit). A test compares this block with that function.
   transform/allow-list:
     error_mode: propagate
     trace_statements:
       - context: resource
         statements:
           - 'keep_keys(attributes, ["service.name", "service.version", "factory.task", "factory.round"])'
+          - 'delete_key(attributes, "service.name") where attributes["service.name"] != nil and not (IsString(attributes["service.name"]) and IsMatch(attributes["service.name"], "^[a-z][a-z0-9\\-]{0,31}$"))'
+          - 'delete_key(attributes, "service.version") where attributes["service.version"] != nil and not (IsString(attributes["service.version"]) and IsMatch(attributes["service.version"], "^[0-9]{1,4}(\\.[0-9]{1,4}){1,3}$"))'
+          - 'delete_key(attributes, "factory.task") where attributes["factory.task"] != nil and not (IsString(attributes["factory.task"]) and IsMatch(attributes["factory.task"], "^[A-Za-z0-9\\-]{1,32}$"))'
+          - 'delete_key(attributes, "factory.round") where attributes["factory.round"] != nil and not ((IsInt(attributes["factory.round"]) and attributes["factory.round"] >= 0) or (IsString(attributes["factory.round"]) and IsMatch(attributes["factory.round"], "^[0-9]{1,12}$")))'
+      - context: scope
+        statements:
+          - 'keep_keys(attributes, [])'
+          - 'set(name, "com.anthropic.claude_code.withheld") where not IsMatch(name, "^com\\.anthropic\\.claude_code(\\.[a-z_]{1,24})?$")'
+          - 'set(version, "0.0") where not IsMatch(version, "^[0-9]{1,4}(\\.[0-9]{1,4}){1,3}$")'
       - context: span
         statements:
           - 'keep_keys(attributes, ["span.type", "model", "gen_ai.system", "speed", "effort", "query_source", "duration_ms", "ttft_ms", "input_tokens", "output_tokens", "cache_read_tokens", "cache_creation_tokens", "attempt", "success", "status_code", "stop_reason", "tool_name", "result_tokens", "decision", "source", "error_class", "interaction.sequence", "interaction.duration_ms", "user_prompt_length"])'
+          - 'delete_key(attributes, "span.type") where attributes["span.type"] != nil and not (IsString(attributes["span.type"]) and IsMatch(attributes["span.type"], "^(interaction|llm_request|tool|tool\\.blocked_on_user|tool\\.execution|hook)$"))'
+          - 'delete_key(attributes, "model") where attributes["model"] != nil and not (IsString(attributes["model"]) and IsMatch(attributes["model"], "^[A-Za-z0-9][A-Za-z0-9._\\-]{0,63}$"))'
+          - 'delete_key(attributes, "gen_ai.system") where attributes["gen_ai.system"] != nil and not (IsString(attributes["gen_ai.system"]) and IsMatch(attributes["gen_ai.system"], "^(anthropic)$"))'
+          - 'delete_key(attributes, "speed") where attributes["speed"] != nil and not (IsString(attributes["speed"]) and IsMatch(attributes["speed"], "^(normal|fast)$"))'
+          - 'delete_key(attributes, "effort") where attributes["effort"] != nil and not (IsString(attributes["effort"]) and IsMatch(attributes["effort"], "^(low|medium|high|xhigh|max)$"))'
+          - 'delete_key(attributes, "query_source") where attributes["query_source"] != nil and not (IsString(attributes["query_source"]) and IsMatch(attributes["query_source"], "^[a-z][a-z0-9_.:\\-]{0,31}$"))'
+          - 'delete_key(attributes, "duration_ms") where attributes["duration_ms"] != nil and not ((IsInt(attributes["duration_ms"]) and attributes["duration_ms"] >= 0) or (IsString(attributes["duration_ms"]) and IsMatch(attributes["duration_ms"], "^[0-9]{1,12}$")))'
+          - 'delete_key(attributes, "ttft_ms") where attributes["ttft_ms"] != nil and not ((IsInt(attributes["ttft_ms"]) and attributes["ttft_ms"] >= 0) or (IsString(attributes["ttft_ms"]) and IsMatch(attributes["ttft_ms"], "^[0-9]{1,12}$")))'
+          - 'delete_key(attributes, "input_tokens") where attributes["input_tokens"] != nil and not ((IsInt(attributes["input_tokens"]) and attributes["input_tokens"] >= 0) or (IsString(attributes["input_tokens"]) and IsMatch(attributes["input_tokens"], "^[0-9]{1,12}$")))'
+          - 'delete_key(attributes, "output_tokens") where attributes["output_tokens"] != nil and not ((IsInt(attributes["output_tokens"]) and attributes["output_tokens"] >= 0) or (IsString(attributes["output_tokens"]) and IsMatch(attributes["output_tokens"], "^[0-9]{1,12}$")))'
+          - 'delete_key(attributes, "cache_read_tokens") where attributes["cache_read_tokens"] != nil and not ((IsInt(attributes["cache_read_tokens"]) and attributes["cache_read_tokens"] >= 0) or (IsString(attributes["cache_read_tokens"]) and IsMatch(attributes["cache_read_tokens"], "^[0-9]{1,12}$")))'
+          - 'delete_key(attributes, "cache_creation_tokens") where attributes["cache_creation_tokens"] != nil and not ((IsInt(attributes["cache_creation_tokens"]) and attributes["cache_creation_tokens"] >= 0) or (IsString(attributes["cache_creation_tokens"]) and IsMatch(attributes["cache_creation_tokens"], "^[0-9]{1,12}$")))'
+          - 'delete_key(attributes, "attempt") where attributes["attempt"] != nil and not ((IsInt(attributes["attempt"]) and attributes["attempt"] >= 0) or (IsString(attributes["attempt"]) and IsMatch(attributes["attempt"], "^[0-9]{1,12}$")))'
+          - 'delete_key(attributes, "success") where attributes["success"] != nil and not (IsBool(attributes["success"]) or (IsString(attributes["success"]) and IsMatch(attributes["success"], "^(true|false)$")))'
+          - 'delete_key(attributes, "status_code") where attributes["status_code"] != nil and not ((IsInt(attributes["status_code"]) and attributes["status_code"] >= 0) or (IsString(attributes["status_code"]) and IsMatch(attributes["status_code"], "^[0-9]{1,12}$")))'
+          - 'delete_key(attributes, "stop_reason") where attributes["stop_reason"] != nil and not (IsString(attributes["stop_reason"]) and IsMatch(attributes["stop_reason"], "^(end_turn|tool_use|max_tokens|stop_sequence|pause_turn|refusal)$"))'
+          - 'delete_key(attributes, "tool_name") where attributes["tool_name"] != nil and not (IsString(attributes["tool_name"]) and IsMatch(attributes["tool_name"], "^(Agent|Bash|Edit|Glob|Grep|LS|MultiEdit|NotebookEdit|PostToolUse|PreToolUse|Read|SessionStart|Skill|Stop|Task|TodoWrite|WebFetch|WebSearch|Write|completed|error_during_execution|error_max_budget_usd|error_max_turns|max_turns|stopped_by_control|success)$"))'
+          - 'delete_key(attributes, "result_tokens") where attributes["result_tokens"] != nil and not ((IsInt(attributes["result_tokens"]) and attributes["result_tokens"] >= 0) or (IsString(attributes["result_tokens"]) and IsMatch(attributes["result_tokens"], "^[0-9]{1,12}$")))'
+          - 'delete_key(attributes, "decision") where attributes["decision"] != nil and not (IsString(attributes["decision"]) and IsMatch(attributes["decision"], "^(accept|reject)$"))'
+          - 'delete_key(attributes, "source") where attributes["source"] != nil and not (IsString(attributes["source"]) and IsMatch(attributes["source"], "^[a-z][a-z0-9_.:\\-]{0,31}$"))'
+          - 'delete_key(attributes, "error_class") where attributes["error_class"] != nil and not (IsString(attributes["error_class"]) and IsMatch(attributes["error_class"], "^[a-z][a-z0-9_.:\\-]{0,31}$"))'
+          - 'delete_key(attributes, "interaction.sequence") where attributes["interaction.sequence"] != nil and not ((IsInt(attributes["interaction.sequence"]) and attributes["interaction.sequence"] >= 0) or (IsString(attributes["interaction.sequence"]) and IsMatch(attributes["interaction.sequence"], "^[0-9]{1,12}$")))'
+          - 'delete_key(attributes, "interaction.duration_ms") where attributes["interaction.duration_ms"] != nil and not ((IsInt(attributes["interaction.duration_ms"]) and attributes["interaction.duration_ms"] >= 0) or (IsString(attributes["interaction.duration_ms"]) and IsMatch(attributes["interaction.duration_ms"], "^[0-9]{1,12}$")))'
+          - 'delete_key(attributes, "user_prompt_length") where attributes["user_prompt_length"] != nil and not ((IsInt(attributes["user_prompt_length"]) and attributes["user_prompt_length"] >= 0) or (IsString(attributes["user_prompt_length"]) and IsMatch(attributes["user_prompt_length"], "^[0-9]{1,12}$")))'
+          - 'set(name, "claude_code.withheld") where not IsMatch(name, "^(claude_code|gen_ai)\\.[a-z_.]{1,60}$")'
+          - 'set(status.message, "")'
+          - 'set(trace_state, "")'
+          - 'set(links, nil)'
       - context: spanevent
         statements:
           - 'keep_keys(attributes, [])'
+          - 'set(name, "claude_code.withheld") where not IsMatch(name, "^(claude_code|gen_ai)\\.[a-z_.]{1,60}$")'
     log_statements:
       - context: resource
         statements:
           - 'keep_keys(attributes, ["service.name", "service.version", "factory.task", "factory.round"])'
+          - 'delete_key(attributes, "service.name") where attributes["service.name"] != nil and not (IsString(attributes["service.name"]) and IsMatch(attributes["service.name"], "^[a-z][a-z0-9\\-]{0,31}$"))'
+          - 'delete_key(attributes, "service.version") where attributes["service.version"] != nil and not (IsString(attributes["service.version"]) and IsMatch(attributes["service.version"], "^[0-9]{1,4}(\\.[0-9]{1,4}){1,3}$"))'
+          - 'delete_key(attributes, "factory.task") where attributes["factory.task"] != nil and not (IsString(attributes["factory.task"]) and IsMatch(attributes["factory.task"], "^[A-Za-z0-9\\-]{1,32}$"))'
+          - 'delete_key(attributes, "factory.round") where attributes["factory.round"] != nil and not ((IsInt(attributes["factory.round"]) and attributes["factory.round"] >= 0) or (IsString(attributes["factory.round"]) and IsMatch(attributes["factory.round"], "^[0-9]{1,12}$")))'
+      - context: scope
+        statements:
+          - 'keep_keys(attributes, [])'
+          - 'set(name, "com.anthropic.claude_code.withheld") where not IsMatch(name, "^com\\.anthropic\\.claude_code(\\.[a-z_]{1,24})?$")'
+          - 'set(version, "0.0") where not IsMatch(version, "^[0-9]{1,4}(\\.[0-9]{1,4}){1,3}$")'
       - context: log
         statements:
           - 'keep_keys(attributes, ["event.name", "event.timestamp", "event.sequence", "prompt.id", "model", "speed", "effort", "query_source", "cost_usd", "cost_usd_micros", "duration_ms", "input_tokens", "output_tokens", "cache_read_tokens", "cache_creation_tokens", "cache_creation_5m_tokens", "cache_creation_1h_tokens", "tool_name", "success", "error_type", "decision_type", "decision_source", "tool_input_size_bytes", "tool_result_size_bytes", "status_code", "attempt", "prompt_length", "response_length"])'
-          - 'set(body, "") where body != nil and not IsMatch(body, "^claude_code\\.[a-z_.]+$")'
+          - 'delete_key(attributes, "event.name") where attributes["event.name"] != nil and not (IsString(attributes["event.name"]) and IsMatch(attributes["event.name"], "^[a-z_]{1,40}$"))'
+          - 'delete_key(attributes, "event.timestamp") where attributes["event.timestamp"] != nil and not (IsString(attributes["event.timestamp"]) and IsMatch(attributes["event.timestamp"], "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]{8,16}Z$"))'
+          - 'delete_key(attributes, "event.sequence") where attributes["event.sequence"] != nil and not ((IsInt(attributes["event.sequence"]) and attributes["event.sequence"] >= 0) or (IsString(attributes["event.sequence"]) and IsMatch(attributes["event.sequence"], "^[0-9]{1,12}$")))'
+          - 'delete_key(attributes, "prompt.id") where attributes["prompt.id"] != nil and not (IsString(attributes["prompt.id"]) and IsMatch(attributes["prompt.id"], "^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$"))'
+          - 'delete_key(attributes, "model") where attributes["model"] != nil and not (IsString(attributes["model"]) and IsMatch(attributes["model"], "^[A-Za-z0-9][A-Za-z0-9._\\-]{0,63}$"))'
+          - 'delete_key(attributes, "speed") where attributes["speed"] != nil and not (IsString(attributes["speed"]) and IsMatch(attributes["speed"], "^(normal|fast)$"))'
+          - 'delete_key(attributes, "effort") where attributes["effort"] != nil and not (IsString(attributes["effort"]) and IsMatch(attributes["effort"], "^(low|medium|high|xhigh|max)$"))'
+          - 'delete_key(attributes, "query_source") where attributes["query_source"] != nil and not (IsString(attributes["query_source"]) and IsMatch(attributes["query_source"], "^[a-z][a-z0-9_.:\\-]{0,31}$"))'
+          - 'delete_key(attributes, "cost_usd") where attributes["cost_usd"] != nil and not (((IsInt(attributes["cost_usd"]) or IsDouble(attributes["cost_usd"])) and attributes["cost_usd"] >= 0 and attributes["cost_usd"] <= 1000000000))'
+          - 'delete_key(attributes, "cost_usd_micros") where attributes["cost_usd_micros"] != nil and not ((IsInt(attributes["cost_usd_micros"]) and attributes["cost_usd_micros"] >= 0) or (IsString(attributes["cost_usd_micros"]) and IsMatch(attributes["cost_usd_micros"], "^[0-9]{1,12}$")))'
+          - 'delete_key(attributes, "duration_ms") where attributes["duration_ms"] != nil and not ((IsInt(attributes["duration_ms"]) and attributes["duration_ms"] >= 0) or (IsString(attributes["duration_ms"]) and IsMatch(attributes["duration_ms"], "^[0-9]{1,12}$")))'
+          - 'delete_key(attributes, "input_tokens") where attributes["input_tokens"] != nil and not ((IsInt(attributes["input_tokens"]) and attributes["input_tokens"] >= 0) or (IsString(attributes["input_tokens"]) and IsMatch(attributes["input_tokens"], "^[0-9]{1,12}$")))'
+          - 'delete_key(attributes, "output_tokens") where attributes["output_tokens"] != nil and not ((IsInt(attributes["output_tokens"]) and attributes["output_tokens"] >= 0) or (IsString(attributes["output_tokens"]) and IsMatch(attributes["output_tokens"], "^[0-9]{1,12}$")))'
+          - 'delete_key(attributes, "cache_read_tokens") where attributes["cache_read_tokens"] != nil and not ((IsInt(attributes["cache_read_tokens"]) and attributes["cache_read_tokens"] >= 0) or (IsString(attributes["cache_read_tokens"]) and IsMatch(attributes["cache_read_tokens"], "^[0-9]{1,12}$")))'
+          - 'delete_key(attributes, "cache_creation_tokens") where attributes["cache_creation_tokens"] != nil and not ((IsInt(attributes["cache_creation_tokens"]) and attributes["cache_creation_tokens"] >= 0) or (IsString(attributes["cache_creation_tokens"]) and IsMatch(attributes["cache_creation_tokens"], "^[0-9]{1,12}$")))'
+          - 'delete_key(attributes, "cache_creation_5m_tokens") where attributes["cache_creation_5m_tokens"] != nil and not ((IsInt(attributes["cache_creation_5m_tokens"]) and attributes["cache_creation_5m_tokens"] >= 0) or (IsString(attributes["cache_creation_5m_tokens"]) and IsMatch(attributes["cache_creation_5m_tokens"], "^[0-9]{1,12}$")))'
+          - 'delete_key(attributes, "cache_creation_1h_tokens") where attributes["cache_creation_1h_tokens"] != nil and not ((IsInt(attributes["cache_creation_1h_tokens"]) and attributes["cache_creation_1h_tokens"] >= 0) or (IsString(attributes["cache_creation_1h_tokens"]) and IsMatch(attributes["cache_creation_1h_tokens"], "^[0-9]{1,12}$")))'
+          - 'delete_key(attributes, "tool_name") where attributes["tool_name"] != nil and not (IsString(attributes["tool_name"]) and IsMatch(attributes["tool_name"], "^(Agent|Bash|Edit|Glob|Grep|LS|MultiEdit|NotebookEdit|PostToolUse|PreToolUse|Read|SessionStart|Skill|Stop|Task|TodoWrite|WebFetch|WebSearch|Write|completed|error_during_execution|error_max_budget_usd|error_max_turns|max_turns|stopped_by_control|success)$"))'
+          - 'delete_key(attributes, "success") where attributes["success"] != nil and not (IsBool(attributes["success"]) or (IsString(attributes["success"]) and IsMatch(attributes["success"], "^(true|false)$")))'
+          - 'delete_key(attributes, "error_type") where attributes["error_type"] != nil and not (IsString(attributes["error_type"]) and IsMatch(attributes["error_type"], "^[a-z][a-z0-9_.:\\-]{0,31}$"))'
+          - 'delete_key(attributes, "decision_type") where attributes["decision_type"] != nil and not (IsString(attributes["decision_type"]) and IsMatch(attributes["decision_type"], "^[a-z][a-z0-9_.:\\-]{0,31}$"))'
+          - 'delete_key(attributes, "decision_source") where attributes["decision_source"] != nil and not (IsString(attributes["decision_source"]) and IsMatch(attributes["decision_source"], "^[a-z][a-z0-9_.:\\-]{0,31}$"))'
+          - 'delete_key(attributes, "tool_input_size_bytes") where attributes["tool_input_size_bytes"] != nil and not ((IsInt(attributes["tool_input_size_bytes"]) and attributes["tool_input_size_bytes"] >= 0) or (IsString(attributes["tool_input_size_bytes"]) and IsMatch(attributes["tool_input_size_bytes"], "^[0-9]{1,12}$")))'
+          - 'delete_key(attributes, "tool_result_size_bytes") where attributes["tool_result_size_bytes"] != nil and not ((IsInt(attributes["tool_result_size_bytes"]) and attributes["tool_result_size_bytes"] >= 0) or (IsString(attributes["tool_result_size_bytes"]) and IsMatch(attributes["tool_result_size_bytes"], "^[0-9]{1,12}$")))'
+          - 'delete_key(attributes, "status_code") where attributes["status_code"] != nil and not ((IsInt(attributes["status_code"]) and attributes["status_code"] >= 0) or (IsString(attributes["status_code"]) and IsMatch(attributes["status_code"], "^[0-9]{1,12}$")))'
+          - 'delete_key(attributes, "attempt") where attributes["attempt"] != nil and not ((IsInt(attributes["attempt"]) and attributes["attempt"] >= 0) or (IsString(attributes["attempt"]) and IsMatch(attributes["attempt"], "^[0-9]{1,12}$")))'
+          - 'delete_key(attributes, "prompt_length") where attributes["prompt_length"] != nil and not ((IsInt(attributes["prompt_length"]) and attributes["prompt_length"] >= 0) or (IsString(attributes["prompt_length"]) and IsMatch(attributes["prompt_length"], "^[0-9]{1,12}$")))'
+          - 'delete_key(attributes, "response_length") where attributes["response_length"] != nil and not ((IsInt(attributes["response_length"]) and attributes["response_length"] >= 0) or (IsString(attributes["response_length"]) and IsMatch(attributes["response_length"], "^[0-9]{1,12}$")))'
+          - 'set(body, "") where body != nil and not (IsString(body) and IsMatch(body, "^claude_code\\.[a-z_.]+$"))'
+          - 'set(severity_text, "") where not IsMatch(severity_text, "^(|TRACE|DEBUG|INFO|WARN|ERROR|FATAL)$")'
+          - 'set(event_name, "") where not IsMatch(event_name, "^((claude_code|gen_ai)\\.[a-z_.]{1,60})?$")'
     metric_statements:
       - context: resource
         statements:
           - 'keep_keys(attributes, ["service.name", "service.version", "factory.task", "factory.round"])'
+          - 'delete_key(attributes, "service.name") where attributes["service.name"] != nil and not (IsString(attributes["service.name"]) and IsMatch(attributes["service.name"], "^[a-z][a-z0-9\\-]{0,31}$"))'
+          - 'delete_key(attributes, "service.version") where attributes["service.version"] != nil and not (IsString(attributes["service.version"]) and IsMatch(attributes["service.version"], "^[0-9]{1,4}(\\.[0-9]{1,4}){1,3}$"))'
+          - 'delete_key(attributes, "factory.task") where attributes["factory.task"] != nil and not (IsString(attributes["factory.task"]) and IsMatch(attributes["factory.task"], "^[A-Za-z0-9\\-]{1,32}$"))'
+          - 'delete_key(attributes, "factory.round") where attributes["factory.round"] != nil and not ((IsInt(attributes["factory.round"]) and attributes["factory.round"] >= 0) or (IsString(attributes["factory.round"]) and IsMatch(attributes["factory.round"], "^[0-9]{1,12}$")))'
+      - context: scope
+        statements:
+          - 'keep_keys(attributes, [])'
+          - 'set(name, "com.anthropic.claude_code.withheld") where not IsMatch(name, "^com\\.anthropic\\.claude_code(\\.[a-z_]{1,24})?$")'
+          - 'set(version, "0.0") where not IsMatch(version, "^[0-9]{1,4}(\\.[0-9]{1,4}){1,3}$")'
+      - context: metric
+        statements:
+          - 'set(name, "claude_code.withheld") where not IsMatch(name, "^claude_code\\.[a-z_.]{1,60}$")'
+          - 'set(description, "") where not (description == "Cost of the Claude Code session" or description == "Count of CLI sessions started" or description == "Count of code editing tool permission decisions (accept/reject) for Edit, Write, and NotebookEdit tools" or description == "Count of lines of code modified, with the ''type'' attribute indicating whether lines were added or removed and the ''model'' attribute indicating which model made the change" or description == "Number of tokens used" or description == "Total active time in seconds")'
+          - 'set(unit, "") where not (unit == "" or unit == "USD" or unit == "s" or unit == "ms" or unit == "tokens" or unit == "1" or unit == "By")'
       - context: datapoint
         statements:
           - 'keep_keys(attributes, ["type", "model", "query_source", "speed", "effort", "tool_name", "decision", "source", "language", "start_type"])'
+          - 'delete_key(attributes, "type") where attributes["type"] != nil and not (IsString(attributes["type"]) and IsMatch(attributes["type"], "^[A-Za-z][A-Za-z_]{0,23}$"))'
+          - 'delete_key(attributes, "model") where attributes["model"] != nil and not (IsString(attributes["model"]) and IsMatch(attributes["model"], "^[A-Za-z0-9][A-Za-z0-9._\\-]{0,63}$"))'
+          - 'delete_key(attributes, "query_source") where attributes["query_source"] != nil and not (IsString(attributes["query_source"]) and IsMatch(attributes["query_source"], "^[a-z][a-z0-9_.:\\-]{0,31}$"))'
+          - 'delete_key(attributes, "speed") where attributes["speed"] != nil and not (IsString(attributes["speed"]) and IsMatch(attributes["speed"], "^(normal|fast)$"))'
+          - 'delete_key(attributes, "effort") where attributes["effort"] != nil and not (IsString(attributes["effort"]) and IsMatch(attributes["effort"], "^(low|medium|high|xhigh|max)$"))'
+          - 'delete_key(attributes, "tool_name") where attributes["tool_name"] != nil and not (IsString(attributes["tool_name"]) and IsMatch(attributes["tool_name"], "^(Agent|Bash|Edit|Glob|Grep|LS|MultiEdit|NotebookEdit|PostToolUse|PreToolUse|Read|SessionStart|Skill|Stop|Task|TodoWrite|WebFetch|WebSearch|Write|completed|error_during_execution|error_max_budget_usd|error_max_turns|max_turns|stopped_by_control|success)$"))'
+          - 'delete_key(attributes, "decision") where attributes["decision"] != nil and not (IsString(attributes["decision"]) and IsMatch(attributes["decision"], "^(accept|reject)$"))'
+          - 'delete_key(attributes, "source") where attributes["source"] != nil and not (IsString(attributes["source"]) and IsMatch(attributes["source"], "^[a-z][a-z0-9_.:\\-]{0,31}$"))'
+          - 'delete_key(attributes, "language") where attributes["language"] != nil and not (IsString(attributes["language"]) and IsMatch(attributes["language"], "^[A-Za-z][A-Za-z0-9+#.\\-]{0,23}$"))'
+          - 'delete_key(attributes, "start_type") where attributes["start_type"] != nil and not (IsString(attributes["start_type"]) and IsMatch(attributes["start_type"], "^[a-z][a-z0-9_.:\\-]{0,31}$"))'
+          - 'set(exemplars, nil) where metric.type != METRIC_DATA_TYPE_SUMMARY'
 
 exporters:
   otlp_grpc/jaeger:
