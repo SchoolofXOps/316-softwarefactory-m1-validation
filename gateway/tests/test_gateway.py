@@ -303,3 +303,15 @@ def test_l6_a_budget_that_is_not_a_positive_number_is_refused_before_any_call(fl
         gateway.close()
     assert done.returncode == 2, done.stdout + done.stderr
     assert gateway.paths == []
+
+
+def test_i1_the_redaction_does_not_eat_words_that_merely_end_in_sk():
+    sys.path.insert(0, str(GATEWAY))
+    import prove_budgets
+
+    made_up = "sk" + "-" + "abcdef0123456789abcdef"  # built here so no file holds a key shape
+    text = f"the --task-ceiling of task-7 and a key {made_up} ({made_up[:3]}0123456789abcdef0123)"
+    out = prove_budgets.redact(text)
+    assert "--task-ceiling" in out and "task-7" in out
+    assert "abcdef0123456789" not in out and out.count("[key]") == 2
+    assert prove_budgets.redact("Key=run-1 0123456789abcdef0123456789abcdef x") == "Key=run-1 [key] x"

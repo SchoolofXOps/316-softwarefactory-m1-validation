@@ -100,6 +100,14 @@ def message(key, tag):
     return call("POST", "/v1/messages", key, body, {"x-litellm-tags": tag})
 
 
+KEY_SHAPE = re.compile(r"\(?\bsk-[A-Za-z0-9_-]{16,}\)?|[0-9a-f]{32,}")
+
+
+def redact(text):
+    """A key's shape becomes [key]. Anchored at a word start, so `task-7` and `--task-ceiling` stay."""
+    return KEY_SHAPE.sub("[key]", text)
+
+
 def error_words(detail):
     """The gateway's refusal, shortened to its kind. Never a key."""
     text = json.dumps(detail)
@@ -127,7 +135,7 @@ def run_until_refused(master, key, alias, tag, limit=15, pause=1.0):
         if status != 200:
             row["refused_because"] = error_words(detail)
             message_text = json.dumps(detail.get("error", detail))
-            redacted = re.sub(r"\(?sk-[.A-Za-z0-9_-]*\)?|[0-9a-f]{32,}", "[key]", message_text)
+            redacted = redact(message_text)
             row["gateway_said"] = redacted[:400]
         rows.append(row)
         if status != 200:
