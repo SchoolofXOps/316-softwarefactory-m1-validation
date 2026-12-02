@@ -3,7 +3,7 @@
 #   docker compose -f observe/compose.yaml up -d
 #   open http://127.0.0.1:16686          traces (service: claude-code)
 #   open http://127.0.0.1:8889/metrics   the metrics as a Prometheus text page
-#   docker compose -f observe/compose.yaml down
+#   docker compose -f observe/compose.yaml down -v   (-v: Jaeger declares a volume for /tmp)
 #
 # A run's files go in observe/inbox/RUN/ (traces.jsonl, metrics.jsonl, logs.jsonl, as the sandbox
 # wrote them to --out/telemetry/). The collector reads them once, from the beginning.
