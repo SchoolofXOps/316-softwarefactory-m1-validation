@@ -110,7 +110,8 @@ def proxy(tmp_path_factory):
         text = (SANDBOX / "proxy" / "squid.conf").read_text()
         conf.write_text(f"{text}\ndns_nameservers {ip}\n")
         docker("run", "-d", "--name", squid, "--network", net, "--tmpfs", "/var/run/squid",
-               "--tmpfs", "/var/log/squid:mode=0777", "--tmpfs", "/var/spool/squid", "-v", f"{conf}:/etc/squid/squid.conf:ro",
+               "--tmpfs", "/var/log/squid:mode=0777", "--tmpfs", "/var/spool/squid",
+               "-v", f"{conf}:/etc/squid/squid.conf:ro",
                "-v", f"{SANDBOX}/allowlist.txt:/etc/squid/allowlist.txt:ro",
                "--entrypoint", "squid", PIN["PROXY_IMAGE"], "-f", "/etc/squid/squid.conf",
                "-NYC")  # fmt: skip
