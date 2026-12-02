@@ -1,0 +1,5 @@
+# One node. The lab cluster is small on purpose: other projects may run clusters on this machine.
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+nodes:
+  - role: control-plane

@@ -1,0 +1,65 @@
+# The rollout watcher's identity: a ServiceAccount that can read the rollout, its analysis runs,
+# the pods and their logs, and send GET requests to Prometheus through the API server. It has no
+# create, update, patch or delete on anything, so it cannot promote, abort, scale or edit.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: rollout-watcher
+  namespace: courseflow
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: rollout-watcher-read
+  namespace: courseflow
+rules:
+  - apiGroups: ["argoproj.io"]
+    resources: ["rollouts", "analysisruns", "analysistemplates"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: [""]
+    resources: ["pods", "pods/log", "events"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["apps"]
+    resources: ["replicasets"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: rollout-watcher-read
+  namespace: courseflow
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: rollout-watcher-read
+subjects:
+  - kind: ServiceAccount
+    name: rollout-watcher
+    namespace: courseflow
+---
+# GET through the API server's service proxy to the one Prometheus service. Prometheus's own
+# write endpoints need POST or PUT, which this rule does not allow.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: rollout-watcher-prometheus
+  namespace: monitoring
+rules:
+  - apiGroups: [""]
+    resources: ["services/proxy"]
+    resourceNames: ["prometheus:web"]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: rollout-watcher-prometheus
+  namespace: monitoring
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: rollout-watcher-prometheus
+subjects:
+  - kind: ServiceAccount
+    name: rollout-watcher
+    namespace: courseflow

@@ -1,0 +1,85 @@
+# CourseFlow as an Argo Rollouts canary. A new image starts as one pod in four. Its success rate
+# is measured by the analysis (analysis-template.yaml) before it gets more traffic. If the
+# analysis fails, the controller aborts: the canary pods go away and the stable pods serve all
+# the traffic again. Nothing here talks to the controller; it reads this file through Argo CD.
+apiVersion: argoproj.io/v1alpha1
+kind: Rollout
+metadata:
+  name: courseflow
+  labels:
+    app: courseflow
+spec:
+  replicas: 4
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels:
+      app: courseflow
+  strategy:
+    canary:
+      steps:
+        - setWeight: 25
+        - analysis:
+            templates:
+              - templateName: success-rate
+            args:
+              - name: canary-hash
+                valueFrom:
+                  podTemplateHashValue: Latest
+        - setWeight: 50
+        - pause:
+            duration: 30s
+        - setWeight: 100
+  template:
+    metadata:
+      labels:
+        app: courseflow
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8000"
+        prometheus.io/path: /metrics
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: courseflow
+          image: courseflow
+          ports:
+            - name: http
+              containerPort: 8000
+          env:
+            - name: COURSEFLOW_DB
+              value: /data/courseflow.db
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 5
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              memory: 160Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        # Each pod has its own SQLite file, seeded at start. Fine for a lab, wrong for a real
+        # service: see the deep dive on what a production release needs.
+        - name: data
+          emptyDir:
+            sizeLimit: 64Mi
+        - name: tmp
+          emptyDir:
+            sizeLimit: 16Mi

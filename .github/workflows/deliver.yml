@@ -1,0 +1,184 @@
+# deliver.yml: from a merged change to a pull request that deploys it.
+#
+# For every push to main that changes the app, its dependencies or its Dockerfile:
+#   image     builds the image for linux/amd64 and linux/arm64 from that commit and pushes it to
+#             ghcr.io with the job's own token. The only job in the factory that may write a package.
+#   manifest  writes the new digest into deploy/courseflow/kustomization.yaml on a new branch and
+#             opens a pull request. Merging it is the release decision, made by a person; Argo CD
+#             then rolls the image out as a canary.
+#
+# No agent runs here and no agent credential is named here. Both jobs build and offer only commits
+# of the default branch, which holds reviewed changes, and never code from a pull request. The
+# workflow's own pull request changes deploy/ only, so merging it starts no new build.
+#
+# A manual run (workflow_dispatch) runs on the branch its starter picks, and a token with
+# `actions: write` can start one on any branch. So the image job is skipped unless the run is on the
+# default branch, and the manifest job refuses a commit that is not part of the default branch.
+# To build an older commit of the default branch, start the run on the default branch: it builds
+# that branch's current commit. A rebuild of anything else is a revert or a new change on main.
+name: deliver
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "app/**"
+      - "Dockerfile"
+      - ".dockerignore"
+      - "pyproject.toml"
+      - "uv.lock"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: deliver
+  cancel-in-progress: false
+
+jobs:
+  image:
+    # Skipped (and so is the manifest job) when a manual run is started on any other branch.
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write # push the image to ghcr.io
+    outputs:
+      name: ${{ steps.name.outputs.name }}
+      digest: ${{ steps.build.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      # ghcr.io names are lower case; the repository's name may not be.
+      - name: Image name
+        id: name
+        run: echo "name=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+
+      # The two images these actions start are pinned by digest too: BuildKit holds the push
+      # credential and reports the digest that goes into the deploy pull request, and binfmt runs
+      # privileged. Tags the digests were taken from: tonistiigi/binfmt:latest, and
+      # moby/buildkit:buildx-stable-1 (the action's own default).
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+        with:
+          image: docker.io/tonistiigi/binfmt@sha256:400a4873b838d1b89194d982c45e5fb3cda4593fbfd7e08a02e76b03b21166f0
+          cache-image: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          driver-opts: image=moby/buildkit@sha256:baf6138eb8c37644800c7c913fba051e840ebb9ba13eaf92d92ef9a1712d0b4c
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # The source label links the package to this repository.
+      - name: Build and push
+        id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          provenance: false
+          tags: ${{ steps.name.outputs.name }}:sha-${{ github.sha }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+
+      - name: Check both platforms are in the pushed image
+        env:
+          NAME: ${{ steps.name.outputs.name }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          platforms=$(docker buildx imagetools inspect "$NAME@$DIGEST" --format '{{json .Manifest}}' \
+            | jq -r '[.manifests[].platform | "\(.os)/\(.architecture)"] | sort | join(",")')
+          echo "pushed $NAME@$DIGEST for $platforms"
+          test "$platforms" = "linux/amd64,linux/arm64"
+          {
+            echo "### Image"
+            echo
+            echo "\`$NAME@$DIGEST\`, built from \`$GITHUB_SHA\` for $platforms."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  manifest:
+    needs: image
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # push the branch
+      pull-requests: write # open the pull request
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0 # the next step needs the history of the default branch
+          persist-credentials: false
+
+      # The image was built from GITHUB_SHA. Offer it only if that commit is part of the default
+      # branch: a manual run started elsewhere, or a commit that was never reviewed, stops here.
+      - name: The built commit is on the default branch
+        id: ancestor
+        env:
+          BASE: ${{ github.event.repository.default_branch }}
+        run: |
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" "origin/$BASE"; then
+            echo "refusing: $GITHUB_SHA is not on origin/$BASE, so no deploy pull request is opened"
+            exit 1
+          fi
+          echo "$GITHUB_SHA is on origin/$BASE"
+
+      - name: Write the digest into the GitOps folder
+        env:
+          NAME: ${{ needs.image.outputs.name }}
+          DIGEST: ${{ needs.image.outputs.digest }}
+        run: python3 -I factory/set_image.py --file deploy/courseflow/kustomization.yaml --name "$NAME" --repository "$GITHUB_REPOSITORY" --digest "$DIGEST"
+
+      # The job may push, so it checks it changes the one file it is meant to change.
+      - name: Only the kustomization changed
+        id: onlyfile
+        run: |
+          changed=$(git status --porcelain --untracked-files=all | sed 's/^...//')
+          if [ "$changed" != "deploy/courseflow/kustomization.yaml" ]; then
+            echo "expected only deploy/courseflow/kustomization.yaml to change, found:"
+            printf '%s\n' "$changed"
+            exit 1
+          fi
+          git diff --name-only
+
+      # Not a force push: if the branch exists, the run stops.
+      - name: Push a branch and open the pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NAME: ${{ needs.image.outputs.name }}
+          DIGEST: ${{ needs.image.outputs.digest }}
+          BASE: ${{ github.event.repository.default_branch }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          short=${GITHUB_SHA::12}
+          branch="deliver/$short"
+          sources=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" --jq '[.[] | "#\(.number)"] | join(", ")')
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -q -c "$branch"
+          git add deploy/courseflow/kustomization.yaml
+          git commit -q -m "Deliver $short: courseflow image $DIGEST"
+          gh auth setup-git
+          git push origin "HEAD:refs/heads/deliver/$short"
+          {
+            echo "Deploys the image built from \`$GITHUB_SHA\`${sources:+ (merged in $sources)}."
+            echo
+            echo "| | |"
+            echo "|---|---|"
+            echo "| Image | \`$NAME@$DIGEST\` |"
+            echo "| Platforms | linux/amd64, linux/arm64 |"
+            echo "| Built by | $RUN_URL |"
+            echo
+            echo "Merging this pull request is the release decision. Argo CD then rolls the image out as a canary: one pod in four first, and the success-rate analysis decides whether it grows or is rolled back. The rollout watcher reports go or no-go on the pull request of the change. Nothing here merges by itself."
+          } > "$RUNNER_TEMP/body.md"
+          gh pr create --repo "$GITHUB_REPOSITORY" --base "$BASE" --head "$branch" \
+            --title "Deliver $short to the cluster" --body-file "$RUNNER_TEMP/body.md"

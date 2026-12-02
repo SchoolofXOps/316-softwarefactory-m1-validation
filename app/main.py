@@ -1,12 +1,13 @@
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse
 from fastapi.templating import Jinja2Templates
 
+from app import metrics as request_metrics
 from app.bookings import BookingError, book_seat
 from app.db import Database
-from app.logs import Timer, log_event
+from app.logs import log_event
 from app.notifications import send_booking_confirmation
 
 templates = Jinja2Templates(directory=Path(__file__).parent / "templates")
@@ -25,18 +26,7 @@ def create_app(db_path: str = "courseflow.db") -> FastAPI:
     db = Database(db_path)
     app.state.db = db
 
-    @app.middleware("http")
-    async def log_requests(request: Request, call_next):
-        timer = Timer()
-        response = await call_next(request)
-        log_event(
-            "request",
-            method=request.method,
-            path=request.url.path,
-            status=response.status_code,
-            duration_ms=timer.ms(),
-        )
-        return response
+    counter = request_metrics.install(app)  # counts and logs every request (a policy file)
 
     @app.exception_handler(BookingError)
     async def booking_error(request: Request, exc: BookingError):
@@ -51,6 +41,10 @@ def create_app(db_path: str = "courseflow.db") -> FastAPI:
     @app.get("/healthz")
     async def healthz():
         return {"status": "ok"}
+
+    @app.get("/metrics", response_class=PlainTextResponse)
+    async def metrics():
+        return PlainTextResponse(counter.render(), media_type="text/plain; version=0.0.4")
 
     @app.get("/api/workshops")
     async def list_workshops():

@@ -1,0 +1,21 @@
+# The Argo CD Application: watch deploy/courseflow on main and keep the cluster equal to it.
+# cluster/connect.sh fills in your repository's URL and applies this file and project.yaml. Argo
+# CD reads a public repository without a credential. The namespace is made by cluster/create.sh.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: courseflow
+  namespace: argocd
+spec:
+  project: courseflow
+  source:
+    repoURL: https://github.com/OWNER/REPO.git
+    targetRevision: main
+    path: deploy/courseflow
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: courseflow
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true

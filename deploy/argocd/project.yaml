@@ -1,0 +1,27 @@
+# What Argo CD may do for CourseFlow: read this one repository, and apply only a Rollout, an
+# AnalysisTemplate and a Service, only in the courseflow namespace, and nothing cluster-wide.
+# A resource of any other kind in deploy/courseflow is refused at sync. This list limits kinds,
+# not what is inside them: it does not look at a pod template or at an analysis metric. Pod
+# Security admission on the namespace (cluster/namespaces.yaml, level restricted) refuses an
+# unsafe pod, and a test allows only the prometheus analysis provider. A person still reads the diff.
+# cluster/connect.sh fills in your repository's URL, the same one as in application.yaml.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: courseflow
+  namespace: argocd
+spec:
+  description: CourseFlow, delivered from deploy/courseflow
+  sourceRepos:
+    - https://github.com/OWNER/REPO.git
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: courseflow
+  clusterResourceWhitelist: []
+  namespaceResourceWhitelist:
+    - group: argoproj.io
+      kind: Rollout
+    - group: argoproj.io
+      kind: AnalysisTemplate
+    - group: ""
+      kind: Service

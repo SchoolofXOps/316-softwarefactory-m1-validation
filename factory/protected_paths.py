@@ -12,8 +12,9 @@ configuration or ignore file, a file that configures the checks (`conftest.py` r
 a nested `ruff.toml` changes what the linter reports), the review rules, the harness instructions
 or settings, who owns what (CODEOWNERS is read from `.github/`, the root and `docs/`, so the name
 counts at any depth), how the repository treats files (`.gitattributes`, `.gitmodules`), or what it
-depends on. Names are compared in lower case: the file system the agent writes to may not tell
-`.GitHub` from `.github`.
+depends on, or (Module 10) the files that count and log the requests a canary is judged by.
+Names are compared in lower case: the file system the agent writes to may not tell `.GitHub` from
+`.github`.
 
 Standard library only.
 """
@@ -23,7 +24,8 @@ import posixpath
 # A folder with this name anywhere in the path.
 PROTECTED_DIR_NAMES = {".github", ".claude", ".githooks", ".husky"}
 # A top-level folder.
-PROTECTED_TOP_DIRS = {"factory", "sandbox", "scripts"}
+# Module 10: `deploy/` decides what runs in the cluster and `cluster/` which cluster is used.
+PROTECTED_TOP_DIRS = {"factory", "sandbox", "scripts", "deploy", "cluster"}
 # A scanner's configuration or ignore file, anywhere in the path.
 SCANNER_CONFIG_NAMES = {
     ".gitleaks.toml",
@@ -74,6 +76,11 @@ PROTECTED_FILE_NAMES = {
     ".gitignore",
 }
 
+# Module 10: exact files (repository-relative, lower case). The canary's analysis and the rollout
+# watcher read the release's own /metrics and its own request log, so the files that count and log
+# requests decide whether the release can report its own failure. A change to them is a person's.
+PROTECTED_FILES = {"app/metrics.py", "app/logs.py"}
+
 REASON = (
     "Policy files (workflows, scanners, sandbox, check settings, review rules, ownership, "
     "dependencies) are changed by a person."
@@ -92,4 +99,4 @@ def is_protected(path):
         return True
     if any(part in PROTECTED_DIR_NAMES for part in parts[:-1]) or parts[-1] in PROTECTED_DIR_NAMES:
         return True
-    return parts[-1] in PROTECTED_FILE_NAMES
+    return clean in PROTECTED_FILES or parts[-1] in PROTECTED_FILE_NAMES
