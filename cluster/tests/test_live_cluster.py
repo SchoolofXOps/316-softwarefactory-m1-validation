@@ -147,7 +147,7 @@ spec:
   hostPID: true
   containers:
     - name: c
-      image: registry.invalid/x@sha256:0000000000000000000000000000000000000000000000000000000000000000
+      image: registry.invalid/x:1
       securityContext: {privileged: true}
   volumes: []
 """
