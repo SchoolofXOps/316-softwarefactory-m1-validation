@@ -123,7 +123,7 @@ def test_run_agent_keeps_the_virtual_key_off_the_command_line():
     script = (GATEWAY / "run-agent.sh").read_text()
     assert "-e ANTHROPIC_AUTH_TOKEN " in script  # passed by name
     assert "ANTHROPIC_AUTH_TOKEN=$(cat" in script
-    assert "--network \"$NETWORK\"" in script and "factory-gateway_agent" in script
+    assert '--network "$NETWORK"' in script and "factory-gateway_agent" in script
     assert "ANTHROPIC_API_KEY" not in script
 
 
@@ -150,7 +150,9 @@ class FakeGateway:
 
             def _answer(self):
                 outer.paths.append(f"{self.command} {self.path}")
-                body = outer.info if isinstance(outer.info, bytes) else json.dumps(outer.info).encode()
+                body = (
+                    outer.info if isinstance(outer.info, bytes) else json.dumps(outer.info).encode()
+                )
                 code = outer.status if self.path.startswith("/model/info") else 200
                 if self.path.startswith("/health"):
                     body = b"{}"
@@ -181,7 +183,7 @@ def model_info(input_cost, output_cost, name="factory-model"):
 UNPRICED = [
     pytest.param(model_info(0, 0), id="zero"),
     pytest.param(model_info(None, None), id="null"),
-    pytest.param(model_info(...,...), id="missing"),
+    pytest.param(model_info(..., ...), id="missing"),
     pytest.param(model_info(0.00001, 0), id="no-output-price"),
     pytest.param(model_info("0.00001", "0.00005"), id="strings"),
     pytest.param(model_info(-1, 1), id="negative"),
@@ -287,7 +289,10 @@ def test_l6_the_database_and_the_agent_network_share_no_network():
     assert "agent" not in services["db"]["networks"] and "agent" not in services["stub"]["networks"]
     shared = set(services["db"]["networks"]) & {"agent"}
     assert not shared
-    assert 'NETWORK=${GATEWAY_NETWORK:-factory-gateway_agent}' in (GATEWAY / "run-agent.sh").read_text()
+    assert (
+        "NETWORK=${GATEWAY_NETWORK:-factory-gateway_agent}"
+        in (GATEWAY / "run-agent.sh").read_text()
+    )
 
 
 @needs_tools
@@ -295,7 +300,9 @@ def test_l6_the_database_and_the_agent_network_share_no_network():
     ("--budget", "null"), ("--budget", "0"), ("--budget", "-1"), ("--budget", "1e3"),
     ("--budget", "[1]"), ("--daily-cap", "null"), ("--daily-cap", "0"), ("--daily-cap", "x"),
 ])  # fmt: skip
-def test_l6_a_budget_that_is_not_a_positive_number_is_refused_before_any_call(flag, value, tmp_path):
+def test_l6_a_budget_that_is_not_a_positive_number_is_refused_before_any_call(
+    flag, value, tmp_path
+):
     gateway = FakeGateway(model_info(0.00001, 0.00005))
     try:
         done = run_script([flag, value], gateway.url, tmp_path)
@@ -314,4 +321,6 @@ def test_i1_the_redaction_does_not_eat_words_that_merely_end_in_sk():
     out = prove_budgets.redact(text)
     assert "--task-ceiling" in out and "task-7" in out
     assert "abcdef0123456789" not in out and out.count("[key]") == 2
-    assert prove_budgets.redact("Key=run-1 0123456789abcdef0123456789abcdef x") == "Key=run-1 [key] x"
+    assert (
+        prove_budgets.redact("Key=run-1 0123456789abcdef0123456789abcdef x") == "Key=run-1 [key] x"
+    )

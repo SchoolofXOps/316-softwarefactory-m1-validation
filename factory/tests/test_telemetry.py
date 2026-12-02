@@ -282,8 +282,9 @@ def test_span_link_attributes_are_scanned_too(tmp_path):
     # The collector's transform processor has no context for span links, so the scan is the only
     # check on them: `link.type` (seen in a real run) passes, anything else is a finding.
     linked = span("a" * 16, "claude_code.llm_request")
-    linked["links"] = [{"traceId": "c" * 32, "spanId": "b" * 16,
-                        "attributes": attrs(link__type="parent_of")}]
+    linked["links"] = [
+        {"traceId": "c" * 32, "spanId": "b" * 16, "attributes": attrs(link__type="parent_of")}
+    ]
     run = write_run(tmp_path / "ok", [linked], [])
     assert telemetry.scan(telemetry.load(run)) == []
     linked["links"][0]["attributes"] += attrs(full_command="MADE-UP")
@@ -333,8 +334,12 @@ def metrics_doc(metric, scope=None):
         "resourceMetrics": [
             {
                 "resource": RESOURCE,
-                "scopeMetrics": [{"scope": scope or ok_scope("com.anthropic.claude_code", "2.1.1"),
-                                  "metrics": [metric]}],
+                "scopeMetrics": [
+                    {
+                        "scope": scope or ok_scope("com.anthropic.claude_code", "2.1.1"),
+                        "metrics": [metric],
+                    }
+                ],
             }
         ]
     }
@@ -345,8 +350,12 @@ def logs_doc(records, scope=None):
         "resourceLogs": [
             {
                 "resource": RESOURCE,
-                "scopeLogs": [{"scope": scope or ok_scope("com.anthropic.claude_code.events"),
-                               "logRecords": records}],
+                "scopeLogs": [
+                    {
+                        "scope": scope or ok_scope("com.anthropic.claude_code.events"),
+                        "logRecords": records,
+                    }
+                ],
             }
         ]
     }
@@ -370,48 +379,214 @@ def test_m1_a_clean_run_with_scope_and_status_still_passes(tmp_path):
 @pytest.mark.parametrize(
     "where, build",
     [
-        ("scope attribute", lambda: ("traces", traces_doc([good_span()],
-            scope=ok_scope(attributes=attrs(user__email=PLANTED[1]))))),
+        (
+            "scope attribute",
+            lambda: (
+                "traces",
+                traces_doc([good_span()], scope=ok_scope(attributes=attrs(user__email=PLANTED[1]))),
+            ),
+        ),
         ("scope name", lambda: ("traces", traces_doc([good_span()], scope=ok_scope(PLANTED[0])))),
-        ("scope version", lambda: ("traces", traces_doc([good_span()],
-            scope=ok_scope(version=PLANTED[0])))),
+        (
+            "scope version",
+            lambda: ("traces", traces_doc([good_span()], scope=ok_scope(version=PLANTED[0]))),
+        ),
         ("span name", lambda: ("traces", traces_doc([span("a" * 16, PLANTED[0] + "\nx")]))),
-        ("span status", lambda: ("traces", traces_doc(
-            [{**good_span(), "status": {"message": PLANTED[0], "code": 2}}]))),
-        ("span event name", lambda: ("traces", traces_doc(
-            [{**good_span(), "events": [{"name": PLANTED[0], "attributes": []}]}]))),
-        ("span link attribute", lambda: ("traces", traces_doc(
-            [{**good_span(), "links": [{"traceId": "c" * 32, "spanId": "b" * 16,
-                                        "attributes": attrs(**{PLANTED[3]: "x"})}]}]))),
-        ("span field", lambda: ("traces", traces_doc(
-            [{**good_span(), "traceState": PLANTED[0]}]))),
-        ("span attribute value", lambda: ("traces", traces_doc(
-            [span("a" * 16, "claude_code.tool", tool_name=PLANTED[0])]))),
-        ("resource attribute value", lambda: ("traces", traces_doc([good_span()],
-            resource={"attributes": attrs(service__name="claude-code", factory__task=PLANTED[1])}))),
-        ("exemplar", lambda: ("metrics", metrics_doc({"name": "claude_code.token.usage",
-            "unit": "tokens", "sum": {"dataPoints": [{"asDouble": 1, "exemplars": [
-                {"asDouble": 1, "filteredAttributes": attrs(user__email=PLANTED[1])}]}]}}))),
-        ("datapoint attribute", lambda: ("metrics", metrics_doc({"name": "claude_code.token.usage",
-            "unit": "tokens", "summary": {"dataPoints": [
-                {"attributes": attrs(organization__id="made-up-org")}]}}))),
-        ("datapoint attribute", lambda: ("metrics", metrics_doc({"name": "claude_code.token.usage",
-            "unit": "tokens", "exponentialHistogram": {"dataPoints": [
-                {"attributes": attrs(session__id=PLANTED[2])}]}}))),
-        ("metric kind", lambda: ("metrics", metrics_doc({"name": "claude_code.token.usage",
-            "unit": "tokens", "somethingNew": {"dataPoints": []}}))),
-        ("metric name", lambda: ("metrics", metrics_doc({"name": PLANTED[0], "unit": "tokens",
-            "sum": {"dataPoints": []}}))),
-        ("metric description", lambda: ("metrics", metrics_doc({"name": "claude_code.token.usage",
-            "description": PLANTED[3], "sum": {"dataPoints": []}}))),
-        ("log body", lambda: ("logs", logs_doc([{"body": {"kvlistValue": {"values": [
-            {"key": "prompt", "value": {"stringValue": PLANTED[0]}}]}}, "attributes": []}]))),
-        ("log body", lambda: ("logs", logs_doc([{"body": {"stringValue": PLANTED[0]},
-                                                 "attributes": []}]))),
-        ("log field", lambda: ("logs", logs_doc([{"body": {"stringValue": "claude_code.x"},
-            "severityText": PLANTED[0], "attributes": []}]))),
-        ("log attribute value", lambda: ("logs", logs_doc([{"body": {"stringValue": "claude_code.x"},
-            "attributes": attrs(model=PLANTED[0] + " " + PLANTED[1])}]))),
+        (
+            "span status",
+            lambda: (
+                "traces",
+                traces_doc([{**good_span(), "status": {"message": PLANTED[0], "code": 2}}]),
+            ),
+        ),
+        (
+            "span event name",
+            lambda: (
+                "traces",
+                traces_doc([{**good_span(), "events": [{"name": PLANTED[0], "attributes": []}]}]),
+            ),
+        ),
+        (
+            "span link attribute",
+            lambda: (
+                "traces",
+                traces_doc(
+                    [
+                        {
+                            **good_span(),
+                            "links": [
+                                {
+                                    "traceId": "c" * 32,
+                                    "spanId": "b" * 16,
+                                    "attributes": attrs(**{PLANTED[3]: "x"}),
+                                }
+                            ],
+                        }
+                    ]
+                ),
+            ),
+        ),
+        ("span field", lambda: ("traces", traces_doc([{**good_span(), "traceState": PLANTED[0]}]))),
+        (
+            "span attribute value",
+            lambda: (
+                "traces",
+                traces_doc([span("a" * 16, "claude_code.tool", tool_name=PLANTED[0])]),
+            ),
+        ),
+        (
+            "resource attribute value",
+            lambda: (
+                "traces",
+                traces_doc(
+                    [good_span()],
+                    resource={
+                        "attributes": attrs(service__name="claude-code", factory__task=PLANTED[1])
+                    },
+                ),
+            ),
+        ),
+        (
+            "exemplar",
+            lambda: (
+                "metrics",
+                metrics_doc(
+                    {
+                        "name": "claude_code.token.usage",
+                        "unit": "tokens",
+                        "sum": {
+                            "dataPoints": [
+                                {
+                                    "asDouble": 1,
+                                    "exemplars": [
+                                        {
+                                            "asDouble": 1,
+                                            "filteredAttributes": attrs(user__email=PLANTED[1]),
+                                        }
+                                    ],
+                                }
+                            ]
+                        },
+                    }
+                ),
+            ),
+        ),
+        (
+            "datapoint attribute",
+            lambda: (
+                "metrics",
+                metrics_doc(
+                    {
+                        "name": "claude_code.token.usage",
+                        "unit": "tokens",
+                        "summary": {
+                            "dataPoints": [{"attributes": attrs(organization__id="made-up-org")}]
+                        },
+                    }
+                ),
+            ),
+        ),
+        (
+            "datapoint attribute",
+            lambda: (
+                "metrics",
+                metrics_doc(
+                    {
+                        "name": "claude_code.token.usage",
+                        "unit": "tokens",
+                        "exponentialHistogram": {
+                            "dataPoints": [{"attributes": attrs(session__id=PLANTED[2])}]
+                        },
+                    }
+                ),
+            ),
+        ),
+        (
+            "metric kind",
+            lambda: (
+                "metrics",
+                metrics_doc(
+                    {
+                        "name": "claude_code.token.usage",
+                        "unit": "tokens",
+                        "somethingNew": {"dataPoints": []},
+                    }
+                ),
+            ),
+        ),
+        (
+            "metric name",
+            lambda: (
+                "metrics",
+                metrics_doc({"name": PLANTED[0], "unit": "tokens", "sum": {"dataPoints": []}}),
+            ),
+        ),
+        (
+            "metric description",
+            lambda: (
+                "metrics",
+                metrics_doc(
+                    {
+                        "name": "claude_code.token.usage",
+                        "description": PLANTED[3],
+                        "sum": {"dataPoints": []},
+                    }
+                ),
+            ),
+        ),
+        (
+            "log body",
+            lambda: (
+                "logs",
+                logs_doc(
+                    [
+                        {
+                            "body": {
+                                "kvlistValue": {
+                                    "values": [
+                                        {"key": "prompt", "value": {"stringValue": PLANTED[0]}}
+                                    ]
+                                }
+                            },
+                            "attributes": [],
+                        }
+                    ]
+                ),
+            ),
+        ),
+        (
+            "log body",
+            lambda: ("logs", logs_doc([{"body": {"stringValue": PLANTED[0]}, "attributes": []}])),
+        ),
+        (
+            "log field",
+            lambda: (
+                "logs",
+                logs_doc(
+                    [
+                        {
+                            "body": {"stringValue": "claude_code.x"},
+                            "severityText": PLANTED[0],
+                            "attributes": [],
+                        }
+                    ]
+                ),
+            ),
+        ),
+        (
+            "log attribute value",
+            lambda: (
+                "logs",
+                logs_doc(
+                    [
+                        {
+                            "body": {"stringValue": "claude_code.x"},
+                            "attributes": attrs(model=PLANTED[0] + " " + PLANTED[1]),
+                        }
+                    ]
+                ),
+            ),
+        ),
     ],
 )
 def test_m1_each_other_field_and_each_value_is_checked(tmp_path, where, build):
@@ -422,36 +597,56 @@ def test_m1_each_other_field_and_each_value_is_checked(tmp_path, where, build):
 
 def test_m1_the_crafted_run_of_the_review_is_refused_with_every_location_named(tmp_path):
     spans = [
-        {**span("a" * 16, PLANTED[0], tool_name=PLANTED[0]),
-         "status": {"message": PLANTED[0]},
-         "events": [{"name": PLANTED[0]}],
-         "links": [{"attributes": attrs(**{PLANTED[3]: "x"})}]}
+        {
+            **span("a" * 16, PLANTED[0], tool_name=PLANTED[0]),
+            "status": {"message": PLANTED[0]},
+            "events": [{"name": PLANTED[0]}],
+            "links": [{"attributes": attrs(**{PLANTED[3]: "x"})}],
+        }
     ]
     run = run_of(
         tmp_path / "r",
         traces=traces_doc(spans, scope=ok_scope(attributes=attrs(user__email=PLANTED[1]))),
-        metrics=metrics_doc({"name": "claude_code.token.usage", "unit": "tokens",
-                             "summary": {"dataPoints": [{"attributes": attrs(organization__id="o")}]}}),
+        metrics=metrics_doc(
+            {
+                "name": "claude_code.token.usage",
+                "unit": "tokens",
+                "summary": {"dataPoints": [{"attributes": attrs(organization__id="o")}]},
+            }
+        ),
         logs=logs_doc([{"body": {"kvlistValue": {"values": []}}, "attributes": []}]),
     )
     done = subprocess.run(
         [sys.executable, "-I", SCRIPT, "scan", str(run)], capture_output=True, text=True
     )
     assert done.returncode == 1
-    for where in ("scope attribute", "span name", "span status", "span event name",
-                  "span link attribute", "span attribute value", "datapoint attribute",
-                  "log body"):
+    for where in (
+        "scope attribute",
+        "span name",
+        "span status",
+        "span event name",
+        "span link attribute",
+        "span attribute value",
+        "datapoint attribute",
+        "log body",
+    ):
         assert where in done.stdout, where
 
 
 def test_m2_scan_never_prints_text_the_agent_chose(tmp_path):
     spans = [
-        {**span("a" * 16, "NAME\n::warning title=Injected::" + PLANTED[0], tool_name=PLANTED[0]),
-         "links": [{"attributes": attrs(**{PLANTED[3]: "x", "KEY\n::error::x": "y"})}]}
+        {
+            **span("a" * 16, "NAME\n::warning title=Injected::" + PLANTED[0], tool_name=PLANTED[0]),
+            "links": [{"attributes": attrs(**{PLANTED[3]: "x", "KEY\n::error::x": "y"})}],
+        }
     ]
-    run = run_of(tmp_path / "r", traces=traces_doc(spans),
-                 logs=logs_doc([{"body": {"stringValue": "claude_code.x"},
-                                 "attributes": attrs(**{PLANTED[1]: "v"})}]))
+    run = run_of(
+        tmp_path / "r",
+        traces=traces_doc(spans),
+        logs=logs_doc(
+            [{"body": {"stringValue": "claude_code.x"}, "attributes": attrs(**{PLANTED[1]: "v"})}]
+        ),
+    )
     done = subprocess.run(
         [sys.executable, "-I", SCRIPT, "scan", str(run)], capture_output=True, text=True
     )
@@ -490,8 +685,21 @@ def test_m1_every_allowed_key_has_a_value_rule_and_the_other_way_round():
 def test_m2_a_file_that_cannot_be_read_does_not_echo_what_it_held(tmp_path):
     run = tmp_path / "r"
     run.mkdir()
-    bad = json.dumps({"resourceSpans": [{"scopeSpans": [{"spans": [
-        {"name": "x", "startTimeUnixNano": "NOT-A-NUMBER-" + PLANTED[0]}]}]}]})
+    bad = json.dumps(
+        {
+            "resourceSpans": [
+                {
+                    "scopeSpans": [
+                        {
+                            "spans": [
+                                {"name": "x", "startTimeUnixNano": "NOT-A-NUMBER-" + PLANTED[0]}
+                            ]
+                        }
+                    ]
+                }
+            ]
+        }
+    )
     (run / "traces.jsonl").write_text(bad + "\n")
     for command in ("trace", "summary", "scan"):
         done = subprocess.run(

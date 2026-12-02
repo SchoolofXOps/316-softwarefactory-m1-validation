@@ -64,10 +64,11 @@ def stub():
 
 # A stub that prints only what the prompt script prints and exits with the script's status, so a
 # test can make the "CLI" end with an error result, or exit non-zero after a success result.
-RAW_STUB = STUB.replace(
-    "'sh -s' \\\n  'echo \"{{\\\"type\\\":\\\"result\\\",\\\"subtype\\\":\\\"success\\\",\\\"is_error\\\":false,\\\"session_id\\\":\\\"made-up-session\\\"}}\"'",
-    "'exec sh -s'",
+_SUCCESS_TAIL = (
+    '\'echo "{{\\"type\\":\\"result\\",\\"subtype\\":\\"success\\",'
+    '\\"is_error\\":false,\\"session_id\\":\\"made-up-session\\"}}"\''
 )
+RAW_STUB = STUB.replace("'sh -s' \\\n  " + _SUCCESS_TAIL, "'exec sh -s'")
 
 
 @pytest.fixture(scope="module")
@@ -433,7 +434,7 @@ def test_h1_a_clean_exit_with_a_final_success_result_is_still_exit_0(rawstub, na
 def test_h1_a_nan_line_in_the_stream_still_stops_the_run_at_the_ceiling(stub, name, tmp_path):
     nan = (
         "printf '%s\\n' "
-        "'{\"type\":\"assistant\",\"message\":{\"id\":\"msg_f\",\"usage\":{\"input_tokens\":NaN}}}'"
+        '\'{"type":"assistant","message":{"id":"msg_f","usage":{"input_tokens":NaN}}}\''
     )
     script = "\n".join([assistant(1, tokens=900), nan, "sleep 90"])
     done, out, took = agent(stub, name, tmp_path, script, "--ceiling", "1500")
@@ -509,7 +510,10 @@ def test_m1_the_collector_withholds_free_text_and_wrong_shaped_values_and_scan_a
     done, out, _ = agent(stub, name, tmp_path, SEND_CRAFTED, "--telemetry")
     assert done.returncode == 0, done.stderr
     assert "[200, 200, 200]" in (out / "agent.patch").read_text()
-    files = {f: (out / "telemetry" / f).read_text() for f in ("traces.jsonl", "metrics.jsonl", "logs.jsonl")}
+    files = {
+        f: (out / "telemetry" / f).read_text()
+        for f in ("traces.jsonl", "metrics.jsonl", "logs.jsonl")
+    }
     everything = "".join(files.values())
     assert "MADE-UP-FREE-TEXT" not in everything and "aGVsbG8" not in everything
     assert "user.email" not in everything and "session.id" not in everything

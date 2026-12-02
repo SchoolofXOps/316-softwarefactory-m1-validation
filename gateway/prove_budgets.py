@@ -104,7 +104,7 @@ KEY_SHAPE = re.compile(r"\(?\bsk-[A-Za-z0-9_-]{16,}\)?|[0-9a-f]{32,}")
 
 
 def redact(text):
-    """A key's shape becomes [key]. Anchored at a word start, so `task-7` and `--task-ceiling` stay."""
+    """A key's shape becomes [key], anchored at a word start: `task-7` and `--task-ceiling` stay."""
     return KEY_SHAPE.sub("[key]", text)
 
 
@@ -160,11 +160,15 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--run-budget", type=float, default=0.05)
     parser.add_argument("--daily-cap", type=float, default=0.08)
-    parser.add_argument("--check-cost", action="store_true",
-                        help="only check that the model is priced, then exit (0 priced, 2 not)")
+    parser.add_argument(
+        "--check-cost",
+        action="store_true",
+        help="only check that the model is priced, then exit (0 priced, 2 not)",
+    )
     parser.add_argument("--out")
-    parser.add_argument("--settle", type=int, default=120,
-                        help="seconds to wait for the spend log to be written")
+    parser.add_argument(
+        "--settle", type=int, default=120, help="seconds to wait for the spend log to be written"
+    )
     args = parser.parse_args(argv)
     master = os.environ.get("LITELLM_MASTER_KEY", "")
     if not master:

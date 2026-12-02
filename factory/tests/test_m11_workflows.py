@@ -236,9 +236,17 @@ def test_l8_the_wip_job_is_a_reviewed_entry_so_removing_the_controls_is_a_findin
     assert "steps.controls.outputs.stopped" in text
     (copy / "implementer.yml").write_text(text.replace("steps.controls.outputs.stopped", "'false'"))
     done = subprocess.run(
-        [sys.executable, str(ROOT / "factory/permissions_check.py"), "--workflows", str(copy),
-         "--allowlist", str(allowlist)],
-        capture_output=True, text=True, cwd=ROOT,
+        [
+            sys.executable,
+            str(ROOT / "factory/permissions_check.py"),
+            "--workflows",
+            str(copy),
+            "--allowlist",
+            str(allowlist),
+        ],
+        capture_output=True,
+        text=True,
+        cwd=ROOT,
     )
     assert done.returncode == 1
     assert "implementer.yml / wip: changed since a person reviewed it" in done.stdout

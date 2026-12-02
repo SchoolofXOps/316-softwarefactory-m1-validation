@@ -126,7 +126,11 @@ def read_stream(path):
     for message in messages:
         body = message.get("message") if isinstance(message.get("message"), dict) else {}
         if message.get("type") == "assistant":
-            if isinstance(body.get("id"), str) and body["id"] and isinstance(body.get("usage"), dict):
+            if (
+                isinstance(body.get("id"), str)
+                and body["id"]
+                and isinstance(body.get("usage"), dict)
+            ):
                 # Per response id the largest value of each field: a repeat can only raise it.
                 usage[body["id"]] = run_state.merge_usage(usage.get(body["id"]), body["usage"])
             for block in body.get("content") or []:

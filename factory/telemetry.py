@@ -207,9 +207,7 @@ def _documents(path):
 def read_docs(folder):
     """(signal, document) for every line of the three files. Unreadable lines are an error."""
     folder = Path(folder)
-    return [
-        (signal, doc) for signal in SIGNALS for doc in _documents(folder / f"{signal}.jsonl")
-    ]
+    return [(signal, doc) for signal in SIGNALS for doc in _documents(folder / f"{signal}.jsonl")]
 
 
 def load(folder):
@@ -231,7 +229,7 @@ def load(folder):
                             "end": int(s.get("endTimeUnixNano") or 0),
                             "attributes": attrs(s.get("attributes")),
                             "links": [attrs(k.get("attributes")) for k in s.get("links", [])],
-                        "events": [
+                            "events": [
                                 {"name": e.get("name"), "attributes": attrs(e.get("attributes"))}
                                 for e in s.get("events", [])
                             ],
@@ -297,7 +295,14 @@ DESCRIPTIONS = (
 UNITS = ("USD", "s", "ms", "tokens", "1", "By")
 SEVERITIES = ("", "TRACE", "DEBUG", "INFO", "WARN", "ERROR", "FATAL")
 STOP_REASONS = ("end_turn", "tool_use", "max_tokens", "stop_sequence", "pause_turn", "refusal")
-SPAN_TYPES = ("interaction", "llm_request", "tool", "tool.blocked_on_user", "tool.execution", "hook")
+SPAN_TYPES = (
+    "interaction",
+    "llm_request",
+    "tool",
+    "tool.blocked_on_user",
+    "tool.execution",
+    "hook",
+)
 
 
 def _count(value):
@@ -328,8 +333,9 @@ def _one_of(*words):
     return lambda v: isinstance(v, str) and v in words
 
 
-# The shape each allowed attribute's value may have, as data: the scan builds its checks from it, and
-# collector_statements() builds the collector's rules from the same table, so the two cannot drift.
+# The shape each allowed attribute's value may have, as data: the scan builds its checks from it,
+# and collector_statements() builds the collector's rules from the same table, so the two cannot
+# drift apart.
 #   ("count",)  a whole number 0..10^12, as a number or a string of digits
 #   ("flag",)   true or false, as a boolean or a string
 #   ("money",)  a finite number 0..10^9
@@ -509,7 +515,8 @@ def collector_rules():
             },
             {
                 "context": "datapoint",
-                "statements": collector_statements("datapoint") + ["set(exemplars, nil) where metric.type != METRIC_DATA_TYPE_SUMMARY"],
+                "statements": collector_statements("datapoint")
+                + ["set(exemplars, nil) where metric.type != METRIC_DATA_TYPE_SUMMARY"],
             },
         ],
     }
@@ -534,7 +541,7 @@ def _plain(value):
     """The Python value of an OTLP typed value, or the marker for anything that is not one."""
     if not isinstance(value, dict) or len(value) != 1:
         return _BAD
-    (kind, inner), = value.items()
+    ((kind, inner),) = value.items()
     if kind not in TYPED:
         return _BAD
     if kind == "intValue" and isinstance(inner, str) and re.fullmatch(r"-?[0-9]{1,19}", inner):
@@ -778,14 +785,11 @@ _SPAN = _object(
 
 
 def _body(found, value):
-    ok = (
-        value is None
-        or (
-            isinstance(value, dict)
-            and set(value) == {"stringValue"}
-            and isinstance(value["stringValue"], str)
-            and (value["stringValue"] == "" or EVENT_BODY.fullmatch(value["stringValue"]))
-        )
+    ok = value is None or (
+        isinstance(value, dict)
+        and set(value) == {"stringValue"}
+        and isinstance(value["stringValue"], str)
+        and (value["stringValue"] == "" or EVENT_BODY.fullmatch(value["stringValue"]))
     )
     if not ok:
         found.add("log body", "value")
@@ -796,8 +800,12 @@ _LOG = _object(
     {
         "timeUnixNano": _field("log field", _time),
         "observedTimeUnixNano": _field("log field", _time),
-        "severityNumber": _field("log field", lambda v: _small(v) or isinstance(v, str) and
-                                 re.fullmatch(r"[A-Z0-9_]{1,40}", v) is not None),
+        "severityNumber": _field(
+            "log field",
+            lambda v: (
+                _small(v) or isinstance(v, str) and re.fullmatch(r"[A-Z0-9_]{1,40}", v) is not None
+            ),
+        ),
         "severityText": _field("log field", _one_of(*SEVERITIES)),
         "body": _body,
         "attributes": _attributes("log", "log"),

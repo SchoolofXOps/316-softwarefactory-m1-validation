@@ -318,15 +318,11 @@ def test_append_writes_one_record_per_call_from_the_execution_file(tmp_path):
 # The stream is written inside the container, so every number in it can be forged. A forged number
 # may raise the count or stop the run. It must never lower the count or switch a ceiling off.
 
-NAN_LINE = (
-    '{"type":"assistant","message":{"id":"msg_forged","usage":{"input_tokens":NaN}}}\n'
-)
+NAN_LINE = '{"type":"assistant","message":{"id":"msg_forged","usage":{"input_tokens":NaN}}}\n'
 
 
 def test_h1a_a_nan_line_does_not_switch_the_ceiling_off(tmp_path):
-    stream = write_stream(
-        tmp_path / "s.jsonl", [assistant("a"), assistant("b")], tail=NAN_LINE
-    )
+    stream = write_stream(tmp_path / "s.jsonl", [assistant("a"), assistant("b")], tail=NAN_LINE)
     verdict = stop_controls.check(stream, ceiling=2000)
     assert verdict["stop"] is True
     assert verdict["control"] == "usage_ceiling"
@@ -337,9 +333,7 @@ def test_h1a_a_nan_line_does_not_switch_the_ceiling_off(tmp_path):
 
 def test_h1a_infinity_and_huge_values_stop_the_run_when_a_ceiling_is_set(tmp_path):
     for bad in ("Infinity", "-Infinity", "1e999", str(10**30)):
-        text = (
-            '{"type":"assistant","message":{"id":"msg_x","usage":{"output_tokens":%s}}}\n' % bad
-        )
+        text = '{"type":"assistant","message":{"id":"msg_x","usage":{"output_tokens":%s}}}\n' % bad
         stream = tmp_path / f"s-{abs(hash(bad))}.jsonl"
         stream.write_text(json.dumps(assistant("a")) + "\n" + text)
         assert stop_controls.check(stream, ceiling=10**12)["stop"] is True, bad
@@ -396,7 +390,7 @@ def test_h1d_a_result_with_nan_is_recorded_strictly_and_refused_by_the_task_ceil
 
 
 def test_h1d_a_ledger_with_a_non_finite_or_negative_total_is_unreadable(tmp_path):
-    for bad in ('NaN', '-5', '1.5', '"9"'):
+    for bad in ("NaN", "-5", "1.5", '"9"'):
         ledger = tmp_path / "l.jsonl"
         ledger.write_text('{"task":"7","exit_code":0,"tokens":{"total":%s}}\n' % bad)
         verdict = stop_controls.preflight("7", ledger=str(ledger), task_ceiling=1000)
@@ -437,9 +431,7 @@ def test_h1e_append_falls_back_to_host_known_values_when_the_record_cannot_be_bu
 
 def test_h1e_a_failed_call_with_unknown_tokens_counts_against_the_task_ceiling(tmp_path):
     ledger = tmp_path / "ledger.jsonl"
-    ledger.write_text(
-        '{"task":"7","exit_code":1,"tokens":null,"record_error":true}\n'
-    )
+    ledger.write_text('{"task":"7","exit_code":1,"tokens":null,"record_error":true}\n')
     verdict = stop_controls.preflight("7", ledger=str(ledger), task_ceiling=1000)
     assert verdict["ok"] is False and verdict["control"] == "usage_ceiling"
     # with no task ceiling there is nothing to enforce

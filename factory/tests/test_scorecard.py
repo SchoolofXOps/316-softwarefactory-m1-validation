@@ -365,4 +365,7 @@ def test_l7_the_forged_pull_request_leaves_the_factory_numbers_unchanged(monkeyp
     for name in ("gate_first_pass_yield", "lead_time_hours", "usage_per_merged_pr"):
         assert alone[name] == both[name], name
     assert alone["review_wait_hours"]["factory"] == both["review_wait_hours"]["factory"]
-    assert alone["rework_rounds"]["by_group"]["factory"] == both["rework_rounds"]["by_group"]["factory"]
+    assert (
+        alone["rework_rounds"]["by_group"]["factory"]
+        == both["rework_rounds"]["by_group"]["factory"]
+    )
