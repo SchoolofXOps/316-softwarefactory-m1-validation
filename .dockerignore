@@ -1,14 +1,10 @@
-# An allow-list. Everything is left out of the build context, then the files the Dockerfile copies
-# are let back in. A later `COPY . .` would still not ship .env, .git, .factory-run, factory/,
-# deploy/, cluster/ or the tests. Add a line here when the Dockerfile copies something new
-# (a test checks that the two agree).
-*
-!pyproject.toml
-!uv.lock
-!app/
-
-# inside app/: compiled files and local databases stay out
-**/__pycache__
-**/*.pyc
-**/*.db
-**/*.db-*
+.venv/
+__pycache__/
+*.pyc
+*.db
+*.db-*
+.pytest_cache/
+.ruff_cache/
+tests/
+scripts/
+.git/
