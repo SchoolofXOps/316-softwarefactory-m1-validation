@@ -61,6 +61,39 @@ def wait_ready(key, seconds=180):
     return False
 
 
+def priced(master, model="factory-model"):
+    """True only if the gateway shows a price above zero for both input and output tokens of the
+    model the agent will use. A model the price list does not know is priced at zero, so no budget
+    would ever trip: the controls are off, and this answers False (fail closed) for anything that
+    is not a plain positive number, a missing model, an error or an answer in another shape."""
+    try:
+        status, info = call("GET", "/model/info", master)
+    except (OSError, ValueError):
+        return False
+    rows = info.get("data") if status == 200 and isinstance(info, dict) else None
+    if not isinstance(rows, list):
+        return False
+    found = [r for r in rows if isinstance(r, dict) and r.get("model_name") == model]
+    if not found:
+        return False
+
+    def positive(value):
+        return type(value) in (int, float) and 0 < value < 1
+
+    return all(
+        positive((r.get("model_info") or {}).get("input_cost_per_token"))
+        and positive((r.get("model_info") or {}).get("output_cost_per_token"))
+        for r in found
+    )
+
+
+NOT_PRICED = (
+    "the gateway shows no price above zero for the model, so no budget could ever trip. "
+    "Add input_cost_per_token and output_cost_per_token under model_info in the config "
+    "(see gateway/README.md), then restart the gateway."
+)
+
+
 def message(key, tag):
     body = {"model": "factory-model", "max_tokens": 64,
             "messages": [{"role": "user", "content": "Say hello."}]}  # fmt: skip
@@ -78,7 +111,8 @@ def error_words(detail):
 
 
 def spend_of_key(master, key):
-    status, info = call("GET", f"/key/info?key={key}", master)
+    # The key is the bearer token of the request: it never goes into a URL (access logs keep URLs).
+    status, info = call("GET", "/key/info", key)
     return (info.get("info") or {}).get("spend") if status == 200 else None
 
 
@@ -118,6 +152,8 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--run-budget", type=float, default=0.05)
     parser.add_argument("--daily-cap", type=float, default=0.08)
+    parser.add_argument("--check-cost", action="store_true",
+                        help="only check that the model is priced, then exit (0 priced, 2 not)")
     parser.add_argument("--out")
     parser.add_argument("--settle", type=int, default=120,
                         help="seconds to wait for the spend log to be written")
@@ -129,6 +165,13 @@ def main(argv=None):
     if not wait_ready(master):
         print("prove_budgets: the gateway did not answer", file=sys.stderr)
         return 2
+
+    if not priced(master):
+        print(f"prove_budgets: {NOT_PRICED}", file=sys.stderr)
+        return 2
+    if args.check_cost:
+        print("prove_budgets: the model is priced")
+        return 0
 
     stamp = str(int(time.time()))
     status, team = call("POST", "/team/new", master, {

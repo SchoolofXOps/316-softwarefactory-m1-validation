@@ -11,7 +11,8 @@
 #                                 the model id you want. See README.md.
 #
 # Only the proxy is published, on 127.0.0.1:4000. The database and the stub are on an internal
-# network with no route out. Every image is pinned by digest.
+# network with no route out. The agent container joins a third internal network (`agent`) with the
+# proxy and nothing else. Every image is pinned by digest.
 name: factory-gateway
 
 services:
@@ -32,7 +33,7 @@ services:
     mem_limit: 1g
     ports:
       - "127.0.0.1:4000:4000"
-    networks: [inside, outside]
+    networks: [inside, outside, agent]
     depends_on: [db]
 
   db:
@@ -69,3 +70,7 @@ networks:
   inside:
     internal: true
   outside: {}
+  # The agent's container joins this one only. The proxy is the only other thing on it, so the
+  # agent cannot reach the database or the stub.
+  agent:
+    internal: true
