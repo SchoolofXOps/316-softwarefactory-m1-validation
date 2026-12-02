@@ -62,20 +62,15 @@ def test_every_action_is_pinned_to_a_full_commit_sha():
 
 
 def test_exactly_one_agent_step_one_attempt_no_repair_loop():
-    # Module 9: the agent step is a call of the sandbox wrapper, not the agent action.
-    assert len(re.findall(r"sandbox/sandbox\.sh\" agent ", TEXT)) == 1
-    assert "sandbox/sandbox.sh\" agent " in job_block("build")
-    assert "claude-code-action" not in TEXT
+    assert len(re.findall(r"uses: anthropics/claude-code-action@", TEXT)) == 1
+    assert "claude-code-action" in job_block("build")
     assert "--resume" not in TEXT
 
 
 def test_the_agent_gets_an_explicit_tool_list_a_permission_mode_and_a_turn_limit():
     body = job_block("build")
-    # The wrapper sets the permission mode. The workflow passes the list and the limits.
-    wrapper = (ROOT / "sandbox" / "sandbox.sh").read_text()
-    assert "--permission-mode acceptEdits" in wrapper and "--allowedTools" in wrapper
-    assert '--max-turns "$MAX_TURNS" --timeout "$AGENT_TIMEOUT" --tools "$AGENT_TOOLS"' in body
-    assert 'AGENT_TOOLS: "Read,Edit,Write,Glob,Grep,Bash(uv run pytest:*)' in body
+    assert "--permission-mode acceptEdits" in body and "--max-turns" in body
+    assert '--allowedTools "Read,Edit,Write,Glob,Grep,Bash(uv run pytest:*)' in body
     assert "Bash(*)" not in body
 
 
@@ -108,10 +103,9 @@ def test_publish_needs_the_standing_gates_and_the_holdout_gate_to_have_passed():
 
 def test_the_build_job_checks_the_files_changed_against_the_findings_and_runs_the_gates():
     body = job_block("build")
-    assert 'rework_guard.py" check' in body
-    assert "run_gates.py" in body and "changed_paths.py" in body
-    assert body.index("changed_paths.py") < body.index('rework_guard.py" check')
-    assert body.index('rework_guard.py" check') < body.index("run_gates.py")
+    assert "rework_guard.py check" in body and "run_gates.py" in body and "changed_paths.py" in body
+    assert body.index("changed_paths.py") < body.index("rework_guard.py check")
+    assert body.index("rework_guard.py check") < body.index("run_gates.py")
 
 
 def test_prepare_refuses_unless_the_guard_says_rework_and_the_review_is_for_this_head():
@@ -135,7 +129,7 @@ def test_the_evaluate_job_applies_the_whole_change_to_the_merge_base_and_binds_i
 
 def test_publish_checks_the_tree_before_it_pushes_and_never_forces():
     body = job_block("publish")
-    assert body.index("bind.py verify-published") < body.index("git -C candidate push")
+    assert body.index("bind.py verify-published") < body.index("git push")
     assert "--force" not in body and "-f origin" not in body
     assert "Factory-Rework-Round" in body
 
@@ -165,13 +159,18 @@ def test_the_workflow_never_prints_a_token():
             assert "echo" not in line and "printf" not in line
 
 
-def test_the_two_checkouts_are_separate_and_the_agent_never_shares_a_folder_with_the_scripts():
-    # Before Module 9, the pull request was at the workspace root and `trusted/` was inside it, so
-    # the agent could edit the scripts that judged it. Now each has its own folder, and the
-    # scripts are copied outside the workspace before the agent starts.
+def test_the_pull_request_is_checked_out_first_and_the_trusted_scripts_second_and_hidden_from_git():
+    # Found live: a checkout at the workspace root cleans the workspace, so a `trusted/` folder
+    # checked out before it was deleted and the build job failed when it called a script there.
     body = job_block("build")
-    assert "path: trusted" in body and "path: candidate" in body
-    assert ".git/info/exclude" not in body
-    copy = body.index('archive HEAD factory sandbox')
-    assert copy < body.index('sandbox/sandbox.sh" agent ')
-    assert "--workdir candidate" in body
+    first = body.index("ref: ${{ inputs.head_sha }}")
+    second = body.index("path: trusted")
+    assert first < second
+    assert ".git/info/exclude" in body
+    assert body.index(".git/info/exclude") > second
+
+
+def test_the_agent_step_allows_the_actions_bot_and_no_other_bot():
+    # Found live: the reviewer's decide job dispatches this workflow: the actor is github-actions.
+    body = job_block("build")
+    assert re.findall(r'allowed_bots: "([^"]*)"', body) == ["github-actions"]

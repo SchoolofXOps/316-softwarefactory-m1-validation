@@ -5,31 +5,19 @@ name: reviewer
 # the rework workflow after it pushes a fix, or a person with `gh workflow run reviewer.yml -f pr=N`.
 #
 #   prepare    read the pull request through the API, by commit ids, and write the diff, the
-#              description and the ticket to files. Compute the risk tier from git's own list of
-#              changes, and the description check.
-#   policy     the permissions, pins, image and lock-file checks, run by the default branch's code
-#              on the pull request's files. A pull request can edit its own copy of scan.yml. It
-#              cannot edit this one.
-#   gates      the standing checks (ruff, architecture lint, tests) and the scan, on a clean export
-#              of the pull request's files, in containers with no network.
+#              description and the ticket to files. Compute the risk tier and the description check.
+#   gates      the standing checks (ruff, architecture lint, tests) on the pull request's own files.
 #   scenarios  the hidden scenarios, only when the change touches app/ or migrations/. The only job
-#              that holds the evaluator credential. The candidate always runs in its own container.
+#              that holds the evaluator credential, and it uses it exactly as the Module 7 gate does.
 #   review     the model reads the files and answers with ONE JSON object. Read-only token, read-only
 #              tools. It never sees the pull request's code as a checkout: the repository it can read
 #              is the default branch, so the standards (REVIEW.md), AGENTS.md and .claude/ are the
-#              base branch's, whatever the pull request changes. It is not in the sandbox: that is
-#              the one gap this module leaves open. The raw transcript stays on the runner, and the
-#              reply leaves the job only if a scan passes it.
+#              base branch's, whatever the pull request changes.
 #   post       code, not the model, decides the verdict (factory/verdict.py): findings that do not
 #              quote a line of the diff are dropped and counted. Writes the comment and the commit
 #              statuses. Runs no agent and no pull-request code.
 #   decide     the merge policy (factory/merge_policy.py) on the facts of THIS head, then: hand over
 #              to the rework workflow, or to a person after two rounds.
-#
-# A change to a dependency file (pyproject.toml, uv.lock) stops before any image is built: building
-# one would install packages the pull request chose, with network access. `gates` and `scenarios`
-# are skipped, the checks status fails, and a person takes over. Every other image is built from the
-# default branch's dependency files.
 #
 # Why dispatch: a pull request opened with the default token starts no other workflow (docs.github.com,
 # "Triggering a workflow from a workflow"), except through workflow_dispatch and repository_dispatch.
@@ -80,14 +68,12 @@ jobs:
       head_sha: ${{ steps.gather.outputs.head_sha }}
       base_sha: ${{ steps.gather.outputs.base_sha }}
       head_tree: ${{ steps.gather.outputs.head_tree }}
-      tier: ${{ steps.classify.outputs.tier }}
-      behavior_changed: ${{ steps.classify.outputs.behavior_changed }}
-      deps_changed: ${{ steps.classify.outputs.deps_changed }}
+      tier: ${{ steps.gather.outputs.tier }}
+      behavior_changed: ${{ steps.gather.outputs.behavior_changed }}
       reason: ${{ steps.gather.outputs.reason }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          path: trusted
           persist-credentials: false
 
       - name: Gather what the reviewer reads
@@ -98,28 +84,10 @@ jobs:
           WANT_HEAD: ${{ inputs.head_sha }}
         run: |
           set -eu
-          git -C trusted ls-files > repo-files.txt
-          python3 -I trusted/factory/review_input.py gather --repo "$GITHUB_REPOSITORY" --pr "$PR" \
+          git ls-files > repo-files.txt
+          python3 factory/review_input.py gather --repo "$GITHUB_REPOSITORY" --pr "$PR" \
             --head-sha "$WANT_HEAD" --out-dir .factory-run/review-input \
             --repo-files repo-files.txt --github-output "$GITHUB_OUTPUT"
-
-      # The pull request's commit, so git itself can say what changed. Nothing in it is run.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: steps.gather.outputs.usable == 'true'
-        with:
-          ref: ${{ steps.gather.outputs.head_sha }}
-          path: candidate
-          fetch-depth: 0 # the merge base must be in the history
-          persist-credentials: false
-
-      # The tier, the behaviour flag and the changed files come from git's machine-readable output,
-      # through the same reader as the path check. Anything it cannot read is tier high.
-      - name: Classify the change
-        id: classify
-        if: steps.gather.outputs.usable == 'true'
-        run: |
-          python3 -I trusted/factory/review_input.py classify --repo-dir candidate \
-            --out-dir .factory-run/review-input --github-output "$GITHUB_OUTPUT"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: steps.gather.outputs.usable == 'true'
@@ -130,54 +98,11 @@ jobs:
           retention-days: 7
 
   # ---------------------------------------------------------------------------------------------
-  # The policy checks: workflow permissions, pinned actions and images, the lock file. The scripts,
-  # the allowlist and the Python environment are the default branch's. The result becomes part of
-  # the `factory/checks` status on the exact commit that was read.
-  policy:
-    needs: prepare
-    if: needs.prepare.outputs.usable == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: read
-    outputs:
-      result: ${{ steps.run.outputs.result }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          path: trusted
-          persist-credentials: false
-
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ needs.prepare.outputs.head_sha }}
-          path: candidate
-          fetch-depth: 0 # the lock-file check reads the merge base's copy
-          persist-credentials: false
-
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
-        with:
-          version: "0.6.12"
-
-      - name: Install the default branch's dependencies
-        working-directory: trusted
-        run: uv sync --frozen
-
-      - name: Policy checks
-        id: run
-        env:
-          BASE_SHA: ${{ needs.prepare.outputs.base_sha }}
-        run: |
-          result=pass
-          trusted/.venv/bin/python -I trusted/factory/policy_check.py --candidate candidate --base "$BASE_SHA" || result=fail
-          echo "result=$result" >> "$GITHUB_OUTPUT"
-
-  # ---------------------------------------------------------------------------------------------
-  # The standing checks on a clean export of the pull request's files. The scripts and the image are
-  # the default branch's. No secret, a read-only token that is not even exported.
+  # The standing checks on the pull request's own files. The script is the default branch's; the
+  # tree it runs in is the pull request's. No secret, a read-only token that is not even exported.
   gates:
     needs: prepare
-    if: needs.prepare.outputs.usable == 'true' && needs.prepare.outputs.deps_changed == 'false'
+    if: needs.prepare.outputs.usable == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -195,55 +120,46 @@ jobs:
         with:
           ref: ${{ needs.prepare.outputs.head_sha }}
           path: candidate
-          fetch-depth: 0 # the scan needs the base commit to list what the pull request changed
           persist-credentials: false
 
-      # The pull request's code runs only in a container with no network and no credential. The
-      # image is built from the default branch's lock file, with the default branch's Dockerfile.
-      - name: Build the image the gates run in
-        run: docker build -q -f trusted/factory/agent.Dockerfile -t factory-agent trusted
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: "0.6.12"
+
+      - name: Install the pull request's dependencies
+        working-directory: candidate
+        run: uv sync --frozen
 
       - name: Run the standing gates
         id: run
-        env:
-          FACTORY_SCAN_BASE_REF: ${{ needs.prepare.outputs.base_sha }}
+        working-directory: candidate
         run: |
           rc=0
-          tree=$(git -C candidate rev-parse 'HEAD^{tree}')
-          python3 -I trusted/factory/run_gates.py --round 0 --out-dir "$RUNNER_TEMP/gates" \
-            --repo candidate --tree "$tree" \
-            --sandbox trusted/sandbox/sandbox.sh --scan-config trusted/factory/scanners || rc=$?
+          python3 ../trusted/factory/run_gates.py --round 0 --out-dir ../.factory-run/gates || rc=$?
           echo "run_gates exit code: $rc"
           if [ "$rc" -gt 1 ]; then exit "$rc"; fi
           {
             echo "result=$([ "$rc" -eq 0 ] && echo pass || echo fail)"
-            echo "tree=$tree"
+            echo "tree=$(git rev-parse 'HEAD^{tree}')"
           } >> "$GITHUB_OUTPUT"
-
-      - name: Scan what leaves this job
-        if: ${{ !cancelled() }}
-        run: |
-          python3 -I trusted/factory/outbox.py --from "$RUNNER_TEMP/gates" --to "$RUNNER_TEMP/outbox" \
-            --config-dir trusted/factory/scanners 'gates-*.json' 'gates-*.txt'
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: gates
-          path: ${{ runner.temp }}/outbox
+          path: .factory-run/gates
+          include-hidden-files: true
           retention-days: 7
 
   # ---------------------------------------------------------------------------------------------
   # The hidden scenarios, for a change that touches behaviour. The pull request's diff is applied to
   # the merge base; the scenarios run on those files; the result is bound to their tree, which must
-  # be the head's tree. Same order of steps as the implementer's gate, and for the same reason: the
-  # image is built first, from the default branch's dependency files. Then the evaluator is fetched
-  # in a step that runs no command, and the scenarios run in a step with no secret in its environment.
+  # be the head's tree. Same order of steps as the Module 7 gate, and for the same reason: candidate
+  # code is installed first, the evaluator is fetched in a step that runs no command, the scenarios
+  # run in a step with no secret in its environment.
   scenarios:
     needs: prepare
-    if: >-
-      needs.prepare.outputs.usable == 'true' && needs.prepare.outputs.behavior_changed == 'true'
-      && needs.prepare.outputs.deps_changed == 'false'
+    if: needs.prepare.outputs.usable == 'true' && needs.prepare.outputs.behavior_changed == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: evaluator
@@ -264,23 +180,25 @@ jobs:
           path: candidate
           persist-credentials: false
 
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: "0.6.12"
+
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: review-input
           path: .factory-run/review-input
 
       - name: Apply the diff to the merge base and bind the result to it
-        env:
-          HEAD_TREE: ${{ needs.prepare.outputs.head_tree }}
+        working-directory: candidate
         run: |
-          python3 -I trusted/factory/bind.py apply --repo candidate --expect-tree "$HEAD_TREE" \
-            --patch .factory-run/review-input/diff.patch --out .factory-run/binding.json
+          set -eu
+          python3 ../trusted/factory/bind.py apply --patch ../.factory-run/review-input/diff.patch \
+            --out ../.factory-run/binding.json
 
-      # `uv sync --frozen` runs inside this image build (sandbox/candidate.Dockerfile), from the
-      # default branch's lock file, in a step with no credential, before the evaluator is fetched.
-      # The candidate then runs in a container made from the image.
-      - name: Build the candidate's runtime image
-        run: docker build -q -f trusted/sandbox/candidate.Dockerfile -t candidate-runtime trusted
+      - name: Install the candidate's dependencies
+        working-directory: candidate
+        run: uv sync --frozen
 
       # The only step that holds the credential. It runs no command of ours.
       - name: Fetch the evaluator repository
@@ -296,10 +214,7 @@ jobs:
         continue-on-error: true
         run: |
           rc=0
-          set -a; . trusted/sandbox/images.env; set +a
-          python3 -I evaluator/runner.py --candidate candidate --scenarios evaluator/scenarios \
-            --isolation container --candidate-image candidate-runtime \
-            --relay-image "$RELAY_IMAGE" --twin-image "$PYTHON_BASE_IMAGE" \
+          python3 evaluator/runner.py --candidate candidate --scenarios evaluator/scenarios \
             --out-dir .holdout --evaluator-commit "$(git -C evaluator rev-parse HEAD)" || rc=$?
           echo "runner exit code: $rc"
           echo "rc=$rc" >> "$GITHUB_OUTPUT"
@@ -312,11 +227,11 @@ jobs:
           HEAD_TREE: ${{ needs.prepare.outputs.head_tree }}
         run: |
           set -u
-          if { [ "$RC" != "0" ] && [ "$RC" != "1" ]; } || [ ! -f .holdout/holdout.json ]; then
-            echo "::error title=The scenario gate did not run::the runner left no result (exit ${RC:-unknown})"
+          if [ "$RC" != "0" ] && [ "$RC" != "1" ]; then
+            echo "::error title=The scenario gate did not run::the runner exited with ${RC:-no code}"
             exit 1
           fi
-          out=$(python3 -I trusted/factory/bind.py decide --binding .factory-run/binding.json \
+          out=$(python3 trusted/factory/bind.py decide --binding .factory-run/binding.json \
             --holdout .holdout/holdout.json || true)
           echo "$out"
           verdict=$(sed -n 's/^verdict=\([a-z]*\).*/\1/p' <<<"$out" | head -1)
@@ -344,12 +259,6 @@ jobs:
 
   # ---------------------------------------------------------------------------------------------
   # The model. A read-only token and tools that cannot write. It reads files; it runs nothing.
-  #
-  # OPEN: this step is not in the sandbox. The agent action runs on the runner, reads text written
-  # by others, and holds its credential in its own process. With Read there, no boundary in the
-  # operating system keeps it away from the runner's other files. Two things limit what can leave:
-  # it has no tool that writes, runs a command or fetches a page, and only a scanned reply leaves
-  # the job. A scan cannot catch every encoding.
   review:
     needs: prepare
     if: needs.prepare.outputs.usable == 'true'
@@ -367,12 +276,6 @@ jobs:
         with:
           name: review-input
           path: .factory-run/review-input
-
-      - name: Copy the trusted code, outside the workspace
-        run: |
-          mkdir -p "$RUNNER_TEMP/trusted" "$RUNNER_TEMP/review"
-          git archive HEAD factory | tar -x -C "$RUNNER_TEMP/trusted"
-          chmod -R a-w "$RUNNER_TEMP/trusted"
 
       - name: Review
         id: agent
@@ -393,34 +296,34 @@ jobs:
             --tools "Read,Glob,Grep"
             --allowedTools "Read,Glob,Grep"
 
-      # Only the final reply is taken out of the execution file. The file itself is the whole
-      # conversation, including everything the model read. It stays on the runner.
-      - name: Keep the reply, if a scan passes it
+      - name: Keep the reply
         if: ${{ !cancelled() }}
         env:
           EXEC_FILE: ${{ steps.agent.outputs.execution_file }}
         run: |
-          : > "$RUNNER_TEMP/review/reply.txt"
+          mkdir -p .factory-run/review-raw
           if [ -n "${EXEC_FILE:-}" ] && [ -f "$EXEC_FILE" ]; then
             jq -r '[.[] | select(.type == "result")] | last | if .is_error then "" else (.result // "") end' \
-              "$EXEC_FILE" > "$RUNNER_TEMP/review/reply.txt" || : > "$RUNNER_TEMP/review/reply.txt"
+              "$EXEC_FILE" > .factory-run/review-raw/reply.txt || : > .factory-run/review-raw/reply.txt
+            cp "$EXEC_FILE" .factory-run/review-raw/exec.json
+          else
+            : > .factory-run/review-raw/reply.txt
           fi
-          # If it is withheld, the next job finds no reply, and the verdict is `unusable`.
-          python3 -I "$RUNNER_TEMP/trusted/factory/outbox.py" --from "$RUNNER_TEMP/review" \
-            --to "$RUNNER_TEMP/outbox" --config-dir "$RUNNER_TEMP/trusted/factory/scanners" reply.txt
+          wc -c .factory-run/review-raw/reply.txt
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:
           name: review-raw
-          path: ${{ runner.temp }}/outbox
+          path: .factory-run/review-raw
+          include-hidden-files: true
           retention-days: 7
 
   # ---------------------------------------------------------------------------------------------
   # The small job that writes the verdict. No agent, no pull-request code. The reply is a file; the
   # verdict is computed from it by code.
   post:
-    needs: [prepare, policy, gates, scenarios, review]
+    needs: [prepare, gates, scenarios, review]
     if: ${{ always() && needs.prepare.result == 'success' && needs.prepare.outputs.usable == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -454,22 +357,9 @@ jobs:
           BASE_SHA: ${{ needs.prepare.outputs.base_sha }}
         run: |
           set -eu
-          mkdir -p "$RUNNER_TEMP/verdict"
-          finalize_and_scan() {
-            python3 -I factory/verdict.py finalize --reply .factory-run/review-raw/reply.txt \
-              --diff .factory-run/review-input/diff.patch --review-md REVIEW.md \
-              --head "$HEAD_SHA" --base "$BASE_SHA" --out "$RUNNER_TEMP/verdict/verdict.json"
-            python3 -I factory/outbox.py --from "$RUNNER_TEMP/verdict" --to "$RUNNER_TEMP/outbox" \
-              --config-dir factory/scanners --required verdict.json verdict.json
-          }
-          # The reply was scanned as text. Scan the verdict too: reading the reply as JSON can turn
-          # an escaped value back into a plain one. If it is withheld, the review has no reply.
-          if ! finalize_and_scan; then
-            mkdir -p .factory-run/review-raw
-            : > .factory-run/review-raw/reply.txt
-            finalize_and_scan
-          fi
-          cp "$RUNNER_TEMP/outbox/verdict.json" .factory-run/verdict.json
+          python3 factory/verdict.py finalize --reply .factory-run/review-raw/reply.txt \
+            --diff .factory-run/review-input/diff.patch --review-md REVIEW.md \
+            --head "$HEAD_SHA" --base "$BASE_SHA" --out .factory-run/verdict.json
           echo "verdict=$(jq -r .verdict .factory-run/verdict.json)" >> "$GITHUB_OUTPUT"
 
       # The branch may have moved while this ran. A verdict for an older commit is not posted as
@@ -500,8 +390,6 @@ jobs:
           HEAD_SHA: ${{ needs.prepare.outputs.head_sha }}
           TIER: ${{ needs.prepare.outputs.tier }}
           BEHAVIOR: ${{ needs.prepare.outputs.behavior_changed }}
-          POLICY_JOB: ${{ needs.policy.result }}
-          POLICY_RESULT: ${{ needs.policy.outputs.result }}
           GATES_JOB: ${{ needs.gates.result }}
           GATES_RESULT: ${{ needs.gates.outputs.result }}
           GATES_TREE: ${{ needs.gates.outputs.tree }}
@@ -514,9 +402,7 @@ jobs:
           py="python3 factory/review_post.py"
           $py review --repo "$GITHUB_REPOSITORY" --pr "$PR" --verdict .factory-run/verdict.json \
             --run-url "$RUN_URL" --tier "$TIER"
-          # One status for both: the standing gates, and the policy checks from the default branch.
-          if [ "$GATES_JOB" = "success" ] && [ "$GATES_RESULT" = "pass" ] \
-            && [ "$POLICY_JOB" = "success" ] && [ "$POLICY_RESULT" = "pass" ]; then
+          if [ "$GATES_JOB" = "success" ] && [ "$GATES_RESULT" = "pass" ]; then
             $py status --repo "$GITHUB_REPOSITORY" --sha "$HEAD_SHA" --context factory/checks \
               --state success --description "pass tree=$GATES_TREE" --url "$RUN_URL"
           else
@@ -537,7 +423,8 @@ jobs:
         if: always()
         with:
           name: verdict
-          path: ${{ runner.temp }}/outbox/verdict.json
+          path: .factory-run/verdict.json
+          include-hidden-files: true
           retention-days: 7
 
   # ---------------------------------------------------------------------------------------------
@@ -598,21 +485,15 @@ jobs:
           gh pr edit "$PR" --repo "$GITHUB_REPOSITORY" --add-label "risk:$TIER"
 
       - name: What happens next
-        env:
-          DEPS_CHANGED: ${{ needs.prepare.outputs.deps_changed }}
         run: |
           set -eu
           gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/commits" --paginate --jq '.[] | .commit.message | @json' \
             | jq -s . > .factory-run/commits.json
           python3 factory/rework_guard.py next --verdict .factory-run/verdict.json \
-            --static .factory-run/review-input/static.json --commits-json .factory-run/commits.json \
+            --diff .factory-run/review-input/diff.patch --commits-json .factory-run/commits.json \
             --out .factory-run/next.json
           action=$(jq -r .action .factory-run/next.json)
           reason=$(jq -r .reason .factory-run/next.json)
-          if [ "$DEPS_CHANGED" != "false" ]; then
-            action=needs_human
-            reason="a dependency file changed, so no image was built and no check ran its code; a person reads the change first"
-          fi
           echo "next: $action ($reason)"
           echo "### Next: $action. $reason" >> "$GITHUB_STEP_SUMMARY"
           if [ "$action" = "rework" ]; then

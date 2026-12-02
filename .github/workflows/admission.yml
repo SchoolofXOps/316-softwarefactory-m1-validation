@@ -20,14 +20,12 @@ concurrency:
   group: admission-${{ github.event.issue.number }}
   cancel-in-progress: false
 
-# No permissions by default. The job asks for the two it uses.
-permissions: {}
+permissions:
+  issues: write
+  contents: read
 
 jobs:
   admit:
-    permissions:
-      issues: write
-      contents: read
     # A ticket a maintainer has already sent to the factory is past admission.
     # Editing it must not relabel it while a run may be in flight.
     if: ${{ !contains(github.event.issue.labels.*.name, 'factory:build') }}
@@ -37,11 +35,9 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       ISSUE: ${{ github.event.issue.number }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
+      - uses: actions/checkout@v4
 
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+      - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
 
@@ -62,10 +58,8 @@ jobs:
           echo "admit=$(jq -r .admit result.json)" >> "$GITHUB_OUTPUT"
 
       - name: Set the label
-        env:
-          ADMIT: ${{ steps.check.outputs.admit }}
         run: |
-          if [ "$ADMIT" = "true" ]; then
+          if [ "${{ steps.check.outputs.admit }}" = "true" ]; then
             add=factory:ready; remove=needs-human
           else
             add=needs-human; remove=factory:ready

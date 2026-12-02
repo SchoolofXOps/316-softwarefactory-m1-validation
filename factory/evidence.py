@@ -12,9 +12,8 @@ numbers that are all present.
 
 Two kinds of statement sit side by side and the block labels which is which:
   - recorded by the workflow: commits, gate commands and exit codes, turns, time
-  - claimed by the agent: its closing summary, quoted in a fence as a claim. Only a file that still
-    holds that text shows one. Since Module 9 the saved record has no text from the agent (see
-    `slim` in run_state.py), so the block the pipeline posts holds recorded values only.
+  - claimed by the agent: its closing summary. It is quoted in a fence as the agent's claim, not
+    checked. The gates above it are what was checked.
 
 Usage:  uv run python factory/evidence.py --run-dir DIR --out FILE
 Exit:   0 written, 2 usage error.
@@ -76,12 +75,6 @@ def _block_decision(text):
         return False
 
 
-def hook_blocked(message):
-    return message.get("hook_event") == "Stop" and _block_decision(
-        message.get("stdout") or message.get("output") or ""
-    )
-
-
 def summarise_round(messages):
     result = next((m for m in reversed(messages) if m.get("type") == "result"), None)
     hooks_started = [m for m in messages if m.get("subtype") in {"hook_started", "hook_response"}]
@@ -89,7 +82,12 @@ def summarise_round(messages):
     pretool = sum(
         1 for m in responses if m.get("hook_event") == "PreToolUse" and m.get("exit_code") == 2
     )
-    stop = sum(1 for m in responses if hook_blocked(m))
+    stop = sum(
+        1
+        for m in responses
+        if m.get("hook_event") == "Stop"
+        and _block_decision(m.get("stdout") or m.get("output") or "")
+    )
     duration = result.get("duration_ms") if result else None
     denials = result.get("permission_denials") if result else None
     return {
