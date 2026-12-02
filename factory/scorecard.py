@@ -17,11 +17,13 @@ The measures, and what each one does NOT tell you, are in the deep dive. In shor
   review wait            hours from a pull request opening to the first decision by a person: a
                          review that is not a bot's, a merge or a close. By group: factory pull
                          requests, deploy pull requests (`deliver/...`), people's.
-  rework rounds          commits with a `Factory-Rework-Round:` trailer, per factory pull request.
+  rework rounds          commits with a `Factory-Rework-Round:` trailer, in every pull request (the
+                         rework workflow also answers reviews of people's pull requests).
   lead time              ticket opened to merge (factory pull requests), and to release when a
                          deploy pull request names the merge commit.
   reverts after 7 / 30   merged pull requests reverted within 7 or 30 days, out of those merged at
-                         least that long ago (younger ones cannot be judged yet).
+                         least that long ago (younger ones cannot be judged yet). Also shown:
+                         reverted so far, at any age, which is a floor, not a rate.
   usage per merged PR    turns and the client's cost estimate from the evidence blocks of ALL
                          factory pull requests, merged or not, divided by the merged ones; tokens
                          from the run records (Module 11) when you pass them.
@@ -136,10 +138,9 @@ def fetch(repo, records_dir=None):
             for r in gh(f"repos/{repo}/pulls/{item['number']}/reviews?per_page=100")
             if r.get("submitted_at")
         ]
-        rework = 0
-        if issue:
-            commits = gh(f"repos/{repo}/pulls/{item['number']}/commits?per_page=100")
-            rework = sum(1 for c in commits if TRAILER.search(c["commit"]["message"]))
+        # Rework (Module 8) runs on any reviewed pull request, not only the factory's.
+        commits = gh(f"repos/{repo}/pulls/{item['number']}/commits?per_page=100")
+        rework = sum(1 for c in commits if TRAILER.search(c["commit"]["message"]))
         pulls.append(
             {
                 "number": item["number"],
@@ -263,10 +264,15 @@ def compute(snap, now=None):
         waits[name] = {**spread(values), "still_waiting": waiting}
 
     # rework
+    by_group = {
+        name: sum(p.get("rework_rounds", 0) for p in pulls if group_of(p) == name)
+        for name in ("factory", "deploy", "people")
+    }
     rework = {
-        "total": sum(p.get("rework_rounds", 0) for p in factory),
-        "prs": len(factory),
-        "prs_with_rework": sum(1 for p in factory if p.get("rework_rounds")),
+        "total": sum(by_group.values()),
+        "prs": len(pulls),
+        "by_group": by_group,
+        "prs_with_rework": sum(1 for p in pulls if p.get("rework_rounds")),
     }
 
     # lead time
@@ -286,19 +292,24 @@ def compute(snap, now=None):
 
     # reverts
     reverts = snap.get("reverts", {})
-    revert_view = {}
+
+    def reverted_at(p):
+        sha = p.get("merge_commit_sha") or ""
+        return [
+            at
+            for key, at in reverts.items()
+            if (len(key) >= 7 and sha.startswith(key))
+            or key in (f"title:{p['title']}", f"title:{p['title']} (#{p['number']})")
+        ]
+
+    revert_view = {
+        "so_far": {"reverted": sum(1 for p in merged if reverted_at(p)), "merged": len(merged)}
+    }
     for days in (7, 30):
         old = [p for p in merged if hours(p["merged_at"], now) >= days * 24]
         hit = 0
         for p in old:
-            sha = p.get("merge_commit_sha") or ""
-            when = [
-                at
-                for key, at in reverts.items()
-                if (len(key) >= 7 and sha.startswith(key))
-                or key == f"title:{p['title']}"
-                or key == f"title:{p['title']} (#{p['number']})"
-            ]
+            when = reverted_at(p)
             if any(0 <= hours(p["merged_at"], at) <= days * 24 for at in when):
                 hit += 1
         revert_view[f"within_{days}_days"] = {
@@ -376,7 +387,8 @@ def render(card):
         (
             "Rework rounds",
             str(r["total"]),
-            f"over {_n(r['prs'])} factory pull requests, {r['prs_with_rework']} with any",
+            f"over {_n(r['prs'])} pull requests, {r['prs_with_rework']} with any "
+            f"(factory {r['by_group']['factory']}, people {r['by_group']['people']})",
         )
     )
     for key, label in (
@@ -385,6 +397,14 @@ def render(card):
     ):
         lt = card["lead_time_hours"][key]
         rows.append((label, _h(lt["median"]), f"{_n(lt['n'])} changes"))
+    so_far = card["reverts"]["so_far"]
+    rows.append(
+        (
+            "Reverted so far, at any age",
+            str(so_far["reverted"]),
+            f"of {_n(so_far['merged'])} merged pull requests (a floor, not a rate)",
+        )
+    )
     for days in (7, 30):
         rv = card["reverts"][f"within_{days}_days"]
         rows.append(

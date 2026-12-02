@@ -189,7 +189,7 @@ def snapshot():
                 bot=True,
             ),
             # a person's pull request, still open
-            pr(14, "fix/thing", "2026-12-10T00:00:00Z"),
+            pr(14, "fix/thing", "2026-12-10T00:00:00Z", rework=1),
         ],
         "escalations": [
             {"issue": 4, "kind": "escalated", "rounds": 2, "at": "2026-12-04T00:00:00Z"},
@@ -217,7 +217,10 @@ def test_review_wait_is_open_to_the_first_human_decision_by_group():
 
 def test_rework_rounds_and_lead_time():
     card = scorecard.compute(snapshot(), now=NOW)
-    assert card["rework_rounds"]["total"] == 2 and card["rework_rounds"]["prs"] == 3
+    # Rework (Module 8) also runs on pull requests that people open, so every group is counted.
+    assert card["rework_rounds"]["total"] == 3 and card["rework_rounds"]["prs"] == 5
+    assert card["rework_rounds"]["by_group"]["factory"] == 2
+    assert card["rework_rounds"]["by_group"]["people"] == 1
     lead = card["lead_time_hours"]
     assert lead["ticket_to_merge"]["n"] == 2
     assert lead["ticket_to_merge"]["median"] == pytest.approx((24 + 96) / 2)
@@ -233,6 +236,13 @@ def test_reverts_after_7_and_30_days_only_count_changes_old_enough_to_tell():
     assert r30["merged_long_enough_ago"] == 0 and r30["value"] is None
     early = scorecard.compute(snapshot(), now="2026-12-06T00:00:00Z")
     assert early["reverts"]["within_7_days"]["merged_long_enough_ago"] == 0
+
+
+def test_reverted_so_far_counts_every_merged_change_whatever_its_age():
+    early = scorecard.compute(snapshot(), now="2026-12-06T00:00:00Z")
+    so_far = early["reverts"]["so_far"]
+    assert (so_far["reverted"], so_far["merged"]) == (1, 3)
+    assert "Reverted so far" in scorecard.render(early)
 
 
 def test_usage_per_merged_pr_includes_the_runs_that_did_not_merge():
