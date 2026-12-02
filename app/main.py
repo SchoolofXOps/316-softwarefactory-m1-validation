@@ -1,4 +1,3 @@
-import json
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
@@ -12,7 +11,6 @@ from app.metrics import RequestCounter, route_of
 from app.notifications import send_booking_confirmation
 
 templates = Jinja2Templates(directory=Path(__file__).parent / "templates")
-LIST_CACHE = Path(__file__).parent / ".cache" / "workshops.json"
 
 WORKSHOP_SQL = """
 SELECT w.id, w.title, w.starts_on, w.capacity,
@@ -77,11 +75,7 @@ def create_app(db_path: str = "courseflow.db") -> FastAPI:
 
     @app.get("/api/workshops")
     async def list_workshops():
-        rows = await db.fetch_all(WORKSHOP_SQL + " ORDER BY w.id")
-        # Keep the last list next to the app, so the support team can see what visitors saw.
-        LIST_CACHE.parent.mkdir(exist_ok=True)
-        LIST_CACHE.write_text(json.dumps(rows))
-        return rows
+        return await db.fetch_all(WORKSHOP_SQL + " ORDER BY w.id")
 
     # Declared before /api/workshops/{workshop_id}, so the path is not read as an id.
     @app.get("/api/workshops/seats-left")
