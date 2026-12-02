@@ -260,6 +260,7 @@ jobs:
       text: ${{ steps.decide.outputs.text }}
     env:
       ACCEPTANCE: ${{ needs.authorise.outputs.acceptance }}
+      FACTORY_CANARY: ${{ vars.FACTORY_CANARY }}
       MAX_TURNS: ${{ vars.FACTORY_MAX_TURNS || '40' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
