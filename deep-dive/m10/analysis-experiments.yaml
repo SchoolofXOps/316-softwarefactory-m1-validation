@@ -1,0 +1,81 @@
+# Four AnalysisRuns with no Rollout around them, against the lab's Prometheus. Each asks a fixed
+# question, so the answer does not depend on traffic. Apply in the lab cluster:
+#   k apply -f deep-dive/m10/analysis-experiments.yaml     (k = kubectl with the lab's file and context)
+# and read them back with deep-dive/m10/analysis_report.py.
+#
+#   dd-pass             the value is 0.99 every time            -> Successful after 3 measurements
+#   dd-fail             the value is 0.62                       -> Failed at the first measurement
+#   dd-no-data          the query returns nothing, our template's
+#                       conditions (len(result) > 0 && ...)     -> Inconclusive
+#   dd-no-data-lenient  the same empty answer, with a condition
+#                       that counts no data as a pass           -> Successful, having measured nothing
+apiVersion: argoproj.io/v1alpha1
+kind: AnalysisRun
+metadata:
+  name: dd-pass
+  namespace: courseflow
+spec:
+  metrics:
+    - name: success-rate
+      interval: 10s
+      count: 3
+      failureLimit: 0
+      successCondition: len(result) > 0 && result[0] >= 0.95
+      failureCondition: len(result) > 0 && result[0] < 0.95
+      provider:
+        prometheus:
+          address: http://prometheus.monitoring.svc:9090
+          query: vector(0.99)
+---
+apiVersion: argoproj.io/v1alpha1
+kind: AnalysisRun
+metadata:
+  name: dd-fail
+  namespace: courseflow
+spec:
+  metrics:
+    - name: success-rate
+      interval: 10s
+      count: 3
+      failureLimit: 0
+      successCondition: len(result) > 0 && result[0] >= 0.95
+      failureCondition: len(result) > 0 && result[0] < 0.95
+      provider:
+        prometheus:
+          address: http://prometheus.monitoring.svc:9090
+          query: vector(0.62)
+---
+apiVersion: argoproj.io/v1alpha1
+kind: AnalysisRun
+metadata:
+  name: dd-no-data
+  namespace: courseflow
+spec:
+  metrics:
+    - name: success-rate
+      interval: 10s
+      count: 3
+      failureLimit: 0
+      successCondition: len(result) > 0 && result[0] >= 0.95
+      failureCondition: len(result) > 0 && result[0] < 0.95
+      provider:
+        prometheus:
+          address: http://prometheus.monitoring.svc:9090
+          query: sum(rate(courseflow_http_requests_total{rollouts_pod_template_hash="no-such-release"}[1m]))
+---
+apiVersion: argoproj.io/v1alpha1
+kind: AnalysisRun
+metadata:
+  name: dd-no-data-lenient
+  namespace: courseflow
+spec:
+  metrics:
+    - name: success-rate
+      interval: 10s
+      count: 3
+      failureLimit: 0
+      successCondition: len(result) == 0 || result[0] >= 0.95
+      provider:
+        prometheus:
+          address: http://prometheus.monitoring.svc:9090
+          query: sum(rate(courseflow_http_requests_total{rollouts_pod_template_hash="no-such-release"}[1m]))
