@@ -507,8 +507,10 @@ jobs:
   # ---------------------------------------------------------------------------------------------
   # 5. Evaluate. The gate the agent cannot argue with.
   #    The job names the `evaluator` environment, so it alone is given that environment's secret.
-  #    Order of the steps is the defence:
-  #      a. check out the base, apply the patch, record the patch hash and the tree id,
+  #    Every script here comes from `trusted/`, a separate checkout of the base, run with
+  #    `python3 -I` and told which repository to read. `candidate/` receives the patch; none of its
+  #    files is run except by the scenario runner in step d. Order of the steps is the defence:
+  #      a. judge the patch, apply it to `candidate/`, record the patch hash and the tree id,
   #      b. install the candidate's dependencies,
   #      c. only then fetch the private evaluator repository, in a step that runs no command,
   #      d. run the scenarios in a step that has no secret in its environment.
@@ -529,6 +531,11 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          path: trusted
+          persist-credentials: false
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
           path: candidate
           persist-credentials: false
 
@@ -542,13 +549,13 @@ jobs:
           path: .factory-run
 
       # The patch crossed a job boundary. Apply it to a fresh checkout of the base and write down
-      # which patch (sha256) and which files (tree id) the scenarios will be run against.
+      # which patch (sha256) and which files (tree id) the scenarios will be run against. The
+      # scripts are the base's, not the patch's.
       - name: Apply the patch and bind the result to it
-        working-directory: candidate
         run: |
           set -eu
-          uv run --no-project python factory/bind.py apply --patch ../.factory-run/change.patch --out ../.factory-run/binding.json
-          uv run --no-project python factory/changed_paths.py
+          python3 -I trusted/factory/bind.py apply --repo candidate --patch .factory-run/change.patch --out .factory-run/binding.json
+          python3 -I trusted/factory/changed_paths.py --repo candidate
 
       - name: Install the candidate's dependencies
         working-directory: candidate
@@ -589,12 +596,12 @@ jobs:
             echo "::error title=The holdout gate did not run::the runner exited with ${rc:-no code}"
             exit 1
           fi
-          out=$(uv run --no-project python candidate/factory/bind.py decide \
+          out=$(python3 -I trusted/factory/bind.py decide \
             --binding .factory-run/binding.json --holdout .holdout/holdout.json || true)
           echo "$out"
           verdict=$(sed -n 's/^verdict=\([a-z]*\).*/\1/p' <<<"$out" | head -1)
           why=$(sed -n 's/^verdict=[a-z]* *//p' <<<"$out" | head -1)
-          python3 candidate/factory/holdout_feedback.py --holdout .holdout/holdout.json --why "$why" > .holdout/feedback.txt
+          python3 -I trusted/factory/holdout_feedback.py --holdout .holdout/holdout.json --why "$why" > .holdout/feedback.txt
           {
             echo "verdict=${verdict:-fail}"
             echo "text<<FEEDBACK_EOF"
@@ -638,13 +645,18 @@ jobs:
       ISSUE_NUMBER: ${{ github.event.issue.number }}
       BRANCH: factory/issue-${{ github.event.issue.number }}
     steps:
+      # Two checkouts of the same base commit. `trusted/` holds every script this job runs.
+      # `candidate/` is where the patch lands; nothing in it is ever run. The artifacts are
+      # downloaded next to them, not into either.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          path: trusted
           persist-credentials: false
 
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          version: "0.6.12"
+          path: candidate
+          persist-credentials: false
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -652,35 +664,35 @@ jobs:
           path: .factory-run
 
       # What the gate wrote: the public result and the binding of that result to a patch and a tree.
-      # It goes into .factory-run/, which is ignored by git. Any other folder shows up as an untracked
-      # change and the path check below would stop the run.
+      # It goes into .factory-run/, next to the two checkouts and outside both of them.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: holdout
           path: .factory-run
 
-      # The patch crossed a job boundary, so it is checked again, on the files it produces.
+      # The patch crossed a job boundary, so it is checked again, on the files it produces. The
+      # check is the base's script, run in isolated mode, told which repository to read.
       - name: Apply the patch and check the paths again
         run: |
-          git switch -c "$BRANCH"
-          git apply --index .factory-run/change.patch
-          uv run --no-project python factory/changed_paths.py
+          git -C candidate switch -q -c "$BRANCH"
+          git -C candidate apply --index "$GITHUB_WORKSPACE/.factory-run/change.patch"
+          python3 -I trusted/factory/changed_paths.py --repo candidate
 
       - name: Commit
         id: commit
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -q -m "Implement issue #$ISSUE_NUMBER"
-          echo "head_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-          echo "head=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
-          echo "head_tree=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_ENV"
+          git -C candidate config user.name "github-actions[bot]"
+          git -C candidate config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git -C candidate commit -q -m "Implement issue #$ISSUE_NUMBER"
+          echo "head_sha=$(git -C candidate rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "head=$(git -C candidate rev-parse HEAD)" >> "$GITHUB_ENV"
+          echo "head_tree=$(git -C candidate rev-parse 'HEAD^{tree}')" >> "$GITHUB_ENV"
 
       # The scenarios were run against a tree. This commit has to be that tree, made from that
       # patch, or nothing is pushed.
       - name: Check this commit is the change that was evaluated
         run: |
-          uv run --no-project python factory/bind.py verify-published --binding .factory-run/binding.json --patch .factory-run/change.patch
+          python3 -I trusted/factory/bind.py verify-published --repo candidate --binding .factory-run/binding.json --patch .factory-run/change.patch
 
       # Not a force push: if the branch already exists with other history, the run stops.
       - name: Push the branch
@@ -689,7 +701,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh auth setup-git
-          if ! git push origin "HEAD:refs/heads/$BRANCH" 2> .factory-run/push-error.txt; then
+          if ! git -C candidate push origin "HEAD:refs/heads/$BRANCH" 2> .factory-run/push-error.txt; then
             cat .factory-run/push-error.txt
             echo "::error title=Push failed::$(head -c 300 .factory-run/push-error.txt)"
             exit 1
@@ -705,7 +717,7 @@ jobs:
         run: |
           jq --arg head "$head" --arg branch "$BRANCH" --arg head_tree "$head_tree" '. + {head_sha: $head, branch: $branch, head_tree: $head_tree}' \
             .factory-run/meta.json > .factory-run/meta.new && mv .factory-run/meta.new .factory-run/meta.json
-          uv run --no-project python factory/evidence.py --run-dir .factory-run --out .factory-run/evidence.md
+          python3 -I trusted/factory/evidence.py --run-dir .factory-run --out .factory-run/evidence.md
           {
             echo "Closes #$ISSUE_NUMBER"
             echo
@@ -714,7 +726,7 @@ jobs:
             cat .factory-run/evidence.md
           } > .factory-run/pr-body.md
           cat .factory-run/evidence.md >> "$GITHUB_STEP_SUMMARY"
-          if ! url=$(gh pr create --draft --base "$BASE" --head "$BRANCH" --title "$ISSUE_TITLE" --body-file .factory-run/pr-body.md 2> .factory-run/pr-error.txt); then
+          if ! url=$(gh pr create --repo "$GITHUB_REPOSITORY" --draft --base "$BASE" --head "$BRANCH" --title "$ISSUE_TITLE" --body-file .factory-run/pr-body.md 2> .factory-run/pr-error.txt); then
             cat .factory-run/pr-error.txt
             exit 1
           fi
@@ -728,7 +740,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh auth setup-git
-          git push origin --delete "$BRANCH"
+          git -C candidate push origin --delete "$BRANCH"
 
       - name: Keep the error text for the report
         id: errors

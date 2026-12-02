@@ -14,12 +14,14 @@ changes with every timestamp. The tree id is the commit's content. A commit made
 has the tree that was evaluated or it is not the change that was judged.
 
 Usage:
-  bind.py apply --patch FILE --out binding.json
+  bind.py apply [--repo DIR] --patch FILE --out binding.json
       in the checkout of the base: apply the patch to the index, write the binding
   bind.py decide --binding binding.json --holdout holdout.json [--github-output FILE]
       pass only if the scenarios passed on the tree named in the binding. exit 0 pass, 1 fail
-  bind.py verify-published --binding binding.json --patch FILE
+  bind.py verify-published [--repo DIR] --binding binding.json --patch FILE
       in the publish job, after the commit: same patch, same tree. exit 0 ok, 1 not
+--repo names the checkout to read (default: the working directory). The workflow runs this script
+from a trusted copy of the base with `python3 -I` and says which checkout it means.
 Exit 2: usage error or a patch that does not apply. Standard library only.
 """
 
@@ -86,6 +88,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = parser.add_subparsers(dest="cmd", required=True)
     a = sub.add_parser("apply")
+    a.add_argument("--repo", default=".")
     a.add_argument("--patch", required=True)
     a.add_argument("--out", required=True)
     d = sub.add_parser("decide")
@@ -93,12 +96,13 @@ def main(argv=None):
     d.add_argument("--holdout", required=True)
     d.add_argument("--github-output")
     v = sub.add_parser("verify-published")
+    v.add_argument("--repo", default=".")
     v.add_argument("--binding", required=True)
     v.add_argument("--patch", required=True)
     args = parser.parse_args(argv)
     try:
         if args.cmd == "apply":
-            binding = apply_patch(".", args.patch)
+            binding = apply_patch(args.repo, args.patch)
             Path(args.out).write_text(json.dumps(binding, indent=2) + "\n")
             print(json.dumps(binding))
             return 0
@@ -114,7 +118,7 @@ def main(argv=None):
                     handle.write(f"verdict={verdict}\nwhy={why}\n")
             print(f"verdict={verdict} {why}".strip())
             return 0 if verdict == "pass" else 1
-        verify_published(".", binding, args.patch)
+        verify_published(args.repo, binding, args.patch)
         print("published change is the evaluated change")
         return 0
     except BindError as err:

@@ -226,3 +226,45 @@ def test_cli_decide_exit_codes_and_outputs(repo, patch, tmp_path):
     )
     assert proc.returncode == 1
     assert "verdict=fail" in gh_out.read_text()
+
+
+# --- the repository is named, not found by the working directory ------------------------------
+# The workflow runs this script from a trusted copy, in isolated mode, from a folder that is not
+# the checkout. `--repo` says which checkout to read.
+
+
+def isolated(*args, cwd):
+    return subprocess.run(
+        [sys.executable, "-I", str(SCRIPT), *args], cwd=cwd, capture_output=True, text=True
+    )
+
+
+def test_apply_takes_the_repository_from_repo_and_not_from_the_working_directory(
+    repo, patch, tmp_path
+):
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    out = tmp_path / "binding.json"
+    proc = isolated(
+        "apply", "--repo", str(repo), "--patch", str(patch), "--out", str(out), cwd=elsewhere
+    )
+    assert proc.returncode == 0, proc.stderr
+    assert json.loads(out.read_text())["tree"] == git(repo, "write-tree").strip()
+
+
+def test_verify_published_takes_the_repository_from_repo(repo, patch, tmp_path):
+    binding = bind.apply_patch(repo, patch)
+    git(repo, "commit", "-q", "-m", "Implement issue")
+    (tmp_path / "binding.json").write_text(json.dumps(binding))
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    args = ("verify-published", "--binding", str(tmp_path / "binding.json"), "--patch", str(patch))
+    assert isolated(*args, "--repo", str(repo), cwd=elsewhere).returncode == 0
+    # the working directory is not a repository: without --repo there is nothing to read
+    assert isolated(*args, cwd=elsewhere).returncode != 0
+
+
+def test_without_repo_the_working_directory_is_still_the_repository(repo, patch, tmp_path):
+    out = tmp_path / "binding.json"
+    proc = isolated("apply", "--patch", str(patch), "--out", str(out), cwd=repo)
+    assert proc.returncode == 0, proc.stderr

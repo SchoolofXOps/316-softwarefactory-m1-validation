@@ -301,12 +301,14 @@ jobs:
           name: rework-run
           path: .factory-run
 
+      # Every script in this job is the base's (`trusted/`), run with `python3 -I` and told which
+      # repository to read. The patch lands in `candidate/`; nothing in it is run except by the
+      # scenario runner.
       - name: Apply the patch and bind the result to it
-        working-directory: candidate
         run: |
           set -eu
-          python3 ../trusted/factory/bind.py apply --patch ../.factory-run/change.patch --out ../.factory-run/binding.json
-          python3 ../trusted/factory/changed_paths.py
+          python3 -I trusted/factory/bind.py apply --repo candidate --patch .factory-run/change.patch --out .factory-run/binding.json
+          python3 -I trusted/factory/changed_paths.py --repo candidate
 
       - name: Install the candidate's dependencies
         working-directory: candidate
@@ -341,7 +343,7 @@ jobs:
             echo "::error title=The scenario gate did not run::the runner exited with ${RC:-no code}"
             exit 1
           fi
-          out=$(python3 trusted/factory/bind.py decide --binding .factory-run/binding.json \
+          out=$(python3 -I trusted/factory/bind.py decide --binding .factory-run/binding.json \
             --holdout .holdout/holdout.json || true)
           echo "$out"
           verdict=$(sed -n 's/^verdict=\([a-z]*\).*/\1/p' <<<"$out" | head -1)
@@ -396,34 +398,32 @@ jobs:
           name: holdout
           path: .factory-run
 
+      # Every script in this job is the base's (`trusted/`), run with `python3 -I` and told which
+      # repository to read. The patch lands in `work/`; nothing in it is run.
       - name: Apply the rework patch and check the paths again
-        working-directory: work
         run: |
-          git switch -c "$BRANCH"
-          git apply --index ../.factory-run/delta.patch
-          python3 ../trusted/factory/changed_paths.py
+          git -C work switch -q -c "$BRANCH"
+          git -C work apply --index "$GITHUB_WORKSPACE/.factory-run/delta.patch"
+          python3 -I trusted/factory/changed_paths.py --repo work
 
       # The line `Factory-Rework-Round: N` is the counter. It is in the commit, so it is in the history.
       - name: Commit
         id: commit
-        working-directory: work
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -q -m "Rework round $ROUND: fix what the review named" -m "Factory-Rework-Round: $ROUND"
-          echo "new_head=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-          echo "new_tree=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_ENV"
+          git -C work config user.name "github-actions[bot]"
+          git -C work config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git -C work commit -q -m "Rework round $ROUND: fix what the review named" -m "Factory-Rework-Round: $ROUND"
+          echo "new_head=$(git -C work rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "new_tree=$(git -C work rev-parse 'HEAD^{tree}')" >> "$GITHUB_ENV"
 
       # The scenarios ran against a tree. This commit has to be that tree, made from that change.
       - name: Check this commit is the change that was evaluated
-        working-directory: work
-        run: python3 ../trusted/factory/bind.py verify-published --binding ../.factory-run/binding.json --patch ../.factory-run/change.patch
+        run: python3 -I trusted/factory/bind.py verify-published --repo work --binding .factory-run/binding.json --patch .factory-run/change.patch
 
       - name: Push the branch
-        working-directory: work
         run: |
           gh auth setup-git
-          git push origin "HEAD:refs/heads/$BRANCH"
+          git -C work push origin "HEAD:refs/heads/$BRANCH"
 
       - name: Rebuild the evidence block in the description
         env:
@@ -437,10 +437,10 @@ jobs:
             '{repository: $repository, run_id: $run_id, run_url: $run_url, base_sha: $base_sha,
               head_sha: $head_sha, head_tree: $head_tree, branch: $branch, acceptance: "none", max_rounds: 2}' \
             > .factory-run/meta.json
-          python3 trusted/factory/evidence.py --run-dir .factory-run --out .factory-run/evidence.md
+          python3 -I trusted/factory/evidence.py --run-dir .factory-run --out .factory-run/evidence.md
           printf '\nThis block was rebuilt after rework round %s, for commit %s.\n' "$ROUND" "$NEW_HEAD" >> .factory-run/evidence.md
           gh pr view "$PR" --repo "$GITHUB_REPOSITORY" --json body --jq .body > .factory-run/body.md
-          python3 trusted/factory/describe_check.py splice --body-file .factory-run/body.md \
+          python3 -I trusted/factory/describe_check.py splice --body-file .factory-run/body.md \
             --block-file .factory-run/evidence.md --out .factory-run/body.new
           gh pr edit "$PR" --repo "$GITHUB_REPOSITORY" --body-file .factory-run/body.new
 

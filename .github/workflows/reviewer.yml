@@ -296,6 +296,9 @@ jobs:
             --tools "Read,Glob,Grep"
             --allowedTools "Read,Glob,Grep"
 
+      # Only the final reply is taken out of the execution file. The file itself is the whole
+      # conversation, with every tool result in it, and nothing later needs it: it stays on the
+      # runner and is not uploaded.
       - name: Keep the reply
         if: ${{ !cancelled() }}
         env:
@@ -305,7 +308,6 @@ jobs:
           if [ -n "${EXEC_FILE:-}" ] && [ -f "$EXEC_FILE" ]; then
             jq -r '[.[] | select(.type == "result")] | last | if .is_error then "" else (.result // "") end' \
               "$EXEC_FILE" > .factory-run/review-raw/reply.txt || : > .factory-run/review-raw/reply.txt
-            cp "$EXEC_FILE" .factory-run/review-raw/exec.json
           else
             : > .factory-run/review-raw/reply.txt
           fi

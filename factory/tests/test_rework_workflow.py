@@ -129,7 +129,7 @@ def test_the_evaluate_job_applies_the_whole_change_to_the_merge_base_and_binds_i
 
 def test_publish_checks_the_tree_before_it_pushes_and_never_forces():
     body = job_block("publish")
-    assert body.index("bind.py verify-published") < body.index("git push")
+    assert body.index("bind.py verify-published") < body.index("push origin")
     assert "--force" not in body and "-f origin" not in body
     assert "Factory-Rework-Round" in body
 
