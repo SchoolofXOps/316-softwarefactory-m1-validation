@@ -297,3 +297,9 @@ def test_l3_the_walk_is_bounded_and_an_unknown_history_is_not_a_clear_one(monkey
     found, results = stop_controls.fetch_runs("o/r", "s" * 40, "1", need=3)
     assert len(api.calls) < 150  # a page cap, not the whole history
     assert gate_over(FakeApi(["skipped"] * 5), monkeypatch)["stopped"] is False
+
+
+def test_l1_the_workflow_does_not_claim_the_switch_reaches_a_build_that_is_running():
+    text = (DIR / "implementer.yml").read_text()
+    assert "checked again before every agent step" not in text
+    assert "gh run cancel" in text  # how a running build is stopped
