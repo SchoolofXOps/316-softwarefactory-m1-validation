@@ -9,3 +9,15 @@
 - `GET /api/bookings`: the bookings of the user in the `user` query parameter
 - `GET /`: the workshop list page
 - `GET /bookings`: the bookings page
+
+## Route list
+
+- GET /healthz
+- GET /metrics
+- GET /api/workshops
+- GET /api/workshops/seats-left
+- GET /api/workshops/{workshop_id}
+- POST /api/workshops/{workshop_id}/bookings
+- GET /api/bookings
+- GET /
+- GET /bookings
