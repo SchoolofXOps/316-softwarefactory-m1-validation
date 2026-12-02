@@ -1,0 +1,188 @@
+#!/usr/bin/env python3
+"""prove_budgets.py: show the gateway's three controls with real requests.
+
+  1. A budget for each run: a virtual key with max_budget. Requests go through until the key's
+     spend reaches it; the next one is refused by the gateway.
+  2. A daily cap: both run keys belong to one team whose budget resets every day. When the team's
+     spend reaches it, a key with budget left is refused too.
+  3. A cost tag for each task: each request carries `x-litellm-tags: task-N`; the gateway's spend
+     log adds the cost up per tag.
+
+It talks only to the gateway on 127.0.0.1. The admin calls use LITELLM_MASTER_KEY from the
+environment; no key is ever printed (keys are named by their alias). With the stub upstream the
+cost per request is fixed by made-up prices (litellm-stub.yaml), so the numbers below are the
+stub's, not a model's.
+
+Usage: LITELLM_MASTER_KEY=... python3 -I gateway/prove_budgets.py [--run-budget 0.05]
+       [--daily-cap 0.08] [--out result.json]
+Standard library only.
+"""
+
+import argparse
+import json
+import os
+import re
+import sys
+import time
+import urllib.error
+import urllib.request
+
+BASE = os.environ.get("GATEWAY_URL", "http://127.0.0.1:4000")
+
+
+def call(method, path, key, body=None, headers=None):
+    data = json.dumps(body).encode() if body is not None else None
+    request = urllib.request.Request(BASE + path, data=data, method=method)
+    request.add_header("Authorization", f"Bearer {key}")
+    request.add_header("Content-Type", "application/json")
+    for name, value in (headers or {}).items():
+        request.add_header(name, value)
+    try:
+        with urllib.request.urlopen(request, timeout=60) as response:
+            return response.status, json.loads(response.read() or b"{}")
+    except urllib.error.HTTPError as error:
+        try:
+            detail = json.loads(error.read() or b"{}")
+        except ValueError:
+            detail = {}
+        return error.code, detail
+
+
+def wait_ready(key, seconds=180):
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        try:
+            status, _ = call("GET", "/health/liveliness", key)
+            if status == 200:
+                return True
+        except OSError:
+            pass
+        time.sleep(2)
+    return False
+
+
+def message(key, tag):
+    body = {"model": "factory-model", "max_tokens": 64,
+            "messages": [{"role": "user", "content": "Say hello."}]}  # fmt: skip
+    return call("POST", "/v1/messages", key, body, {"x-litellm-tags": tag})
+
+
+def error_words(detail):
+    """The gateway's refusal, shortened to its kind. Never a key."""
+    text = json.dumps(detail)
+    for kind in ("ExceededTokenBudget", "Budget has been exceeded", "budget_exceeded",
+                 "ExceededBudget", "Crossed spend"):  # fmt: skip
+        if kind.lower() in text.lower():
+            return kind
+    return "other"
+
+
+def spend_of_key(master, key):
+    status, info = call("GET", f"/key/info?key={key}", master)
+    return (info.get("info") or {}).get("spend") if status == 200 else None
+
+
+def run_until_refused(master, key, alias, tag, limit=15, pause=1.0):
+    rows = []
+    for n in range(1, limit + 1):
+        status, detail = message(key, tag)
+        time.sleep(pause)  # the gateway adds a request's cost after it answers
+        spend = spend_of_key(master, key)
+        row = {"key": alias, "tag": tag, "request": n, "status": status,
+               "key_spend_after": round(spend, 6) if spend is not None else None}  # fmt: skip
+        if status != 200:
+            row["refused_because"] = error_words(detail)
+            message_text = json.dumps(detail.get("error", detail))
+            redacted = re.sub(r"\(?sk-[.A-Za-z0-9_-]*\)?|[0-9a-f]{32,}", "[key]", message_text)
+            row["gateway_said"] = redacted[:400]
+        rows.append(row)
+        if status != 200:
+            break
+    return rows
+
+
+def read_spend(master, team_id):
+    status, team_info = call("GET", f"/team/info?team_id={team_id}", master)
+    team_spend = ((team_info.get("team_info") or {}).get("spend")) if status == 200 else None
+    tags = {}
+    status, found = call("GET", "/spend/tags", master)
+    for item in found if status == 200 and isinstance(found, list) else []:
+        name = item.get("individual_request_tag")
+        if name in ("task-7", "task-8"):
+            tags[name] = {"spend": round(float(item.get("total_spend") or 0), 6),
+                          "requests": item.get("log_count")}  # fmt: skip
+    return team_spend, tags
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--run-budget", type=float, default=0.05)
+    parser.add_argument("--daily-cap", type=float, default=0.08)
+    parser.add_argument("--out")
+    parser.add_argument("--settle", type=int, default=120,
+                        help="seconds to wait for the spend log to be written")
+    args = parser.parse_args(argv)
+    master = os.environ.get("LITELLM_MASTER_KEY", "")
+    if not master:
+        print("prove_budgets: set LITELLM_MASTER_KEY", file=sys.stderr)
+        return 2
+    if not wait_ready(master):
+        print("prove_budgets: the gateway did not answer", file=sys.stderr)
+        return 2
+
+    stamp = str(int(time.time()))
+    status, team = call("POST", "/team/new", master, {
+        "team_alias": f"factory-daily-{stamp}", "max_budget": args.daily_cap,
+        "budget_duration": "1d"})  # fmt: skip
+    if status != 200:
+        print(f"prove_budgets: could not create the team ({status})", file=sys.stderr)
+        return 1
+    team_id = team["team_id"]
+    rows = []
+    for alias, tag in (("run-1", "task-7"), ("run-2", "task-8")):
+        status, made = call("POST", "/key/generate", master, {
+            "key_alias": f"{alias}-{stamp}", "team_id": team_id, "max_budget": args.run_budget,
+            "metadata": {"task": tag}})  # fmt: skip
+        if status != 200:
+            print(f"prove_budgets: could not create key {alias} ({status})", file=sys.stderr)
+            return 1
+        rows += run_until_refused(master, made["key"], alias, tag)
+
+    # The gateway refuses from its own running total at once; the database's spend log is written
+    # in batches. Wait until the log has every accepted request before reading it.
+    accepted = sum(1 for r in rows if r["status"] == 200)
+    end = time.monotonic() + args.settle
+    while True:
+        team_spend, tags = read_spend(master, team_id)
+        logged = sum(t["requests"] or 0 for t in tags.values())
+        tagged = sum(t["spend"] for t in tags.values())
+        settled = logged >= accepted and team_spend is not None and team_spend >= tagged - 1e-9
+        if (settled and tagged > 0) or time.monotonic() > end:
+            break
+        time.sleep(5)
+    _, keys = call("GET", "/key/list?return_full_object=true&team_id=" + team_id, master)
+    key_spend = {
+        str(k.get("key_alias")).rsplit("-", 1)[0]: round(float(k.get("spend") or 0), 6)
+        for k in (keys.get("keys") or [])
+        if isinstance(k, dict)
+    }
+    result = {
+        "run_budget": args.run_budget,
+        "daily_cap": args.daily_cap,
+        "requests": rows,
+        "team_spend": round(team_spend, 6) if team_spend is not None else None,
+        "key_spend": key_spend,
+        "spend_by_tag": tags,
+        "accepted": sum(1 for r in rows if r["status"] == 200),
+        "refused": [r for r in rows if r["status"] != 200],
+    }
+    text = json.dumps(result, indent=2)
+    print(text)
+    if args.out:
+        with open(args.out, "w", encoding="utf-8") as handle:
+            handle.write(text + "\n")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

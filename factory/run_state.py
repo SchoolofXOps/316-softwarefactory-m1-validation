@@ -27,6 +27,13 @@ Subcommands
         pr_ready        the checks passed
         gates_failed    the checks still failed after the last round
         incomplete      a file of round N is missing or does not match the others
+        stopped         a control outside the model stopped the round (Module 11: kill switch,
+                        usage ceiling, repeated error; see stop_controls.py)
+      It also writes outcome.json with the same structured values.
+  record --run-dir D --out F
+      Module 11. The run record: ticket, commit, task, model id, and per round the turns, tool
+      calls, tokens, the cost as the client reported it, the time and what stopped it, plus the
+      outcome. Numbers, ids and fixed words only, built from the files above.
 
 Why slim the execution file: the full file is the whole conversation, with every tool result. It
 can hold file contents and command output, and a workflow artifact is readable by anyone who can
@@ -52,7 +59,19 @@ WORDS = {
     "success", "error_max_turns", "error_during_execution", "error_max_budget_usd",
     "completed", "max_turns", "PreToolUse", "PostToolUse", "Stop", "SessionStart",
     "Read", "Edit", "Write", "Glob", "Grep", "Bash", "Skill", "WebFetch", "WebSearch",
+    "Task", "Agent", "TodoWrite", "NotebookEdit", "MultiEdit", "LS",
+    "stopped_by_control",
 }  # fmt: skip
+CONTROLS = {"kill_switch", "usage_ceiling", "circuit_breaker", "repeated_error"}
+TOKEN_KEYS = (
+    ("input", "input_tokens"), ("output", "output_tokens"),
+    ("cache_read", "cache_read_input_tokens"), ("cache_creation", "cache_creation_input_tokens"),
+)  # fmt: skip
+MODEL = re.compile(r"[a-z0-9][a-z0-9.\-]{0,63}")
+COST_NOTE = (
+    "The cost is the client's own estimate from token counts. It is not a bill and not your "
+    "plan's usage."
+)
 TREE = re.compile(r"[0-9a-f]{40}")
 UUID = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 
@@ -68,8 +87,59 @@ def number(value):
     return value if type(value) in (int, float) else None
 
 
+def token_total(usage):
+    """Every token the API reported for one response or one run, cache reads included."""
+    if not isinstance(usage, dict):
+        return None
+    values = [usage.get(key) for _, key in TOKEN_KEYS]
+    numbers = [v for v in values if type(v) in (int, float)]
+    return sum(numbers) if numbers else None
+
+
+def plain_usage(usage):
+    if not isinstance(usage, dict):
+        return None
+    kept = {key: number(usage.get(key)) for _, key in TOKEN_KEYS}
+    return kept if any(v is not None for v in kept.values()) else None
+
+
+def model_id(value):
+    return value if isinstance(value, str) and MODEL.fullmatch(value) else None
+
+
+def tally(messages):
+    """Tool calls (one per tool_use id), the stream's own token usage (one per response) and the
+    model id the CLI announced. Read from the raw messages; the slim file stores the result."""
+    tools, usage, model = {}, {}, None
+    for message in messages:
+        if message.get("type") == "system" and message.get("subtype") == "init":
+            model = model_id(message.get("model"))
+        body = message.get("message")
+        if message.get("type") != "assistant" or not isinstance(body, dict):
+            continue
+        if body.get("id") and isinstance(body.get("usage"), dict):
+            usage[body["id"]] = body["usage"]
+        for block in body.get("content") or []:
+            if isinstance(block, dict) and block.get("type") == "tool_use" and block.get("id"):
+                tools[block["id"]] = word(block.get("name")) or "other"
+    by_name = {}
+    for name in tools.values():
+        by_name[name] = by_name.get(name, 0) + 1
+    stream = {key: 0 for _, key in TOKEN_KEYS}
+    for item in usage.values():
+        for _, key in TOKEN_KEYS:
+            stream[key] += number(item.get(key)) or 0
+    return {
+        "tool_calls": len(tools),
+        "tool_calls_by_name": by_name,
+        "stream_usage": stream if usage else None,
+        "model": model,
+    }
+
+
 def slim(messages):
     kept = []
+    counted = tally(messages)
     for message in messages:
         kind, subtype = message.get("type"), message.get("subtype")
         if kind == "system" and subtype in KEEP_SUBTYPES:
@@ -91,13 +161,63 @@ def slim(messages):
             }
             for name in ("num_turns", "duration_ms", "total_cost_usd"):
                 copy[name] = number(message.get(name))
+            copy["usage"] = plain_usage(message.get("usage"))
+            copy["tool_calls"] = counted["tool_calls"]
+            copy["tool_calls_by_name"] = counted["tool_calls_by_name"]
+            copy["stream_usage"] = counted["stream_usage"]
+            copy["model"] = counted["model"]
             denials = message.get("permission_denials")
             if isinstance(denials, list):
                 copy["permission_denials"] = [
                     {"tool_name": word(d.get("tool_name"))} for d in denials if isinstance(d, dict)
                 ]
             kept.append(copy)
+    if not any(m.get("type") == "result" for m in kept):
+        # A run that was killed has no result message. Keep what the stream showed.
+        kept.append({"type": "tally", **counted})
     return kept
+
+
+def round_record(messages):
+    """The numbers of one agent call, from a raw stream or from a slim file."""
+    result = next((m for m in reversed(messages) if m.get("type") == "result"), None)
+    stored = result or next((m for m in reversed(messages) if m.get("type") == "tally"), None)
+    if any(m.get("type") == "assistant" for m in messages):
+        counted = tally(messages)
+    else:
+        stored = stored or {}
+        counted = {key: stored.get(key) for key in
+                   ("tool_calls", "tool_calls_by_name", "stream_usage", "model")}  # fmt: skip
+        counted["tool_calls"] = counted["tool_calls"] or 0
+        counted["tool_calls_by_name"] = counted["tool_calls_by_name"] or {}
+        if counted["model"] is None:
+            init = next((m for m in messages if m.get("subtype") == "init"), {})
+            counted["model"] = model_id(init.get("model"))
+    usage, source = None, None
+    if result and isinstance(result.get("usage"), dict):
+        usage, source = result["usage"], "result"
+    elif counted.get("stream_usage"):
+        usage, source = counted["stream_usage"], "stream"
+    tokens = {name: number((usage or {}).get(key)) for name, key in TOKEN_KEYS}
+    tokens["total"] = token_total(usage)
+    duration = number(result.get("duration_ms")) if result else None
+    is_error = True
+    if result:
+        is_error = bool(result.get("is_error")) or str(result.get("subtype") or "").startswith(
+            "error"
+        )
+    return {
+        "turns": number(result.get("num_turns")) if result else None,
+        "duration_s": duration / 1000 if duration is not None else None,
+        "tool_calls": counted["tool_calls"],
+        "tool_calls_by_name": counted["tool_calls_by_name"],
+        "tokens": tokens,
+        "tokens_source": source,
+        "cost_reported_usd": number(result.get("total_cost_usd")) if result else None,
+        "model": counted["model"],
+        "is_error": is_error,
+        "subtype": word(result.get("subtype")) if result else None,
+    }
 
 
 def cut(text, limit=TEXT_LIMIT):
@@ -120,6 +240,8 @@ def check_agent(exec_file, round_no, out_dir):
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     messages = evidence.read_messages(exec_file) if exec_file else None
+    stop = load(Path(exec_file).parent / "stop.json") if exec_file else None
+    control = stop.get("control") if isinstance(stop, dict) and stop.get("stop") else None
     result = None
     if messages:
         result = next((m for m in reversed(messages) if m.get("type") == "result"), None)
@@ -150,7 +272,20 @@ def check_agent(exec_file, round_no, out_dir):
             "terminal_reason": word(result.get("terminal_reason")),
             "result": cut(text, 1500),
         }
+    if control:
+        named = control if control in CONTROLS else "other"
+        record = {
+            "is_error": True,
+            "subtype": "stopped_by_control",
+            "stopped_by": named,
+            "result": f"A control outside the model stopped this round: {named}.",
+        }
     (out / f"check-{round_no}.json").write_text(json.dumps(record))
+    if control:
+        return (
+            False,
+            f"A control outside the model stopped round {round_no} ({record['stopped_by']}).",
+        )
     if record["is_error"]:
         shown = f"subtype={record['subtype']} " if record.get("subtype") else ""
         return False, f"The agent reported an error ({shown}round {round_no})."
@@ -177,6 +312,8 @@ def decide(folder, expected_round):
     base = {"rounds_used": last, "tree": ""}
     if not any(isinstance(record, dict) for record in (check, paths, gates)):
         return {**base, "outcome": "incomplete", "text": f"Round {last} left no files."}
+    if isinstance(check, dict) and check.get("stopped_by"):
+        return {**base, "outcome": "stopped", "text": cut(str(check.get("result") or ""))}
     if not isinstance(check, dict) or check.get("is_error") is not False:
         text = (check or {}).get("result") or "The agent step left no result."
         return {**base, "outcome": "agent_error", "text": cut(text)}
@@ -202,6 +339,73 @@ def decide(folder, expected_round):
     return {**base, "outcome": "gates_failed", "text": failing_gate_text(folder, last)}
 
 
+def record(run_dir):
+    """The run record of a workflow run (Module 11). Numbers, ids and fixed words only."""
+    run = Path(run_dir)
+    meta = load(run / "meta.json") or {}
+    outcome = load(run / "outcome.json") or {}
+    rounds, previous = [], None
+    found = sorted(
+        int(m.group(1))
+        for p in run.glob("exec-*.json")
+        if (m := re.fullmatch(r"exec-(\d+)\.json", p.name))
+    )
+    for n in found:
+        messages = evidence.read_messages(run / f"exec-{n}.json") or []
+        entry = {"round": n, **round_record(messages)}
+        result = next((m for m in reversed(messages) if m.get("type") == "result"), {})
+        session = result.get("session_id")
+        entry["cost_share_usd"] = entry["cost_reported_usd"]
+        if (
+            previous
+            and session
+            and previous[0] == session
+            and None not in (previous[1], entry["cost_reported_usd"])
+        ):
+            # A resumed session reports its running total; this round's share is the difference.
+            entry["cost_share_usd"] = max(entry["cost_reported_usd"] - previous[1], 0)
+        previous = (session, entry["cost_reported_usd"])
+        sandbox = load(run / f"agent-{n}" / "sandbox-run.json") or {}
+        stop = load(run / f"agent-{n}" / "stop.json") or {}
+        entry["wall_seconds"] = number(sandbox.get("wall_seconds"))
+        control = stop.get("control") if stop.get("stop") else None
+        entry["stopped_by"] = (control if control in CONTROLS else "other") if control else None
+        rounds.append(entry)
+
+    def add(values):
+        present = [v for v in values if v is not None]
+        return sum(present) if present else None
+
+    tokens = {
+        name: add([r["tokens"][name] for r in rounds])
+        for name in ("input", "output", "cache_read", "cache_creation", "total")
+    }
+    issue = meta.get("issue_number")
+    base = str(meta.get("base_sha") or "")
+    return {
+        "schema": "factory-run-record/1",
+        "repository": meta.get("repository"),
+        "run_id": str(meta.get("run_id")) if meta.get("run_id") else None,
+        "ticket": issue if isinstance(issue, int) else None,
+        "task": f"issue-{issue}" if isinstance(issue, int) else None,
+        "commit": base if TREE.fullmatch(base) else None,
+        "tree": outcome.get("tree") if TREE.fullmatch(str(outcome.get("tree"))) else None,
+        "model": next((r["model"] for r in rounds if r["model"]), None),
+        "outcome": outcome.get("outcome"),
+        "rounds_used": outcome.get("rounds_used"),
+        "rounds": rounds,
+        "totals": {
+            "turns": add([r["turns"] for r in rounds]),
+            "tool_calls": add([r["tool_calls"] for r in rounds]),
+            "tokens": tokens,
+            "cost_reported_usd": add([r["cost_share_usd"] for r in rounds]),
+            "duration_s": add([r["duration_s"] for r in rounds]),
+            "wall_seconds": add([r["wall_seconds"] for r in rounds]),
+        },
+        "cost_note": COST_NOTE,
+    }
+
+
 def write_github_output(path, result):
     """Structured values only. The text goes through outbox.py, which scans it."""
     with open(path, "a", encoding="utf-8") as handle:
@@ -220,7 +424,14 @@ def main(argv=None):
     p_decide.add_argument("--out-dir", required=True)
     p_decide.add_argument("--round", type=int, required=True)
     p_decide.add_argument("--github-output")
+    p_record = sub.add_parser("record")
+    p_record.add_argument("--run-dir", required=True)
+    p_record.add_argument("--out", required=True)
     args = parser.parse_args(argv)
+
+    if args.cmd == "record":
+        Path(args.out).write_text(json.dumps(record(args.run_dir), indent=2) + "\n")
+        return 0
 
     if args.cmd == "check-agent":
         ok, text = check_agent(args.exec_file, args.round, args.out_dir)
@@ -228,6 +439,9 @@ def main(argv=None):
         return 0 if ok else 1
     result = decide(args.out_dir, args.round)
     Path(args.out_dir, "outcome.txt").write_text(result["text"])
+    Path(args.out_dir, "outcome.json").write_text(
+        json.dumps({k: v for k, v in result.items() if k != "text"})
+    )
     print(json.dumps({k: v for k, v in result.items() if k != "text"}))
     if args.github_output:
         write_github_output(args.github_output, result)

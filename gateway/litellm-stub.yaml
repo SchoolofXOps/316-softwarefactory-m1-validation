@@ -1,0 +1,19 @@
+# The gateway against the local stub (stub_upstream.py): no API key and no model are involved.
+# The prices below are MADE UP for the stub, so a budget runs out after a number of requests you
+# can work out. They are not the price of any model.
+model_list:
+  - model_name: factory-model
+    litellm_params:
+      model: os.environ/GATEWAY_UPSTREAM_MODEL   # anthropic/stub-model: the Anthropic API shape
+      api_base: http://stub:8080
+      api_key: stub-not-a-key
+    model_info:
+      input_cost_per_token: 0.00001    # made up: 1000 input tokens cost 0.01
+      output_cost_per_token: 0.00005   # made up: 200 output tokens cost 0.01
+
+general_settings:
+  master_key: os.environ/LITELLM_MASTER_KEY
+  database_url: os.environ/DATABASE_URL
+
+litellm_settings:
+  drop_params: true

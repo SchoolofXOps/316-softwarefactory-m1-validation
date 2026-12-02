@@ -10,7 +10,9 @@ pins   every `uses:` in the workflows, and in this repository's local actions, n
        It checks the FORM. It does not check that a commit is the version its comment says.
 images every image the app's and the factory's own Dockerfiles use (FROM, COPY --from,
        RUN --mount from=) has a digest, is an earlier stage, or is `scratch`. Packages installed
-       inside a build (apt, npm) are not covered.
+       inside a build (apt, npm) are not covered. Module 11 adds the images that compose files
+       start (observe/compose.yaml, gateway/compose.yaml; a `build:` with no pinned image is a
+       finding) and every *_IMAGE value in sandbox/images.env.
 lock   what changed in uv.lock between two versions. Whole records are compared, so a new URL or
        hash at the same version is a change. In every added or changed record, the source must be
        the default index, and every wheel and source archive needs a sha256 and that index's own
@@ -132,6 +134,29 @@ def check_dockerfile(name, text):
     return {"ok": not findings, "findings": findings}
 
 
+def check_compose(name, text):
+    """Every service's image needs a digest. A service that is built here has no image to pin."""
+    findings = []
+    for service, spec in ((yaml.safe_load(text) or {}).get("services") or {}).items():
+        image = (spec or {}).get("image")
+        if image is None:
+            findings.append({"file": name, "image": "build: (no image)", "service": service})
+        elif not IMAGE.match(str(image)):
+            findings.append({"file": name, "image": str(image), "service": service})
+    return {"ok": not findings, "findings": findings}
+
+
+def check_images_env(name, text):
+    findings = []
+    for line in text.splitlines():
+        key, _, value = line.partition("=")
+        if line.startswith("#") or not key.endswith("_IMAGE"):
+            continue
+        if not IMAGE.match(value.strip()):
+            findings.append({"file": name, "image": value.strip()})
+    return {"ok": not findings, "findings": findings}
+
+
 def _packages(text):
     """Whole records by name, version and source: two records of one name are both kept."""
     found = {}
@@ -244,6 +269,12 @@ def main(argv=None):
             findings = []
             for path in paths:
                 findings += check_dockerfile(path.name, path.read_text())["findings"]
+            for path in sorted(
+                [*root.glob("observe/compose.y*ml"), *root.glob("gateway/compose.y*ml")]
+            ):
+                findings += check_compose(path.name, path.read_text())["findings"]
+            for path in root.glob("sandbox/images.env"):
+                findings += check_images_env(path.name, path.read_text())["findings"]
             for f in findings:
                 print(f"UNPINNED {f['file']}: {f['image']}")
             print(f"images: {'ok' if not findings else 'FAILED'}")

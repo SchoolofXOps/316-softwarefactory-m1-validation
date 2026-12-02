@@ -1,0 +1,88 @@
+# The collector that sits next to the agent inside the sandbox (sandbox.sh --telemetry).
+#
+# It is on the agent's internal network and on nothing else: no route out, no port on the host.
+# The agent CLI sends it OTLP over HTTP; it keeps only the allow-listed attributes (the same lists
+# as ALLOWED in factory/telemetry.py, checked by a test) and writes one file per signal into a
+# volume that the wrapper copies to the run's output folder after the run. Nothing is sent
+# anywhere: the files are the only way out, and on GitHub Actions they leave the job only through
+# the outbox scan.
+#
+# Why an allow-list and not a list of fields to delete: the vendor's page says identity fields
+# such as user.email and organization.id are "always included when available", and a new CLI
+# version can add fields. A field nobody chose is dropped.
+
+extensions:
+  health_check:
+    endpoint: 0.0.0.0:13133
+
+receivers:
+  otlp:
+    protocols:
+      http:
+        endpoint: 0.0.0.0:4318
+
+processors:
+  memory_limiter:
+    check_interval: 1s
+    limit_mib: 200
+  batch:
+    timeout: 1s
+  transform/allow-list:
+    error_mode: propagate
+    trace_statements:
+      - context: resource
+        statements:
+          - 'keep_keys(attributes, ["service.name", "service.version", "factory.task", "factory.round"])'
+      - context: span
+        statements:
+          - 'keep_keys(attributes, ["span.type", "model", "gen_ai.system", "speed", "effort", "query_source", "duration_ms", "ttft_ms", "input_tokens", "output_tokens", "cache_read_tokens", "cache_creation_tokens", "attempt", "success", "status_code", "stop_reason", "tool_name", "result_tokens", "decision", "source", "error_class", "interaction.sequence", "interaction.duration_ms", "user_prompt_length"])'
+      - context: spanevent
+        statements:
+          - 'keep_keys(attributes, [])'
+    log_statements:
+      - context: resource
+        statements:
+          - 'keep_keys(attributes, ["service.name", "service.version", "factory.task", "factory.round"])'
+      - context: log
+        statements:
+          - 'keep_keys(attributes, ["event.name", "event.timestamp", "event.sequence", "prompt.id", "model", "speed", "effort", "query_source", "cost_usd", "cost_usd_micros", "duration_ms", "input_tokens", "output_tokens", "cache_read_tokens", "cache_creation_tokens", "cache_creation_5m_tokens", "cache_creation_1h_tokens", "tool_name", "success", "error_type", "decision_type", "decision_source", "tool_input_size_bytes", "tool_result_size_bytes", "status_code", "attempt", "prompt_length", "response_length"])'
+          - 'set(body, "") where body != nil and not IsMatch(body, "^claude_code\\.[a-z_.]+$")'
+    metric_statements:
+      - context: resource
+        statements:
+          - 'keep_keys(attributes, ["service.name", "service.version", "factory.task", "factory.round"])'
+      - context: datapoint
+        statements:
+          - 'keep_keys(attributes, ["type", "model", "query_source", "speed", "effort", "tool_name", "decision", "source", "language", "start_type"])'
+
+exporters:
+  file/traces:
+    path: /out/traces.jsonl
+    flush_interval: 1s
+  file/metrics:
+    path: /out/metrics.jsonl
+    flush_interval: 1s
+  file/logs:
+    path: /out/logs.jsonl
+    flush_interval: 1s
+
+service:
+  extensions: [health_check]
+  telemetry:
+    logs:
+      level: warn
+    metrics:
+      level: none
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [memory_limiter, transform/allow-list, batch]
+      exporters: [file/traces]
+    metrics:
+      receivers: [otlp]
+      processors: [memory_limiter, transform/allow-list, batch]
+      exporters: [file/metrics]
+    logs:
+      receivers: [otlp]
+      processors: [memory_limiter, transform/allow-list, batch]
+      exporters: [file/logs]

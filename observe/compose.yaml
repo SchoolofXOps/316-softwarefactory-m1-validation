@@ -1,0 +1,39 @@
+# The laptop viewer for agent telemetry: a collector and Jaeger (the trace viewer).
+#
+#   docker compose -f observe/compose.yaml up -d
+#   open http://127.0.0.1:16686          traces (service: claude-code)
+#   open http://127.0.0.1:8889/metrics   the metrics as a Prometheus text page
+#   docker compose -f observe/compose.yaml down
+#
+# A run's files go in observe/inbox/RUN/ (traces.jsonl, metrics.jsonl, logs.jsonl, as the sandbox
+# wrote them to --out/telemetry/). The collector reads them once, from the beginning.
+#
+# Every port is published on 127.0.0.1 only: nothing on your network can send to the collector
+# or read your traces. Both images are pinned by digest; the collector is the same image as the
+# sandbox's (sandbox/images.env). Jaeger keeps traces in memory, so `down` deletes them.
+name: factory-observe
+
+services:
+  collector:
+    image: otel/opentelemetry-collector-contrib:0.166.0@sha256:3e18fe04181de50bdd72e23ad4a4d6214b54351e63d496f1c58127cc4541ad7f
+    command: ["--config=/etc/otelcol-contrib/config.yaml"]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    volumes:
+      - ./collector.yaml:/etc/otelcol-contrib/config.yaml:ro
+      - ./inbox:/inbox:ro
+    ports:
+      - "127.0.0.1:4318:4318"   # OTLP over HTTP, for an agent run on this machine
+      - "127.0.0.1:8889:8889"   # metrics page
+    depends_on: [jaeger]
+
+  jaeger:
+    image: jaegertracing/jaeger:2.23.0@sha256:3823829974ccfc2485d2e48b165579091f32295022ae80ca49704e2f4834116e
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 512m
+    ports:
+      - "127.0.0.1:16686:16686" # the trace viewer

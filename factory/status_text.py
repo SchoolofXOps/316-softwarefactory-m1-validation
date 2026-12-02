@@ -10,6 +10,8 @@ Usage:  uv run python factory/status_text.py --kind KIND --run-url URL
         [--rounds-used N] [--text-file F] [--reason TEXT] [--pr-url URL]
 Kinds:  refused filtered escalated path_violation no_change agent_error cancelled timed_out
         failed push_failed pr_opened holdout_failed gate_unavailable wip_limit
+        stopped factory_stopped (Module 11: a control outside the model stopped the run, or the
+        kill switch or circuit breaker kept it from starting)
 Exit:   0 text printed, 2 usage error.
 Standard library only.
 """
@@ -131,6 +133,23 @@ def compose(kind, run_url, rounds_used=None, text="", reason="", pr_url=""):
             f"{LEFT_BEHIND}\n\nReview, merge or close one of the open factory pull requests, "
             "then apply `factory:build` again. The label was taken off so that applying it starts "
             "a fresh run."
+        ),
+        "stopped": (
+            "**Stopped by a control outside the model.** The wrapper stopped the agent's "
+            "container; the model was not asked. The control:\n\n"
+            f"{fenced(text)}\n\n"
+            "The run record (`run-record.json`) and `stop.json` in the run's artifact give the "
+            "numbers: tokens against the ceiling, or how many times the same error came back. "
+            f"{LEFT_BEHIND}\n\n{RETRY_AS_IS}"
+        ),
+        "factory_stopped": (
+            "**Not started: the factory is stopped.** "
+            f"{' '.join(reason.split())}\n\n"
+            "This is the kill switch or the circuit breaker, not a judgement on the ticket. To "
+            "start again: set the repository variable `FACTORY_KILL_SWITCH` to `off` (or delete "
+            "it), or remove `factory/STOP` from the default branch. The breaker closes when a "
+            "person pushes a fix to the default branch, or after a build succeeds. "
+            f"{LEFT_BEHIND} Apply `factory:build` again once it is started."
         ),
         "pr_opened": (
             f"**A draft pull request is open:** {pr_url}\n\n"

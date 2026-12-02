@@ -1,0 +1,71 @@
+# The optional gateway part of Module 11: a LiteLLM proxy in front of the model, with a budget for
+# each run (a virtual key per run), a daily cap (a team whose budget resets every day) and a cost
+# tag for each task (a request header). LiteLLM keeps keys, teams and spend in Postgres: its page
+# says "Every budget on this page is enforced against spend read from the database."
+#
+# Two ways to run it:
+#   stub (no API key, no model):  GATEWAY_CONFIG=litellm-stub.yaml, profile `stub`. A local stub
+#                                 answers in the shape of the model API with a fixed usage.
+#   real (your own API key):      GATEWAY_CONFIG=litellm.yaml, ANTHROPIC_API_KEY set in the shell
+#                                 that runs `docker compose up`, and GATEWAY_UPSTREAM_MODEL set to
+#                                 the model id you want. See README.md.
+#
+# Only the proxy is published, on 127.0.0.1:4000. The database and the stub are on an internal
+# network with no route out. Every image is pinned by digest.
+name: factory-gateway
+
+services:
+  litellm:
+    image: ghcr.io/berriai/litellm-database:v1.108.21@sha256:416d3a6b9adfb69002e9a4f9fc5a4eb4c77fd8fba4809f38256ea589c85eaac7
+    command: ["--config", "/app/config.yaml", "--port", "4000"]
+    environment:
+      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:?set LITELLM_MASTER_KEY (see README.md)}
+      DATABASE_URL: postgresql://litellm:${GATEWAY_DB_PASSWORD:?set GATEWAY_DB_PASSWORD}@db:5432/litellm
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      GATEWAY_UPSTREAM_MODEL: ${GATEWAY_UPSTREAM_MODEL:-anthropic/stub-model}
+      LITELLM_LOCAL_MODEL_COST_MAP: "True"
+      LITELLM_TELEMETRY: "False"
+    volumes:
+      - ./${GATEWAY_CONFIG:-litellm-stub.yaml}:/app/config.yaml:ro
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 1g
+    ports:
+      - "127.0.0.1:4000:4000"
+    networks: [inside, outside]
+    depends_on: [db]
+
+  db:
+    image: postgres:17.7-alpine@sha256:bb377b7239d2774ac8cc76f481596ce96c5a6b5e9d141f6d0a0ee371a6e7c0f2
+    environment:
+      POSTGRES_USER: litellm
+      POSTGRES_DB: litellm
+      POSTGRES_PASSWORD: ${GATEWAY_DB_PASSWORD:?set GATEWAY_DB_PASSWORD}
+    cap_drop: [ALL]
+    cap_add: [CHOWN, SETUID, SETGID, DAC_OVERRIDE, FOWNER]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    volumes:
+      - spend:/var/lib/postgresql/data
+    networks: [inside]
+
+  stub:
+    profiles: [stub]
+    image: python@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
+    command: ["python", "-I", "/app/stub_upstream.py"]
+    user: "65534:65534"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 64m
+    volumes:
+      - ./stub_upstream.py:/app/stub_upstream.py:ro
+    networks: [inside]
+
+volumes:
+  spend: {}
+
+networks:
+  inside:
+    internal: true
+  outside: {}

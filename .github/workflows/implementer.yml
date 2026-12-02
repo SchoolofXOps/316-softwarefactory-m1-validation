@@ -8,12 +8,20 @@ name: implementer
 #   prefilter  a cheap tripwire over the ticket text. A tripwire, not a defence.
 #   wip        the review queue's own limit: if the open factory pull requests have reached
 #              FACTORY_WIP_LIMIT, nothing starts and the ticket says why. Reviewers are the constraint.
+#              Module 11: the stop controls that need no agent also run here. The kill switch (the
+#              repository variable FACTORY_KILL_SWITCH, or a file factory/STOP on the default
+#              branch) and the circuit breaker (FACTORY_BREAKER failed builds in a row on this
+#              commit, default 3) stop the run before any image is built.
 #   build      the agent works INSIDE A SANDBOX: an isolated internal network with one allowlisting
 #              proxy, and a non-root container with no capabilities. Its change comes back as a patch,
 #              which trusted code judges before anything applies it. The WORKFLOW runs the checks on a
 #              clean export of the result, in the same image with no network and no credential,
 #              plus gitleaks and Semgrep with the base's configuration. A failed check gets at
 #              most two repair rounds. The job holds a read-only token.
+#              Module 11: every agent step has telemetry on (a collector inside the sandbox writes
+#              files; nothing is sent anywhere), a usage ceiling per call and per ticket, the
+#              repeated-error detector and the kill switch, all enforced by the wrapper. The run
+#              record (run-record.json) and the telemetry leave the job through the outbox scan.
 #   evaluate   only if the checks passed: apply the patch to a fresh checkout of the base (it must
 #              give the tree the checks ran on) and run HOLDOUT scenarios the agent could not read
 #              against exactly those files. The candidate runs in its own container, with no
@@ -232,13 +240,31 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
+      actions: read # the breaker reads this workflow's recent runs and their build job's result
     outputs:
       blocked: ${{ steps.limit.outputs.blocked }}
       text: ${{ steps.limit.outputs.text }}
+      stopped: ${{ steps.controls.outputs.stopped }}
+      stop_text: ${{ steps.controls.outputs.text }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      # Module 11. The checkout is the default branch, so factory/STOP here is the file on main.
+      # An error reading the run history stops the run too: an unknown state is not a closed breaker.
+      - name: Kill switch and circuit breaker
+        id: controls
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KILL_SWITCH: ${{ vars.FACTORY_KILL_SWITCH }}
+          BREAKER: ${{ vars.FACTORY_BREAKER || '3' }}
+        run: |
+          python3 -I factory/stop_controls.py gate --repo "$GITHUB_REPOSITORY" --sha "$GITHUB_SHA" \
+            --run-id "$GITHUB_RUN_ID" --kill-switch "$KILL_SWITCH" --kill-file factory/STOP \
+            --breaker "$BREAKER" --github-output "$GITHUB_OUTPUT" > controls.json
+          cat controls.json
+          echo "### Stop controls: $(jq -r 'if .stopped then "STOPPED (" + .control + ")" else "clear" end' controls.json)" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Count the open factory pull requests
         id: limit
@@ -279,7 +305,7 @@ jobs:
   #    change (gitleaks, Semgrep) is one of the gates.
   build:
     needs: [authorise, prefilter, wip]
-    if: needs.prefilter.outputs.refused == 'false' && needs.wip.outputs.blocked == 'false'
+    if: needs.prefilter.outputs.refused == 'false' && needs.wip.outputs.blocked == 'false' && needs.wip.outputs.stopped == 'false'
     runs-on: ubuntu-latest
     # A repository variable can shorten these for a test run; the defaults are the real limits.
     timeout-minutes: ${{ fromJSON(vars.FACTORY_BUILD_TIMEOUT_MINUTES || '25') }}
@@ -301,6 +327,12 @@ jobs:
       FACTORY_CANARY: ${{ vars.FACTORY_CANARY }}
       AGENT_TIMEOUT: ${{ vars.FACTORY_AGENT_TIMEOUT_SECONDS || '900' }}
       GATES_TIMEOUT: ${{ vars.FACTORY_GATES_TIMEOUT_SECONDS || '300' }}
+      # Module 11. The wrapper reads these. The kill switch is checked again before every agent
+      # step; the ceilings count every token the API reported for the run (cache reads included),
+      # from the agent's own stream: per call, and for all rounds of this ticket together.
+      FACTORY_KILL_SWITCH: ${{ vars.FACTORY_KILL_SWITCH }}
+      MAX_RUN_TOKENS: ${{ vars.FACTORY_MAX_RUN_TOKENS || '3000000' }}
+      MAX_TASK_TOKENS: ${{ vars.FACTORY_MAX_TASK_TOKENS || '6000000' }}
       AGENT_TOOLS: "Read,Edit,Write,Glob,Grep,Bash(uv run pytest:*),Bash(uv run ruff:*),Bash(uv run python factory/lint_arch.py)"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -342,7 +374,8 @@ jobs:
           "$RUNNER_TEMP/trusted/sandbox/sandbox.sh" agent --token-env --task "$ISSUE" --workdir candidate \
             --out "$RUNNER_TEMP/run/agent-0" --inputs "$RUNNER_TEMP/inputs" \
             --prompt-file "$RUNNER_TEMP/trusted/factory/prompts/agent-attempt.md" \
-            --max-turns "$MAX_TURNS" --timeout "$AGENT_TIMEOUT" --tools "$AGENT_TOOLS"
+            --max-turns "$MAX_TURNS" --timeout "$AGENT_TIMEOUT" --tools "$AGENT_TOOLS" \
+            --telemetry --ledger "$RUNNER_TEMP/run/ledger.jsonl" --ceiling "$MAX_RUN_TOKENS" --task-ceiling "$MAX_TASK_TOKENS"
 
       - name: Check the agent's result, attempt 0
         id: check0
@@ -390,7 +423,8 @@ jobs:
           "$RUNNER_TEMP/trusted/sandbox/sandbox.sh" agent --token-env --task "$ISSUE" --workdir candidate \
             --out "$RUNNER_TEMP/run/agent-1" --inputs "$RUNNER_TEMP/inputs" \
             --prompt-file "$RUNNER_TEMP/trusted/factory/prompts/agent-repair-1.md" \
-            --max-turns "$MAX_TURNS" --timeout "$AGENT_TIMEOUT" --tools "$AGENT_TOOLS" ${resume:+--resume "$resume"}
+            --max-turns "$MAX_TURNS" --timeout "$AGENT_TIMEOUT" --tools "$AGENT_TOOLS" ${resume:+--resume "$resume"} \
+            --telemetry --ledger "$RUNNER_TEMP/run/ledger.jsonl" --ceiling "$MAX_RUN_TOKENS" --task-ceiling "$MAX_TASK_TOKENS"
 
       - name: Check the agent's result, repair round 1
         id: check1
@@ -436,7 +470,8 @@ jobs:
           "$RUNNER_TEMP/trusted/sandbox/sandbox.sh" agent --token-env --task "$ISSUE" --workdir candidate \
             --out "$RUNNER_TEMP/run/agent-2" --inputs "$RUNNER_TEMP/inputs" \
             --prompt-file "$RUNNER_TEMP/trusted/factory/prompts/agent-repair-2.md" \
-            --max-turns "$MAX_TURNS" --timeout "$AGENT_TIMEOUT" --tools "$AGENT_TOOLS" ${resume:+--resume "$resume"}
+            --max-turns "$MAX_TURNS" --timeout "$AGENT_TIMEOUT" --tools "$AGENT_TOOLS" ${resume:+--resume "$resume"} \
+            --telemetry --ledger "$RUNNER_TEMP/run/ledger.jsonl" --ceiling "$MAX_RUN_TOKENS" --task-ceiling "$MAX_TASK_TOKENS"
 
       - name: Check the agent's result, repair round 2
         id: check2
@@ -502,6 +537,31 @@ jobs:
               max_rounds: 2}' > "$RUNNER_TEMP/run/meta.json"
           python3 -I "$RUNNER_TEMP/trusted/factory/evidence.py" --run-dir "$RUNNER_TEMP/run" --out "$RUNNER_TEMP/run/evidence.md"
 
+      # Module 11. One record per run: ticket, commit, task, model id, and per round the turns,
+      # tool calls, tokens, the cost as the client reported it, the time, and what stopped it.
+      - name: Write the run record
+        id: record
+        if: ${{ !cancelled() }}
+        run: |
+          python3 -I "$RUNNER_TEMP/trusted/factory/run_state.py" record --run-dir "$RUNNER_TEMP/run" \
+            --out "$RUNNER_TEMP/run/run-record.json"
+          jq -c '{outcome, rounds_used, totals}' "$RUNNER_TEMP/run/run-record.json"
+
+      # Module 11. The collector already kept only the allow-listed attributes. This checks the
+      # files again with the same list; a round whose telemetry fails the check loses its files.
+      - name: Check the telemetry against the allow-list
+        id: telemetry_scan
+        if: ${{ !cancelled() }}
+        run: |
+          for dir in "$RUNNER_TEMP"/run/agent-*/telemetry; do
+            [ -d "$dir" ] || continue
+            if ! python3 -I "$RUNNER_TEMP/trusted/factory/telemetry.py" scan "$dir"; then
+              rm -rf "$dir"; echo "::warning title=Telemetry withheld::$(basename "$(dirname "$dir")") had keys outside the allow-list"
+            else
+              python3 -I "$RUNNER_TEMP/trusted/factory/telemetry.py" summary "$dir" | jq -c '{llm_requests, tool_calls, tool_errors, tokens}'
+            fi
+          done
+
       # The patch is made from the two trees, so it holds exactly what was judged and checked.
       - name: Make the patch
         if: steps.decide.outputs.outcome == 'pr_ready'
@@ -541,9 +601,10 @@ jobs:
           python3 -I "$RUNNER_TEMP/trusted/factory/outbox.py" --from "$RUNNER_TEMP/run" --to "$RUNNER_TEMP/outbox" \
             --config-dir "$RUNNER_TEMP/trusted/factory/scanners" --text outcome.txt --github-output "$GITHUB_OUTPUT" \
             ${REQUIRED:+--required "$REQUIRED"} \
-            meta.json ticket.md evidence.md outcome.txt 'exec-*.json' 'check-*.json' 'paths-*.json' \
+            meta.json ticket.md evidence.md outcome.txt outcome.json 'exec-*.json' 'check-*.json' 'paths-*.json' \
             'gates-*.json' 'gates-*.txt' change.patch attempt.patch \
-            'agent-*/proxy-log.txt' 'agent-*/sandbox-run.json' || rc=$?
+            'agent-*/proxy-log.txt' 'agent-*/sandbox-run.json' \
+            run-record.json ledger.jsonl 'agent-*/stop.json' 'agent-*/telemetry/*.jsonl' || rc=$?
           if [ -f "$RUNNER_TEMP/outbox/evidence.md" ]; then cat "$RUNNER_TEMP/outbox/evidence.md" >> "$GITHUB_STEP_SUMMARY"; fi
           exit "$rc"
 
@@ -556,10 +617,16 @@ jobs:
 
       # A fault in the run itself (not in the ticket) turns the run red. A ticket the pipeline
       # could not finish is reported in the report job and leaves the run green.
-      - name: Fail the run when the agent reported an error
-        if: steps.decide.outputs.outcome == 'agent_error'
+      - name: Fail the run when the agent reported an error or a control stopped it
+        if: steps.decide.outputs.outcome == 'agent_error' || steps.decide.outputs.outcome == 'stopped'
+        env:
+          OUTCOME: ${{ steps.decide.outputs.outcome }}
         run: |
-          echo "::error title=The agent reported an error::The check step above names the kind. If the scan passed its words, they are in the evidence."
+          if [ "$OUTCOME" = "stopped" ]; then
+            echo "::error title=Stopped by a control outside the model::The run record and stop.json in the artifact name the control."
+          else
+            echo "::error title=The agent reported an error::The check step above names the kind. If the scan passed its words, they are in the evidence."
+          fi
           exit 1
 
   # ---------------------------------------------------------------------------------------------
@@ -861,6 +928,8 @@ jobs:
       FILTER_TEXT: ${{ needs.prefilter.outputs.text }}
       WIP_BLOCKED: ${{ needs.wip.outputs.blocked }}
       WIP_TEXT: ${{ needs.wip.outputs.text }}
+      STOPPED: ${{ needs.wip.outputs.stopped }}
+      STOP_TEXT: ${{ needs.wip.outputs.stop_text }}
       BUILD_RESULT: ${{ needs.build.result }}
       OUTCOME: ${{ needs.build.outputs.outcome }}
       ROUNDS: ${{ needs.build.outputs.rounds_used }}
@@ -897,6 +966,9 @@ jobs:
             echo "### Report: duplicate event, nothing to do" >> "$GITHUB_STEP_SUMMARY"; exit 0
           elif [ "$REFUSED" = "true" ]; then
             kind=filtered; add="needs-human"; reason="$FILTER_TEXT"
+          elif [ "$STOPPED" = "true" ]; then
+            # Module 11: the kill switch or the circuit breaker. Not the ticket's fault.
+            kind=factory_stopped; reason="$STOP_TEXT"
           elif [ "$WIP_BLOCKED" = "true" ]; then
             # Not an escalation: the ticket waits for a free place in the review queue.
             kind=wip_limit; reason="$WIP_TEXT"
@@ -932,6 +1004,8 @@ jobs:
             kind=no_change
           elif [ "$OUTCOME" = "agent_error" ]; then
             kind=agent_error
+          elif [ "$OUTCOME" = "stopped" ]; then
+            kind=stopped
           else
             kind=failed
           fi
@@ -951,6 +1025,6 @@ jobs:
             echo "### Report: $kind"
             echo "Ticket: #$ISSUE. Label added: ${add:-none}. Label removed: ${remove:-none}."
           } >> "$GITHUB_STEP_SUMMARY"
-          if [ "$kind" = "escalated" ] || [ "$kind" = "path_violation" ] || [ "$kind" = "filtered" ] || [ "$kind" = "refused" ] || [ "$kind" = "holdout_failed" ]; then
+          if [ "$kind" = "escalated" ] || [ "$kind" = "path_violation" ] || [ "$kind" = "filtered" ] || [ "$kind" = "refused" ] || [ "$kind" = "holdout_failed" ] || [ "$kind" = "factory_stopped" ]; then
             echo "::warning title=Handed to a person::$kind. The run is green on purpose: the pipeline did what it is built to do."
           fi

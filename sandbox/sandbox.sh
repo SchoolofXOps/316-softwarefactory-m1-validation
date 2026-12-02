@@ -8,6 +8,8 @@
 #   sandbox.sh agent  --task T --workdir DIR --prompt-file F --out DIR [--inputs DIR] [--resume ID]
 #                     [--max-turns N] [--timeout S] [--tools T] [--name N]
 #                     [--env-file F | --token-env]
+#                     [--telemetry] [--ledger F] [--ceiling TOKENS] [--task-ceiling TOKENS]
+#                     [--breaker N] [--repeat N]
 #   sandbox.sh end-task --task T [--name N]      delete the agent's saved state for this task
 #   sandbox.sh nonet  --workdir DIR [--trusted DIR] [--timeout S] [--name N] -- COMMAND [ARGS...]
 #   sandbox.sh probe  DIR ...            (see run-probes.sh)
@@ -35,7 +37,23 @@
 # are switched off, because they can fetch pages from the vendor's servers, where this proxy sees
 # nothing. That is a setting, not a wall: code in the container could call the API directly.
 #
-# Exit codes (agent): 0 completed, 1 agent error, no result or no patch, 124 timeout, 2 refused.
+# Stop controls (Module 11), all outside the model, in factory/stop_controls.py next to this folder:
+#   before the run   the kill switch (a file factory/STOP next to this folder, the file named by
+#                    FACTORY_STOP_FILE, default ~/factory/STOP, or a non-empty FACTORY_KILL_SWITCH
+#                    other than off), the circuit breaker (--breaker N failed calls in a row in the
+#                    ledger, default 3, 0 = off) and the task's usage ceiling (--task-ceiling).
+#   during the run   every 2 seconds: the kill-switch files, the run's own tokens from its stream
+#                    (--ceiling) and the same tool error --repeat times (default 3). The wrapper
+#                    kills the container; the model is not asked.
+#   after the run    one line in the ledger (--ledger, FACTORY_LEDGER, default
+#                    ~/factory/runs/ledger.jsonl): the run record of this call.
+#
+# Telemetry (--telemetry): a collector joins the agent's internal network as `otel` and nothing
+# else, keeps only the allow-listed attributes (otel/collector.yaml), and writes files that land in
+# --out/telemetry/. The CLI's content settings are switched off by name. Nothing is sent anywhere.
+#
+# Exit codes (agent): 0 completed, 1 agent error, no result or no patch, 124 timeout, 2 refused
+# (including by a stop control before the run), 3 stopped by a stop control during the run.
 set -u
 
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -44,6 +62,8 @@ HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 NAME=${SANDBOX_NAME:-factory-sandbox}
 IMAGE=${FACTORY_AGENT_IMAGE:-factory-agent}
 TOKEN_FILE=${FACTORY_AGENT_ENV:-$HOME/factory/.agent.env}
+GUARD="$HERE/../factory/stop_controls.py"
+STOP_FILE=${FACTORY_STOP_FILE:-$HOME/factory/STOP}
 
 refuse() { echo "sandbox: $*" >&2; exit 2; }
 net_int() { echo "$NAME-int"; }
@@ -69,7 +89,7 @@ check_network() {   # whoever made the network, it must be internal, isolated an
   [ "$found" = "true isolated isolated" ] || refuse "$(net_int) is not an isolated internal network. Remove it (sandbox.sh down --name $NAME) and try again."
   for member in $(docker network inspect -f '{{range .Containers}}{{println .Name}}{{end}}' "$(net_int)"); do
     case "$member" in
-      "$(proxy_name)"|"$NAME"-agent-*|"$NAME"-probe-*) ;;
+      "$(proxy_name)"|"$NAME"-agent-*|"$NAME"-probe-*|"$NAME"-otel-*) ;;
       *) refuse "another container is on $(net_int). Remove it and try again." ;;
     esac
   done
@@ -139,6 +159,8 @@ copy_in() {  # container workdir
 parse_common() {  # sets WORKDIR PROMPT OUT RESUME MAX_TURNS TIMEOUT TOOLS ENVMODE; rest in REST
   WORKDIR=""; PROMPT=""; OUT=""; RESUME=""; MAX_TURNS=25; TIMEOUT=600; TASK=""; INPUTS=""; TRUSTED=""
   TOOLS="Read,Edit,Write,Glob,Grep,Bash(uv run pytest:*)"; ENVMODE=""; REST=()
+  TELEMETRY=0; LEDGER=${FACTORY_LEDGER:-$HOME/factory/runs/ledger.jsonl}; CEILING=0; TASK_CEILING=0
+  BREAKER=3; REPEAT=3
   while [ $# -gt 0 ]; do
     case "$1" in
       --workdir) WORKDIR=$2; shift 2 ;;
@@ -154,6 +176,12 @@ parse_common() {  # sets WORKDIR PROMPT OUT RESUME MAX_TURNS TIMEOUT TOOLS ENVMO
       --name) NAME=$2; shift 2 ;;
       --env-file) ENVMODE="file"; TOKEN_FILE=$2; shift 2 ;;
       --token-env) ENVMODE="env"; shift ;;
+      --telemetry) TELEMETRY=1; shift ;;
+      --ledger) LEDGER=$2; shift 2 ;;
+      --ceiling) CEILING=$2; shift 2 ;;
+      --task-ceiling) TASK_CEILING=$2; shift 2 ;;
+      --breaker) BREAKER=$2; shift 2 ;;
+      --repeat) REPEAT=$2; shift 2 ;;
       --) shift; REST=("$@"); break ;;
       *) refuse "unknown option: $1" ;;
     esac
@@ -167,6 +195,71 @@ cmd_end_task() {
   docker volume rm "$(state_vol)" >/dev/null 2>&1
   ! docker volume inspect "$(state_vol)" >/dev/null 2>&1 || refuse "could not delete the state of task $TASK"
   echo "sandbox: the state of task $TASK is gone"
+}
+
+# --- the stop controls (Module 11) ---------------------------------------------------------------
+guard() { python3 -I "$GUARD" "$@"; }
+
+kill_files() { printf '%s\n' --kill-file "$HERE/../factory/STOP" --kill-file "$STOP_FILE"; }
+
+preflight() {   # refuse before anything starts: kill switch, circuit breaker, the task's ceiling
+  command -v python3 >/dev/null 2>&1 || refuse "python3 is needed for the stop controls"
+  [ -f "$GUARD" ] || refuse "the stop controls are missing: factory/stop_controls.py next to sandbox/"
+  local kf=() verdict control
+  while IFS= read -r l; do kf+=("$l"); done < <(kill_files)
+  if ! verdict=$(guard preflight --task "$TASK" "${kf[@]}" --kill-switch "${FACTORY_KILL_SWITCH:-}" \
+      --ledger "$LEDGER" --breaker "$BREAKER" --task-ceiling "$TASK_CEILING"); then
+    control=$(jq -r '.control // "unknown"' <<<"$verdict" 2>/dev/null | tr _ ' ')
+    refuse "stopped before the run by the ${control:-stop controls}: $(jq -r '.why // ""' <<<"$verdict" 2>/dev/null)"
+  fi
+}
+
+# --- telemetry: a collector on the agent's network and nowhere else ------------------------------
+cmd_otel_start() {
+  OTEL_NAME="$NAME-otel-$$"; OTEL_VOL="$NAME-otel-$$"
+  docker volume create --label "factory.sandbox=$NAME" "$OTEL_VOL" >/dev/null || refuse "cannot create the telemetry volume"
+  docker run --rm --user 0 --cap-drop ALL --cap-add CHOWN --entrypoint chown -v "$OTEL_VOL:/o" "$IMAGE" 10001:10001 /o \
+    || refuse "cannot prepare the telemetry volume"
+  docker run -d --name "$OTEL_NAME" --network "$(net_int)" --network-alias otel --read-only \
+    --cap-drop ALL --security-opt no-new-privileges --pids-limit 100 --memory 256m \
+    -v "$HERE/otel/collector.yaml:/etc/otelcol-contrib/config.yaml:ro" -v "$OTEL_VOL:/out" \
+    "$OTEL_COLLECTOR_IMAGE" --config=/etc/otelcol-contrib/config.yaml >/dev/null || refuse "cannot start the telemetry collector"
+}
+
+otel_env() {    # for the agent's process only. Content and identity switched off by name.
+  printf '%s\n' -e CLAUDE_CODE_ENABLE_TELEMETRY=1 -e CLAUDE_CODE_ENHANCED_TELEMETRY_BETA=1 \
+    -e OTEL_METRICS_EXPORTER=otlp -e OTEL_LOGS_EXPORTER=otlp -e OTEL_TRACES_EXPORTER=otlp \
+    -e OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf -e OTEL_EXPORTER_OTLP_ENDPOINT=http://otel:4318 \
+    -e OTEL_METRIC_EXPORT_INTERVAL=5000 -e OTEL_LOGS_EXPORT_INTERVAL=2000 -e OTEL_TRACES_EXPORT_INTERVAL=2000 \
+    -e OTEL_METRICS_INCLUDE_SESSION_ID=false -e OTEL_METRICS_INCLUDE_ACCOUNT_UUID=false \
+    -e OTEL_LOG_USER_PROMPTS=0 -e OTEL_LOG_TOOL_DETAILS=0 -e OTEL_LOG_TOOL_CONTENT=0 \
+    -e OTEL_LOG_ASSISTANT_RESPONSES=0 -e OTEL_LOG_RAW_API_BODIES=0 \
+    -e "OTEL_RESOURCE_ATTRIBUTES=factory.task=$TASK" \
+    -e NO_PROXY=localhost,127.0.0.1,::1,otel -e no_proxy=localhost,127.0.0.1,::1,otel
+}
+
+otel_wait() {   # from inside the agent's container: is the collector up?
+  local _
+  for _ in $(seq 1 40); do
+    # shellcheck disable=SC2016
+    docker exec "$1" node -e 'fetch("http://otel:13133").then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))' 2>/dev/null && return 0
+    sleep 0.5
+  done
+  refuse "the telemetry collector did not start"
+}
+
+otel_collect() {  # stop it gently (it flushes), copy its files out, remove it and its volume
+  docker stop -t 10 "$OTEL_NAME" >/dev/null 2>&1
+  mkdir -p "$OUT/telemetry"
+  docker run --rm --network none --user 10001:10001 --cap-drop ALL -v "$OTEL_VOL:/o:ro" --entrypoint sh "$IMAGE" -c 'cd /o && tar -cf - --ignore-failed-read traces.jsonl metrics.jsonl logs.jsonl 2>/dev/null' \
+    | tar -x -C "$OUT/telemetry" 2>/dev/null
+  otel_remove
+}
+
+otel_remove() {
+  [ -n "${OTEL_NAME:-}" ] || return 0
+  docker rm -f "$OTEL_NAME" >/dev/null 2>&1
+  docker volume rm "$OTEL_VOL" >/dev/null 2>&1
 }
 
 # Take the one named line out of the token file. Other lines are skipped, nothing is printed.
@@ -185,6 +278,8 @@ cmd_agent() {
   [ -f "$PROMPT" ] || refuse "--prompt-file not found"
   [ -n "$OUT" ] || refuse "--out is required"
   case "$MAX_TURNS$TIMEOUT" in ''|*[!0-9]*) refuse "--max-turns and --timeout must be whole numbers" ;; esac
+  case "$CEILING$TASK_CEILING$BREAKER$REPEAT" in ''|*[!0-9]*) refuse "--ceiling, --task-ceiling, --breaker and --repeat must be whole numbers" ;; esac
+  preflight
   [ -z "${ANTHROPIC_API_KEY:-}" ] || refuse "ANTHROPIC_API_KEY is set. This course signs in with a subscription token."
   [ -n "$RESUME" ] && { case "$RESUME" in *[!A-Za-z0-9-]*) refuse "--resume must be a session id" ;; esac; }
   case "$ENVMODE" in
@@ -198,7 +293,7 @@ cmd_agent() {
   mkdir -p "$OUT" || refuse "cannot create $OUT"
   OUT=$(cd "$OUT" && pwd -P); WORKDIR=$(cd "$WORKDIR" && pwd -P)
   case "$OUT/" in "$WORKDIR"/*) refuse "--out must be outside --workdir" ;; esac
-  rm -f "$OUT/agent.patch" "$OUT/execution.json" "$OUT/session_id"
+  rm -rf "$OUT/agent.patch" "$OUT/execution.json" "$OUT/session_id" "$OUT/stop.json" "$OUT/telemetry"
   cmd_up >/dev/null || exit 2
 
   # The agent's own state (its session, for --resume) lives in this task's volume, not in /work.
@@ -213,10 +308,13 @@ cmd_agent() {
 
   cname="$NAME-agent-$$-$(date +%s)"
   # shellcheck disable=SC2329
-  cleanup() { docker rm -f "$cname" >/dev/null 2>&1; }
+  cleanup() { docker rm -f "$cname" >/dev/null 2>&1; otel_remove; }
   trap cleanup EXIT
   trap 'echo "sandbox: interrupted, removing container" >&2; cleanup; exit 130' INT TERM
-  local hard=() penv=(); while IFS= read -r l; do hard+=("$l"); done < <(hardening)
+  [ "$TELEMETRY" -eq 0 ] || cmd_otel_start
+  local hard=() penv=() tenv=() kf=(); while IFS= read -r l; do hard+=("$l"); done < <(hardening)
+  [ "$TELEMETRY" -eq 0 ] || while IFS= read -r l; do tenv+=("$l"); done < <(otel_env)
+  while IFS= read -r l; do kf+=("$l"); done < <(kill_files)
   while IFS= read -r l; do penv+=("$l"); done < <(proxy_env)
   docker run -d --init --name "$cname" --network "$(net_int)" "${hard[@]}" \
     -v "$(state_vol):/home/agent" \
@@ -228,26 +326,44 @@ cmd_agent() {
       || refuse "could not copy the input files in"
   fi
   docker exec -w /work "$cname" sh -c 'git init -q && git add -A && git commit -q -m baseline' || refuse "could not make the baseline commit"
+  [ "$TELEMETRY" -eq 0 ] || otel_wait "$cname"
   local base; base=$(docker exec -w /work "$cname" git rev-parse HEAD)
 
   local args=(-p --output-format stream-json --verbose --max-turns "$MAX_TURNS" --permission-mode acceptEdits --allowedTools "$TOOLS" --disallowedTools "WebFetch,WebSearch" --include-hook-events)
   [ -z "$RESUME" ] || args+=(--resume "$RESUME")
-  local start=$SECONDS timed_out=0
+  local start=$SECONDS timed_out=0 stopped=0 checked=$SECONDS rc
   # The credential is given to this one process, not to the container's own settings.
-  docker exec -i -e CLAUDE_CODE_OAUTH_TOKEN -w /work "$cname" claude "${args[@]}" < "$PROMPT" > "$OUT/execution.jsonl" 2> "$OUT/agent.stderr" &
+  docker exec -i -e CLAUDE_CODE_OAUTH_TOKEN ${tenv[@]+"${tenv[@]}"} -w /work "$cname" claude "${args[@]}" < "$PROMPT" > "$OUT/execution.jsonl" 2> "$OUT/agent.stderr" &
   local pid=$!
   while kill -0 "$pid" 2>/dev/null; do
     if [ $((SECONDS - start)) -ge "$TIMEOUT" ]; then timed_out=1; docker kill "$cname" >/dev/null 2>&1; break; fi
+    if [ $((SECONDS - checked)) -ge 2 ]; then
+      checked=$SECONDS; rc=0
+      guard check --stream "$OUT/execution.jsonl" "${kf[@]}" --ceiling "$CEILING" --repeat "$REPEAT" > "$OUT/stop.check" 2>/dev/null || rc=$?
+      if [ "$rc" -ne 0 ]; then
+        # 3 is a control's decision. Anything else means the check itself failed: stop as well.
+        [ "$rc" -eq 3 ] || printf '%s\n' '{"stop": true, "control": "guard_error", "why": "The stop controls could not run."}' > "$OUT/stop.check"
+        mv "$OUT/stop.check" "$OUT/stop.json"; stopped=1; docker kill "$cname" >/dev/null 2>&1; break
+      fi
+    fi
     sleep 1
   done
+  rm -f "$OUT/stop.check"
   wait "$pid" 2>/dev/null
   local wall=$((SECONDS - start))
-  [ "$timed_out" -eq 0 ] || docker start "$cname" >/dev/null
+  [ "$timed_out" -eq 0 ] && [ "$stopped" -eq 0 ] || docker start "$cname" >/dev/null
+  [ "$TELEMETRY" -eq 0 ] || otel_collect
 
   # The change leaves as a patch against the baseline. The agent could have changed this copy's git
   # settings, so how the patch looks proves nothing. The host judges it before applying it.
-  docker exec -w /work "$cname" sh -c "git add -A && git diff --cached --binary --no-color $base -- . ':!.factory-run'" > "$OUT/agent.patch" \
-    || { rm -f "$OUT/agent.patch"; echo "sandbox: no patch could be made" >&2; }
+  # A container that was killed (timeout, or a stop control) lost /work with its tmpfs when it was
+  # started again, so there is no patch to make: the run's work is not used.
+  if [ "$timed_out" -eq 0 ] && [ "$stopped" -eq 0 ]; then
+    docker exec -w /work "$cname" sh -c "git add -A && git diff --cached --binary --no-color $base -- . ':!.factory-run'" > "$OUT/agent.patch" \
+      || { rm -f "$OUT/agent.patch"; echo "sandbox: no patch could be made" >&2; }
+  else
+    echo "sandbox: the container was stopped, so its work was discarded and no patch was made" >&2
+  fi
   # An execution record in the shape the workflow's checks read: a JSON array of the messages.
   # shellcheck disable=SC2016
   docker exec -i "$cname" node -e 'const l=require("fs").readFileSync(0,"utf8").split("\n").filter(Boolean).map(x=>{try{return JSON.parse(x)}catch(e){return null}}).filter(Boolean);process.stdout.write(JSON.stringify(l))' < "$OUT/execution.jsonl" > "$OUT/execution.json"
@@ -258,13 +374,23 @@ cmd_agent() {
   [ ${#session} -le 64 ] || session=""
   printf '%s' "$session" > "$OUT/session_id"
   cmd_proxy_log > "$OUT/proxy-log.txt" 2>/dev/null
-  printf '%s\n' "{\"wall_seconds\": $wall, \"timed_out\": $timed_out, \"max_turns\": $MAX_TURNS, \"timeout\": $TIMEOUT}" > "$OUT/sandbox-run.json"
+  printf '%s\n' "{\"wall_seconds\": $wall, \"timed_out\": $timed_out, \"stopped\": $stopped, \"max_turns\": $MAX_TURNS, \"timeout\": $TIMEOUT}" > "$OUT/sandbox-run.json"
 
-  [ "$timed_out" -eq 0 ] || { echo "sandbox: timed out after ${wall}s"; exit 124; }
-  [ -f "$OUT/agent.patch" ] || exit 1
-  echo "sandbox: agent finished in ${wall}s, patch $(wc -c < "$OUT/agent.patch" | tr -d ' ') bytes (not applied)"
-  [ -s "$OUT/execution.json" ] && jq -e '[.[]|select(.type=="result" and (.is_error|not))]|length>0' "$OUT/execution.json" >/dev/null 2>&1 || exit 1
-  exit 0
+  local code=0
+  if [ "$timed_out" -ne 0 ]; then code=124
+  elif [ "$stopped" -ne 0 ]; then code=3
+  elif [ ! -f "$OUT/agent.patch" ]; then code=1
+  elif ! { [ -s "$OUT/execution.json" ] && jq -e '[.[]|select(.type=="result" and (.is_error|not))]|length>0' "$OUT/execution.json" >/dev/null 2>&1; }; then code=1
+  fi
+  local commit; commit=$(git -C "$WORKDIR" rev-parse HEAD 2>/dev/null || true)
+  guard append --ledger "$LEDGER" --task "$TASK" --out "$OUT" --exit-code "$code" --commit "$commit" \
+    || echo "sandbox: the run record could not be written to the ledger" >&2
+  case "$code" in
+    124) echo "sandbox: timed out after ${wall}s" ;;
+    3) echo "sandbox: stopped after ${wall}s by the $(jq -r '.control' "$OUT/stop.json" | tr _ ' '): $(jq -r '.why // ""' "$OUT/stop.json")" ;;
+    *) [ ! -f "$OUT/agent.patch" ] || echo "sandbox: agent finished in ${wall}s, patch $(wc -c < "$OUT/agent.patch" | tr -d ' ') bytes (not applied)" ;;
+  esac
+  exit "$code"
 }
 
 # The checks on the agent's work: no network at all, no credential, no environment from here.

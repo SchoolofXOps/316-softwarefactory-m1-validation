@@ -304,7 +304,10 @@ def agent(stub, name, tmp_path, script, *extra, task="1", env=None, work=None):
          "--prompt-file", str(prompt), *auth, *extra],
         capture_output=True, text=True, timeout=120,
         env={**os.environ, "CLAUDE_CODE_OAUTH_TOKEN": "made-up-value",
-             "FACTORY_AGENT_IMAGE": stub, **(env or {})},
+             "FACTORY_AGENT_IMAGE": stub,
+             # Module 11: the run records go to this test's own ledger, never to ~/factory.
+             "FACTORY_LEDGER": str(tmp_path / "ledger.jsonl"),
+             "FACTORY_STOP_FILE": str(tmp_path / "STOP"), **(env or {})},
     )  # fmt: skip
     return done, out
 

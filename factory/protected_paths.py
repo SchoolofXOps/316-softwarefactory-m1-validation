@@ -25,7 +25,8 @@ import posixpath
 PROTECTED_DIR_NAMES = {".github", ".claude", ".githooks", ".husky"}
 # A top-level folder.
 # Module 10: `deploy/` decides what runs in the cluster and `cluster/` which cluster is used.
-PROTECTED_TOP_DIRS = {"factory", "sandbox", "scripts", "deploy", "cluster"}
+# Module 11: `observe/` decides what telemetry is kept and `gateway/` what a run may spend.
+PROTECTED_TOP_DIRS = {"factory", "sandbox", "scripts", "deploy", "cluster", "observe", "gateway"}
 # A scanner's configuration or ignore file, anywhere in the path.
 SCANNER_CONFIG_NAMES = {
     ".gitleaks.toml",

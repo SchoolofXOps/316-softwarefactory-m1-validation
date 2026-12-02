@@ -1,0 +1,16 @@
+# The gateway in front of the real model API, for learners with an API key. The key stays in the
+# gateway (ANTHROPIC_API_KEY in the shell that starts it); the agent gets a virtual key with a
+# budget. Set GATEWAY_UPSTREAM_MODEL to `anthropic/` followed by the model id you choose.
+# LiteLLM prices requests from its own price list for that model id.
+model_list:
+  - model_name: factory-model
+    litellm_params:
+      model: os.environ/GATEWAY_UPSTREAM_MODEL
+      api_key: os.environ/ANTHROPIC_API_KEY
+
+general_settings:
+  master_key: os.environ/LITELLM_MASTER_KEY
+  database_url: os.environ/DATABASE_URL
+
+litellm_settings:
+  drop_params: true

@@ -14,7 +14,7 @@
     {
       "workflow": "implementer.yml",
       "job": "build",
-      "sha256": "792ff78b8c1ca071f49db7f9bfae76d399f599e419707c1cc847e26feabe720c",
+      "sha256": "cc47db6a9edee928584f20e7837f7707fffb41121d519f0ffc00619ccc4e10cf",
       "secrets": [
         "CLAUDE_CODE_OAUTH_TOKEN"
       ],
@@ -24,7 +24,7 @@
         "agent1",
         "agent2"
       ],
-      "reason": "The agent process needs its own model credential, so the credential is inside the sandbox container in the three agent steps, and the agent can read it. The proxy lets the container reach one host name. It cannot see what is sent there, or what that service fetches on a request. Artifacts and outputs are another way out: free text leaves only after a scan, which cannot catch every encoding. Everything that judges the change runs from a read-only copy made before the first agent step, and the patch is judged before it is applied. Gate containers have no network and no credential."
+      "reason": "The agent process needs its own model credential, so the credential is inside the sandbox container in the three agent steps, and the agent can read it. The proxy lets the container reach one host name. It cannot see what is sent there, or what that service fetches on a request. Artifacts and outputs are another way out: free text leaves only after a scan, which cannot catch every encoding. Everything that judges the change runs from a read-only copy made before the first agent step, and the patch is judged before it is applied. Gate containers have no network and no credential. Module 11: telemetry goes to a collector on the agent's own internal network, which writes files and has no route out; the files, the run record and the ledger leave the job only through the outbox scan, after a check against the attribute allow-list. The stop controls (kill switch, usage ceilings, repeated-error detector) run in the wrapper, outside the agent's container. No new secret and no new permission."
     },
     {
       "workflow": "implementer.yml",
@@ -63,12 +63,12 @@
     {
       "workflow": "implementer.yml",
       "job": "report",
-      "sha256": "7e3df999ab2553dcda90fdd224e842dd0eab5721bb29a2e0fec08cf26e2cf3f7",
+      "sha256": "1b100263fc8ce057407dd15e3f184182d1396250c221b412b0919ceca0e0e548",
       "secrets": [],
       "write": [
         "issues"
       ],
-      "reason": "Writes the one status comment and the labels, with the default branch's scripts. Text from the build job has already passed the scan in outbox.py."
+      "reason": "Writes the one status comment and the labels, with the default branch's scripts. Text from the build job has already passed the scan in outbox.py. Module 11: two more kinds of comment (stopped by a control, factory stopped) from fixed text; the stop text is fixed words from stop_controls.py."
     },
     {
       "workflow": "reviewer.yml",
