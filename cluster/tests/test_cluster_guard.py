@@ -70,13 +70,13 @@ def env(tmp_path):
         path.write_text(text)
         path.chmod(path.stat().st_mode | stat.S_IEXEC)
     # what kind would say about each cluster on this machine
-    for name, port in (("factory-m10", 41010), ("openagentix", 41001), ("opsmate", 41002)):
+    for name, port in (("factory-m10", 41010), ("project-a", 41001), ("project-b", 41002)):
         (fake / f"kind-{name}.kubeconfig").write_text(
             KUBECONFIG.format(server=f"https://127.0.0.1:{port}", ctx=f"kind-{name}")
         )
     # the learner's own kubeconfig points at another project's cluster
     user_config = home / ".kube" / "config"
-    user_config.write_text((fake / "kind-openagentix.kubeconfig").read_text())
+    user_config.write_text((fake / "kind-project-a.kubeconfig").read_text())
     scratch = tmp_path / "scratch"
     log = tmp_path / "calls.log"
     log.write_text("")
@@ -87,7 +87,7 @@ def env(tmp_path):
         "TERM": "dumb",
         "FAKE_LOG": str(log),
         "FAKE_DIR": str(fake),
-        "FAKE_CLUSTERS": "openagentix opsmate",
+        "FAKE_CLUSTERS": "project-a project-b",
         "REAL_KUBECTL": REAL_KUBECTL,
         "M10_SCRATCH": str(scratch),
         "M10_SCRATCH_BASE": str(tmp_path),
@@ -121,8 +121,8 @@ def put_scratch_kubeconfig(env, ctx, port):
 
 @pytest.mark.parametrize("script", ["verify.sh", "load.sh", "teardown.sh", "connect.sh"])
 def test_a_scratch_kubeconfig_for_another_cluster_is_refused(env, script):
-    env["env"]["FAKE_CLUSTERS"] = "openagentix opsmate factory-m10"
-    put_scratch_kubeconfig(env, "kind-openagentix", 41001)
+    env["env"]["FAKE_CLUSTERS"] = "project-a project-b factory-m10"
+    put_scratch_kubeconfig(env, "kind-project-a", 41001)
     args = {"load.sh": ["start"], "connect.sh": ["https://github.com/owner/repo.git"]}
     done = run(env, script, *args.get(script, []))
     assert done.returncode != 0
@@ -131,8 +131,8 @@ def test_a_scratch_kubeconfig_for_another_cluster_is_refused(env, script):
 
 
 def test_a_context_named_right_that_points_at_another_cluster_is_refused(env):
-    env["env"]["FAKE_CLUSTERS"] = "openagentix opsmate factory-m10"
-    put_scratch_kubeconfig(env, "kind-factory-m10", 41002)  # opsmate's address
+    env["env"]["FAKE_CLUSTERS"] = "project-a project-b factory-m10"
+    put_scratch_kubeconfig(env, "kind-factory-m10", 41002)  # project-b's address
     done = run(env, "verify.sh")
     assert done.returncode != 0
     assert "refus" in (done.stdout + done.stderr).lower()
@@ -140,41 +140,41 @@ def test_a_context_named_right_that_points_at_another_cluster_is_refused(env):
 
 
 def test_the_scratch_folder_may_not_be_the_users_kube_folder(env):
-    env["env"]["FAKE_CLUSTERS"] = "openagentix opsmate factory-m10"
+    env["env"]["FAKE_CLUSTERS"] = "project-a project-b factory-m10"
     done = run(env, "verify.sh", extra={"M10_SCRATCH": str(env["user"].parent)})
     assert done.returncode != 0
     assert cluster_calls(env) == []
 
 
 def test_kubeconfig_and_cluster_name_from_the_environment_are_ignored(env):
-    env["env"]["FAKE_CLUSTERS"] = "openagentix opsmate factory-m10"
+    env["env"]["FAKE_CLUSTERS"] = "project-a project-b factory-m10"
     put_scratch_kubeconfig(env, "kind-factory-m10", 41010)
     extra = {
         "KUBECONFIG": str(env["user"]),
-        "CLUSTER_NAME": "opsmate",
-        "M10_CLUSTER": "opsmate",
-        "KIND_CLUSTER_NAME": "opsmate",
+        "CLUSTER_NAME": "project-b",
+        "M10_CLUSTER": "project-b",
+        "KIND_CLUSTER_NAME": "project-b",
     }
     done = run(env, "verify.sh", extra=extra)
     for call in cluster_calls(env):
         assert call.startswith("kubectl --kubeconfig " + str(env["scratch"] / "kubeconfig"))
         assert "--context kind-factory-m10" in call
-        assert "opsmate" not in call and "openagentix" not in call
+        assert "project-b" not in call and "project-a" not in call
     assert cluster_calls(env), done.stdout + done.stderr
 
 
 def test_teardown_deletes_only_the_lab_cluster(env):
-    env["env"]["FAKE_CLUSTERS"] = "openagentix opsmate factory-m10"
+    env["env"]["FAKE_CLUSTERS"] = "project-a project-b factory-m10"
     put_scratch_kubeconfig(env, "kind-factory-m10", 41010)
     done = run(
-        env, "teardown.sh", extra={"CLUSTER_NAME": "opsmate", "KUBECONFIG": str(env["user"])}
+        env, "teardown.sh", extra={"CLUSTER_NAME": "project-b", "KUBECONFIG": str(env["user"])}
     )
     assert done.returncode == 0, done.stdout + done.stderr
     deletes = [c for c in calls(env) if c.startswith("kind delete")]
     assert deletes == [
         f"kind delete cluster --name factory-m10 --kubeconfig {env['scratch'] / 'kubeconfig'}"
     ]
-    assert env["user"].read_text() == (env["fake"] / "kind-openagentix.kubeconfig").read_text()
+    assert env["user"].read_text() == (env["fake"] / "kind-project-a.kubeconfig").read_text()
 
 
 def test_teardown_with_no_lab_cluster_deletes_nothing(env):
@@ -198,8 +198,8 @@ def test_create_makes_the_cluster_into_its_own_file_and_never_the_users(env):
 
 
 def test_create_refuses_when_a_cluster_of_that_name_already_has_another_kubeconfig(env):
-    env["env"]["FAKE_CLUSTERS"] = "openagentix opsmate factory-m10"
-    put_scratch_kubeconfig(env, "kind-opsmate", 41002)
+    env["env"]["FAKE_CLUSTERS"] = "project-a project-b factory-m10"
+    put_scratch_kubeconfig(env, "kind-project-b", 41002)
     done = run(env, "create.sh")
     assert done.returncode != 0
     assert cluster_calls(env) == []
