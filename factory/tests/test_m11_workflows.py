@@ -242,3 +242,58 @@ def test_l8_the_wip_job_is_a_reviewed_entry_so_removing_the_controls_is_a_findin
     )
     assert done.returncode == 1
     assert "implementer.yml / wip: changed since a person reviewed it" in done.stdout
+
+
+# --- the breaker's window (security review L3) -------------------------------------------------
+
+
+class FakeApi:
+    """The two GitHub calls fetch_runs makes, over a list of (build conclusion) newest first."""
+
+    def __init__(self, conclusions):
+        self.runs = [{"id": 500 + i, "head_sha": "s" * 40} for i in range(len(conclusions))]
+        self.builds = {500 + i: c for i, c in enumerate(conclusions)}
+        self.calls = []
+
+    def __call__(self, args):
+        path = args[0]
+        self.calls.append(path)
+        if "/actions/workflows/implementer.yml/runs" in path:
+            query = dict(p.split("=") for p in path.split("?", 1)[1].split("&"))
+            per, page = int(query["per_page"]), int(query.get("page", 1))
+            return {"workflow_runs": self.runs[(page - 1) * per : page * per]}
+        run_id = int(path.split("/runs/")[1].split("/")[0])
+        conclusion = self.builds[run_id]
+        return {"jobs": [] if conclusion is None else [{"name": "build", "conclusion": conclusion}]}
+
+
+def gate_over(api, monkeypatch, breaker=3):
+    monkeypatch.setattr(stop_controls, "_gh_json", api)
+    found, results = stop_controls.fetch_runs("o/r", "s" * 40, "1", need=breaker)
+    return stop_controls.gate(runs=found, build_results=results, breaker=breaker)
+
+
+def test_l3_ten_runs_that_built_nothing_do_not_push_three_failures_out_of_the_window(monkeypatch):
+    api = FakeApi(["failure"] + ["skipped"] * 12 + ["failure", "failure"])
+    verdict = gate_over(api, monkeypatch)
+    assert verdict["stopped"] and verdict["control"] == "circuit_breaker"
+
+
+def test_l3_a_cancelled_or_timed_out_build_is_a_failure_not_a_reset(monkeypatch):
+    for conclusion in ("cancelled", "timed_out"):
+        api = FakeApi([conclusion, "failure", "failure", "success"])
+        assert gate_over(api, monkeypatch)["stopped"] is True, conclusion
+
+
+def test_l3_a_success_still_closes_the_breaker_and_the_walk_stops_early(monkeypatch):
+    api = FakeApi(["failure", "success"] + ["failure"] * 40)
+    assert gate_over(api, monkeypatch)["stopped"] is False
+    assert len([c for c in api.calls if c.endswith("/jobs")]) <= 3  # it did not read the history
+
+
+def test_l3_the_walk_is_bounded_and_an_unknown_history_is_not_a_clear_one(monkeypatch):
+    api = FakeApi(["skipped"] * 400)
+    monkeypatch.setattr(stop_controls, "_gh_json", api)
+    found, results = stop_controls.fetch_runs("o/r", "s" * 40, "1", need=3)
+    assert len(api.calls) < 150  # a page cap, not the whole history
+    assert gate_over(FakeApi(["skipped"] * 5), monkeypatch)["stopped"] is False

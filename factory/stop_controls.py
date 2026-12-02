@@ -46,6 +46,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import run_state  # noqa: E402
 
 OFF = {"", "off", "0", "false", "no"}
+FAILED_BUILD = {"failure", "cancelled", "timed_out"}  # a cancelled build is not a success
 FAILED_EXIT = {1, 3, 124}  # agent error or no result, stopped by a control, timed out
 CONTROLS = (
     "kill_switch",
@@ -360,7 +361,7 @@ def gate(kill_switch=None, kill_files=(), runs=(), build_results=None, breaker=3
         build = results.get(str(run.get("id")))
         if build in (None, "skipped"):
             continue  # this run built nothing: it neither counts nor resets
-        if build == "failure":
+        if build in FAILED_BUILD:
             failed += 1
             continue
         break
@@ -381,17 +382,33 @@ def _gh_json(args):
     return json.loads(done.stdout)
 
 
-def fetch_runs(repo, sha, this_run, limit=10):
-    query = (
-        f"repos/{repo}/actions/workflows/implementer.yml/runs"
-        f"?head_sha={sha}&status=completed&per_page={limit}"
-    )
-    found = [r for r in _gh_json([query])["workflow_runs"] if str(r["id"]) != str(this_run)]
-    results = {}
-    for run in found:
-        jobs = _gh_json([f"repos/{repo}/actions/runs/{run['id']}/jobs"])["jobs"]
-        build = next((j for j in jobs if j["name"] == "build"), None)
-        results[str(run["id"])] = build["conclusion"] if build else None
+def fetch_runs(repo, sha, this_run, need=3, per_page=30, max_pages=4):
+    """The implementer's completed runs on this commit, newest first, and each run's build result.
+    Walks pages until `need` runs that really built have been seen (runs that built nothing are
+    skipped and must not push real failures out of the window) or the history ends. At most
+    `max_pages` pages: past that the answer is whatever was read, never an invented success."""
+    found, results, built = [], {}, 0
+    for page in range(1, max_pages + 1):
+        query = (
+            f"repos/{repo}/actions/workflows/implementer.yml/runs"
+            f"?head_sha={sha}&status=completed&per_page={per_page}&page={page}"
+        )
+        rows = _gh_json([query])["workflow_runs"]
+        for run in rows:
+            if str(run["id"]) == str(this_run):
+                continue
+            jobs = _gh_json([f"repos/{repo}/actions/runs/{run['id']}/jobs"])["jobs"]
+            build = next((j for j in jobs if j["name"] == "build"), None)
+            results[str(run["id"])] = build["conclusion"] if build else None
+            found.append(run)
+            if results[str(run["id"])] not in (None, "skipped"):
+                built += 1
+                if results[str(run["id"])] not in FAILED_BUILD:
+                    return found, results  # a success closes the breaker: nothing older matters
+            if need and built >= need:
+                return found, results
+        if len(rows) < per_page:
+            break
     return found, results
 
 
@@ -463,7 +480,7 @@ def main(argv=None):
         elif _switched_on(args.kill_switch) or _kill_file(args.kill_file) or not args.breaker:
             runs, results = [], {}
         else:
-            runs, results = fetch_runs(args.repo, args.sha, args.run_id)
+            runs, results = fetch_runs(args.repo, args.sha, args.run_id, need=args.breaker)
     except (OSError, ValueError, KeyError, RuntimeError, subprocess.SubprocessError):
         # An unknown state is not a closed breaker.
         verdict = {
