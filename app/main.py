@@ -50,6 +50,12 @@ def create_app(db_path: str = "courseflow.db") -> FastAPI:
     async def list_workshops():
         return await db.fetch_all(WORKSHOP_SQL + " ORDER BY w.id")
 
+    # Declared before /api/workshops/{workshop_id}, so the path is not read as an id.
+    @app.get("/api/workshops/seats-left")
+    async def seats_left():
+        rows = await db.fetch_all(WORKSHOP_SQL)
+        return {"seats_left": sum(row["seats_remaining"] for row in rows)}
+
     @app.get("/api/workshops/{workshop_id}")
     async def get_workshop(workshop_id: int):
         workshop = await db.fetch_one(WORKSHOP_SQL + " WHERE w.id = ?", workshop_id)
