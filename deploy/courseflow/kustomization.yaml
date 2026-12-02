@@ -9,4 +9,4 @@ images:
   # Written by the deliver workflow (factory/set_image.py). Change it by a pull request only.
   - name: courseflow
     newName: ghcr.io/schoolofxops/316-softwarefactory-m1-validation
-    digest: sha256:a73a7a9a57c1bce8c2cb2f0e06caa7cd65c1001a0466d2be121262b37de73719
+    digest: sha256:ae8166e159a69043cbc4f02f7bb7785b4c31308bffac9ed4ed7a1d6fdda8bff0
