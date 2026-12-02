@@ -103,9 +103,9 @@ def test_status_text_has_the_two_new_kinds_and_says_how_to_restart():
 def test_the_changed_jobs_are_reviewed_entries_in_the_allowlist():
     allow = json.loads((ROOT / "factory" / "permissions-allowlist.json").read_text())
     text = (DIR / "implementer.yml").read_text()
-    # wip only reads (it is not an allowlist entry); build holds the secret, report writes.
+    # wip only reads, but it is the control (kill switch, breaker), so it is an entry too (L8).
     assert "write" not in implementer()["jobs"]["wip"]["permissions"].values()
-    for job in ("build", "report"):
+    for job in ("wip", "build", "report"):
         entry = next(
             e for e in allow["jobs"] if e["workflow"] == "implementer.yml" and e["job"] == job
         )
@@ -171,3 +171,74 @@ def test_gate_cli_writes_github_outputs_with_fixed_words(tmp_path):
     assert done.returncode == 0, done.stderr
     lines = out.read_text().splitlines()
     assert "stopped=true" in lines and any(x.startswith("text=") for x in lines)
+
+
+# --- every agent call carries the same controls (security review M3) --------------------------
+
+
+def agent_calls():
+    """(workflow, job, step id, run text) for every call of `sandbox.sh agent` in every workflow."""
+    found = []
+    for path in sorted(DIR.glob("*.yml")):
+        document = yaml.safe_load(path.read_text())
+        for job_id, job in (document.get("jobs") or {}).items():
+            for item in job.get("steps") or []:
+                run = item.get("run") or ""
+                if 'sandbox.sh" agent' in run or "sandbox.sh agent" in run:
+                    found.append((path.name, job_id, item.get("id"), run, job, document))
+    return found
+
+
+def test_the_workflows_that_call_the_agent_are_found():
+    names = {name for name, *_ in agent_calls()}
+    assert {"implementer.yml", "rework.yml"} <= names
+
+
+@pytest.mark.parametrize("call", agent_calls(), ids=lambda c: f"{c[0]}:{c[1]}:{c[2]}")
+def test_m3_every_agent_call_has_telemetry_the_ledger_and_both_ceilings(call):
+    _, _, _, run, _, _ = call
+    for flag in (
+        "--telemetry",
+        '--ledger "$RUNNER_TEMP/run/ledger.jsonl"',
+        '--ceiling "$MAX_RUN_TOKENS"',
+        '--task-ceiling "$MAX_TASK_TOKENS"',
+    ):
+        assert flag in run, flag
+
+
+@pytest.mark.parametrize("call", agent_calls(), ids=lambda c: f"{c[0]}:{c[1]}:{c[2]}")
+def test_m3_every_job_that_calls_the_agent_hands_over_the_kill_switch_and_the_ceilings(call):
+    name, job_id, _, _, job, document = call
+    env = {**(document.get("env") or {}), **(job.get("env") or {})}
+    for variable in ("FACTORY_KILL_SWITCH", "MAX_RUN_TOKENS", "MAX_TASK_TOKENS"):
+        assert variable in env, (name, job_id, variable)
+    assert "vars.FACTORY_KILL_SWITCH" in str(env["FACTORY_KILL_SWITCH"])
+
+
+def test_m3_the_ceilings_are_described_as_per_run_on_actions_not_per_ticket():
+    text = (DIR / "implementer.yml").read_text()
+    for line in text.splitlines():
+        if "ceiling" in line.lower() or "token" in line.lower():
+            assert "per ticket" not in line.lower(), line
+    assert "one run only" in text and "all rounds of this workflow run" in text
+
+
+def test_l8_the_wip_job_is_a_reviewed_entry_so_removing_the_controls_is_a_finding(tmp_path):
+    allowlist = ROOT / "factory" / "permissions-allowlist.json"
+    entries = json.loads(allowlist.read_text())["jobs"]
+    assert any(e["workflow"] == "implementer.yml" and e["job"] == "wip" for e in entries)
+    # a pull request that makes `stopped` a constant changes the job: the check must say so
+    copy = tmp_path / "workflows"
+    copy.mkdir()
+    for path in DIR.glob("*.yml"):
+        (copy / path.name).write_text(path.read_text())
+    text = (copy / "implementer.yml").read_text()
+    assert "steps.controls.outputs.stopped" in text
+    (copy / "implementer.yml").write_text(text.replace("steps.controls.outputs.stopped", "'false'"))
+    done = subprocess.run(
+        [sys.executable, str(ROOT / "factory/permissions_check.py"), "--workflows", str(copy),
+         "--allowlist", str(allowlist)],
+        capture_output=True, text=True, cwd=ROOT,
+    )
+    assert done.returncode == 1
+    assert "implementer.yml / wip: changed since a person reviewed it" in done.stdout

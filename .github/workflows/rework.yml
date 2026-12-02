@@ -139,6 +139,11 @@ jobs:
       MAX_TURNS: ${{ vars.FACTORY_MAX_TURNS || '40' }}
       AGENT_TIMEOUT: ${{ vars.FACTORY_AGENT_TIMEOUT_SECONDS || '900' }}
       GATES_TIMEOUT: ${{ vars.FACTORY_GATES_TIMEOUT_SECONDS || '300' }}
+      # Module 11: the same controls as the implementer's agent steps. The ledger is in the runner's
+      # temp folder, so the task ceiling counts the calls of this workflow run only.
+      FACTORY_KILL_SWITCH: ${{ vars.FACTORY_KILL_SWITCH }}
+      MAX_RUN_TOKENS: ${{ vars.FACTORY_MAX_RUN_TOKENS || '3000000' }}
+      MAX_TASK_TOKENS: ${{ vars.FACTORY_MAX_TASK_TOKENS || '6000000' }}
       AGENT_TOOLS: "Read,Edit,Write,Glob,Grep,Bash(uv run pytest:*),Bash(uv run ruff:*),Bash(uv run python factory/lint_arch.py)"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -180,7 +185,8 @@ jobs:
           "$RUNNER_TEMP/trusted/sandbox/sandbox.sh" agent --token-env --task "rework-$PR" --workdir candidate \
             --out "$RUNNER_TEMP/run/agent-0" --inputs "$RUNNER_TEMP/inputs" \
             --prompt-file "$RUNNER_TEMP/trusted/factory/prompts/agent-rework.md" \
-            --max-turns "$MAX_TURNS" --timeout "$AGENT_TIMEOUT" --tools "$AGENT_TOOLS"
+            --max-turns "$MAX_TURNS" --timeout "$AGENT_TIMEOUT" --tools "$AGENT_TOOLS" \
+            --telemetry --ledger "$RUNNER_TEMP/run/ledger.jsonl" --ceiling "$MAX_RUN_TOKENS" --task-ceiling "$MAX_TASK_TOKENS"
 
       - name: Check the agent's result
         id: check0

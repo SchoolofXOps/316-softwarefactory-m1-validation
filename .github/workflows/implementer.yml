@@ -19,8 +19,9 @@ name: implementer
 #              plus gitleaks and Semgrep with the base's configuration. A failed check gets at
 #              most two repair rounds. The job holds a read-only token.
 #              Module 11: every agent step has telemetry on (a collector inside the sandbox writes
-#              files; nothing is sent anywhere), a usage ceiling per call and per ticket, the
-#              repeated-error detector and the kill switch, all enforced by the wrapper. The run
+#              files; nothing is sent anywhere), a usage ceiling per call and one for all
+#              rounds of this workflow run (the ledger starts empty in every run, so it covers
+#              one run only), the repeated-error detector and the kill switch, all enforced by the wrapper. The run
 #              record (run-record.json) and the telemetry leave the job through the outbox scan.
 #   evaluate   only if the checks passed: apply the patch to a fresh checkout of the base (it must
 #              give the tree the checks ran on) and run HOLDOUT scenarios the agent could not read
@@ -328,8 +329,9 @@ jobs:
       AGENT_TIMEOUT: ${{ vars.FACTORY_AGENT_TIMEOUT_SECONDS || '900' }}
       GATES_TIMEOUT: ${{ vars.FACTORY_GATES_TIMEOUT_SECONDS || '300' }}
       # Module 11. The wrapper reads these. The kill switch is checked again before every agent
-      # step; the ceilings count every token the API reported for the run (cache reads included),
-      # from the agent's own stream: per call, and for all rounds of this ticket together.
+      # step; the ceilings count every token the API reported (cache reads included), from the agent's
+      # own stream: per call, and for all rounds of this workflow run together. The ledger is in
+      # the runner's temp folder, so a new run (a new label, a rework) starts at zero.
       FACTORY_KILL_SWITCH: ${{ vars.FACTORY_KILL_SWITCH }}
       MAX_RUN_TOKENS: ${{ vars.FACTORY_MAX_RUN_TOKENS || '3000000' }}
       MAX_TASK_TOKENS: ${{ vars.FACTORY_MAX_TASK_TOKENS || '6000000' }}

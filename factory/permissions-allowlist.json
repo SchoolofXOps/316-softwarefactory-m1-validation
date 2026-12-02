@@ -13,6 +13,14 @@
     },
     {
       "workflow": "implementer.yml",
+      "job": "wip",
+      "sha256": "6e6b4380059bc9916de4aa023a53949940d3f522056fc3e3b2928f56f0c47d82",
+      "secrets": [],
+      "write": [],
+      "reason": "Holds nothing and writes nothing, but it is the control: the kill switch and the circuit breaker run here, before any image is built, and an edit that removes them or makes `stopped` a constant must be reviewed. Reads the run history (actions: read) and the default branch's files; its outputs are fixed words and numbers."
+    },
+    {
+      "workflow": "implementer.yml",
       "job": "build",
       "sha256": "cc47db6a9edee928584f20e7837f7707fffb41121d519f0ffc00619ccc4e10cf",
       "secrets": [
@@ -24,7 +32,7 @@
         "agent1",
         "agent2"
       ],
-      "reason": "The agent process needs its own model credential, so the credential is inside the sandbox container in the three agent steps, and the agent can read it. The proxy lets the container reach one host name. It cannot see what is sent there, or what that service fetches on a request. Artifacts and outputs are another way out: free text leaves only after a scan, which cannot catch every encoding. Everything that judges the change runs from a read-only copy made before the first agent step, and the patch is judged before it is applied. Gate containers have no network and no credential. Module 11: telemetry goes to a collector on the agent's own internal network, which writes files and has no route out; the files, the run record and the ledger leave the job only through the outbox scan, after a check against the attribute allow-list. The stop controls (kill switch, usage ceilings, repeated-error detector) run in the wrapper, outside the agent's container. No new secret and no new permission."
+      "reason": "The agent process needs its own model credential, so the credential is inside the sandbox container in the three agent steps, and the agent can read it. The proxy lets the container reach one host name. It cannot see what is sent there, or what that service fetches on a request. Artifacts and outputs are another way out: free text leaves only after a scan, which cannot catch every encoding. Everything that judges the change runs from a read-only copy made before the first agent step, and the patch is judged before it is applied. Gate containers have no network and no credential. Module 11: telemetry goes to a collector on the agent's own internal network, which writes files and has no route out; the files, the run record and the ledger leave the job only through the outbox scan, after a check against the attribute allow-list. The stop controls (kill switch, usage ceilings that cover one workflow run, repeated-error detector) run in the wrapper, outside the agent's container. No new secret and no new permission."
     },
     {
       "workflow": "implementer.yml",
@@ -148,7 +156,7 @@
     {
       "workflow": "rework.yml",
       "job": "build",
-      "sha256": "c2e4e60a70d3b79ae69f0112ef75a7e803edc5ac1c13fed5b63ffac71ebeb686",
+      "sha256": "0b29ff4a1a49997ba66beb0548ae9a3d58e7f6c6ef259e63ca01509226e4490f",
       "secrets": [
         "CLAUDE_CODE_OAUTH_TOKEN"
       ],
@@ -156,7 +164,7 @@
       "secret_steps": [
         "agent"
       ],
-      "reason": "Same as the implementer's build job, with one agent step: sandbox, trusted copy outside the workspace, patch judged before it is applied, gates on a clean export with no network or credential, scan, outbox. The agent can read its own credential here too."
+      "reason": "Same as the implementer's build job, with one agent step: sandbox, trusted copy outside the workspace, patch judged before it is applied, gates on a clean export with no network or credential, scan, outbox. The agent can read its own credential here too. Module 11: the same stop controls as the implementer's agent steps (kill switch, token ceilings, ledger in the runner's temp folder, telemetry inside the sandbox); the telemetry and the ledger do not leave the job."
     },
     {
       "workflow": "rework.yml",
