@@ -163,3 +163,31 @@ def test_prometheus_reads_only_the_app_namespace():
     assert sd["namespaces"]["names"] == ["courseflow"]
     targets = [r.get("target_label") for r in job["relabel_configs"]]
     assert "rollouts_pod_template_hash" in targets
+
+
+def test_the_application_uses_a_project_that_allows_only_this_repo_namespace_and_kinds():
+    """The core install has no API server, so there is no `default` project. A narrow one is
+    better anyway: Argo CD may apply only a Rollout, a Service and an AnalysisTemplate, only in
+    courseflow, only from this repository, and nothing cluster-wide."""
+    app = yaml.safe_load((ROOT / "deploy" / "argocd" / "application.yaml").read_text())
+    project = yaml.safe_load((ROOT / "deploy" / "argocd" / "project.yaml").read_text())
+    assert project["kind"] == "AppProject"
+    assert app["spec"]["project"] == project["metadata"]["name"] == "courseflow"
+    spec = project["spec"]
+    assert spec["sourceRepos"] == [app["spec"]["source"]["repoURL"]]
+    assert spec["destinations"] == [
+        {"server": "https://kubernetes.default.svc", "namespace": "courseflow"}
+    ]
+    assert spec["clusterResourceWhitelist"] == []
+    allowed = {(r["group"], r["kind"]) for r in spec["namespaceResourceWhitelist"]}
+    assert allowed == {
+        ("argoproj.io", "Rollout"),
+        ("argoproj.io", "AnalysisTemplate"),
+        ("", "Service"),
+    }
+    assert "CreateNamespace=true" not in app["spec"]["syncPolicy"].get("syncOptions", [])
+
+
+def test_connect_fills_in_the_same_url_in_the_application_and_the_project():
+    text = (ROOT / "cluster" / "connect.sh").read_text()
+    assert "project.yaml" in text and "application.yaml" in text

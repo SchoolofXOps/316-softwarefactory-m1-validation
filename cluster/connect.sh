@@ -20,6 +20,8 @@ incluster='^http://[a-z0-9-]+\.[a-z0-9-]+\.svc\.cluster\.local(:[0-9]+)?/[A-Za-z
 
 need kind kubectl
 guard
-sed -e "s#https://github.com/OWNER/REPO.git#$url#" -e "s#targetRevision: main#targetRevision: $branch#" \
-  "$HERE/../deploy/argocd/application.yaml" | k apply -f -
+for file in project.yaml application.yaml; do
+  sed -e "s#https://github.com/OWNER/REPO.git#$url#" -e "s#targetRevision: main#targetRevision: $branch#" \
+    "$HERE/../deploy/argocd/$file" | k apply -f -
+done
 echo "connect: Argo CD now follows deploy/courseflow on $branch of $url"
