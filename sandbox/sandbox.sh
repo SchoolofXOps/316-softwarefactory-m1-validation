@@ -217,6 +217,8 @@ preflight() {   # refuse before anything starts: kill switch, circuit breaker, t
 # --- telemetry: a collector on the agent's network and nowhere else ------------------------------
 cmd_otel_start() {
   OTEL_NAME="$NAME-otel-$$"; OTEL_VOL="$NAME-otel-$$"
+  # Its size is bounded by the collector's own file rotation (otel/collector.yaml): a tmpfs volume
+  # would be gone when the collector stops, before the files are copied out.
   docker volume create --label "factory.sandbox=$NAME" "$OTEL_VOL" >/dev/null || refuse "cannot create the telemetry volume"
   docker run --rm --user 0 --cap-drop ALL --cap-add CHOWN --entrypoint chown -v "$OTEL_VOL:/o" "$IMAGE" 10001:10001 /o \
     || refuse "cannot prepare the telemetry volume"
@@ -248,11 +250,23 @@ otel_wait() {   # from inside the agent's container: is the collector up?
   refuse "the telemetry collector did not start"
 }
 
+# Keep only the three plain files, none over 64 MiB: a link or a directory planted in the volume
+# would otherwise be followed later by whatever reads this folder.
+telemetry_sanitise() {
+  local dir=$1
+  [ -d "$dir" ] || return 0
+  find "$dir" -mindepth 1 -maxdepth 1 ! -type f -exec rm -rf {} + 2>/dev/null
+  find "$dir" -mindepth 1 -maxdepth 1 -type f \( -size +67108864c \
+    -o ! \( -name traces.jsonl -o -name metrics.jsonl -o -name logs.jsonl \) \) -exec rm -f {} + 2>/dev/null
+  return 0
+}
+
 otel_collect() {  # stop it gently (it flushes), copy its files out, remove it and its volume
   docker stop -t 10 "$OTEL_NAME" >/dev/null 2>&1
   mkdir -p "$OUT/telemetry"
   docker run --rm --network none --user 10001:10001 --cap-drop ALL -v "$OTEL_VOL:/o:ro" --entrypoint sh "$IMAGE" -c 'cd /o && tar -cf - --ignore-failed-read traces.jsonl metrics.jsonl logs.jsonl 2>/dev/null' \
     | tar -x -C "$OUT/telemetry" 2>/dev/null
+  telemetry_sanitise "$OUT/telemetry"
   otel_remove
 }
 
@@ -458,6 +472,7 @@ case "$sub" in
   end-task) cmd_end_task "$@" ;;
   nonet) cmd_nonet "$@" ;;
   show-hardening) hardening ;;
+  telemetry-sanitise) telemetry_sanitise "${1:?folder}" ;;
   probe) cmd_probe "$@" ;;
   *) sed -n '2,20p' "${BASH_SOURCE[0]}" >&2; exit 2 ;;
 esac

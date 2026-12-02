@@ -522,3 +522,38 @@ def test_m1_the_collector_withholds_free_text_and_wrong_shaped_values_and_scan_a
     assert "exemplars" not in files["metrics.jsonl"]
     # and the scan finds nothing in what the collector wrote
     assert telemetry.scan(telemetry.load(out / "telemetry")) == []
+
+
+# --- the telemetry volume is bounded and the copy-out keeps only plain files (review L2) ---------
+
+
+def test_l2_each_telemetry_file_is_rotated_and_the_copy_out_is_sanitised():
+    import yaml
+
+    config = yaml.safe_load((SANDBOX / "otel" / "collector.yaml").read_text())
+    for name in ("file/traces", "file/metrics", "file/logs"):
+        rotation = config["exporters"][name]["rotation"]
+        assert 0 < rotation["max_megabytes"] <= 50 and rotation["max_backups"] == 1, name
+    sh = (SANDBOX / "sandbox.sh").read_text()
+    collect = sh[sh.index("otel_collect()") : sh.index("otel_remove()")]
+    assert 'telemetry_sanitise "$OUT/telemetry"' in collect
+
+
+def test_l2_sanitising_removes_links_directories_extra_and_oversized_files(tmp_path):
+    folder = tmp_path / "telemetry"
+    folder.mkdir()
+    outside = tmp_path / "secret.txt"
+    outside.write_text("not for the artifact\n")
+    (folder / "traces.jsonl").symlink_to(outside)  # a link planted in the volume
+    (folder / "metrics.jsonl").write_text('{"resourceMetrics": []}\n')  # a plain file: stays
+    with open(folder / "logs.jsonl", "wb") as big:
+        big.truncate(70 * 1024 * 1024)  # over the cap
+    (folder / "extra.txt").write_text("a file nobody asked for\n")
+    (folder / "sub").mkdir()
+    (folder / "sub" / "x.jsonl").write_text("x\n")
+    done = subprocess.run(
+        [SH, "telemetry-sanitise", str(folder)], capture_output=True, text=True, timeout=30
+    )
+    assert done.returncode == 0, done.stderr
+    assert sorted(p.name for p in folder.iterdir()) == ["metrics.jsonl"]
+    assert outside.read_text() == "not for the artifact\n"  # the link's target was not touched
