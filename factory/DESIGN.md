@@ -112,3 +112,13 @@
 - The merge policy has four outcomes and never merges. The fourth, merge without human review, is built and tested and is switched off in factory/merge-policy.json until Module 13.
 - The work-in-progress limit is FACTORY_WIP_LIMIT. A full queue is a wait and not an escalation. Queue depth and pickup delay are measured by queue_stats.py.
 - Known limits: CODEOWNERS and the statuses are advice until a branch protection rule or a ruleset requires them. A reviewer that wrongly says pass is stopped only by other evidence. Statuses can be written by any workflow of the repository.
+
+## Module 9: factory security
+
+- Every input the agent reads is untrusted: ticket text, repository files, dependencies, tool output, web pages and pull request text. factory/THREATS.md maps each to the OWASP Top 10 for Agentic Applications and to the layer that limits it.
+- The agent runs in a container on an internal network with isolated gateways. A proxy allows one host name, compares names without DNS, and logs every request. The sandbox needs Docker Engine 28 or newer and refuses to run on less.
+- The agent's patch is hostile input. A trusted copy of the default branch is made outside the workspace before the first agent step, and the patch is judged by it before it is applied. One tree goes from the path check to the push.
+- The gates that run the agent's code have no network and no credential. For pytest this is a sandboxed check, not proof. The holdout candidate runs in its own container.
+- Text leaves a job only through a scan. gitleaks and Semgrep run on the change as a gate. A scan cannot catch every encoding.
+- Every job is untrusted until a person has reviewed it. A policy file is a person's change.
+- Known limits: GitHub enforcement of required checks and rulesets is advisory until switched on, and was not demonstrated. The model credential is inside the sandbox and the agent can read it. Data can leave through the allowed host. The reviewer's model step is not in the sandbox and is the one open gap. A container escape and gVisor or microVMs were not tried.
