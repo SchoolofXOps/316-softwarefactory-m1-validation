@@ -28,6 +28,12 @@ Subcommands
   gate      [--repo R --sha S --run-id ID | --runs-json F] [--kill-switch V] [--kill-file F]...
             [--breaker N] [--github-output F]   for the workflow: stopped=true|false and a text
 
+Limit, said plainly: the stream is written INSIDE the sandbox, so the agent's own code can forge
+any line in it. A forged number can raise the count or stop a run, never lower it (largest value per
+response id, whole numbers only, anything else is a stop under a ceiling), and the exit status of
+the CLI decides the outcome with the last result line. What still bounds a run whatever the stream
+says is `--max-turns` and `--timeout`, which the wrapper enforces from outside.
+
 Everything this prints is numbers and fixed words. Error text from a tool is hashed, never shown:
 it can hold anything the agent could read.
 Standard library only.
