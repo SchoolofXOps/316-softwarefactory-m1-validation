@@ -171,9 +171,7 @@ def test_the_apps_own_pod_template_is_admitted_in_courseflow():
         text=True,
         check=True,
     ).stdout
-    (rollout,) = [
-        d for d in yaml.safe_load_all(rendered) if d and d.get("kind") == "Rollout"
-    ]
+    (rollout,) = [d for d in yaml.safe_load_all(rendered) if d and d.get("kind") == "Rollout"]
     template = rollout["spec"]["template"]
     pod = {
         "apiVersion": "v1",
