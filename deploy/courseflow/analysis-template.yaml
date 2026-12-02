@@ -1,0 +1,26 @@
+# The health signal: the share of user requests the NEW pods answered without a server error.
+# The query selects the canary's pods only, by the pod-template hash Argo Rollouts gives them.
+# Below 0.95 is a failure and aborts the rollout (failureLimit 0). No data at all is neither a
+# pass nor a fail: the measurement is inconclusive and the rollout pauses for a person.
+apiVersion: argoproj.io/v1alpha1
+kind: AnalysisTemplate
+metadata:
+  name: success-rate
+spec:
+  args:
+    - name: canary-hash
+  metrics:
+    - name: success-rate
+      initialDelay: 30s
+      interval: 20s
+      count: 5
+      failureLimit: 0
+      successCondition: len(result) > 0 && result[0] >= 0.95
+      failureCondition: len(result) > 0 && result[0] < 0.95
+      provider:
+        prometheus:
+          address: http://prometheus.monitoring.svc:9090
+          query: |
+            sum(rate(courseflow_http_requests_total{rollouts_pod_template_hash="{{args.canary-hash}}",status!~"5.."}[1m]))
+            /
+            sum(rate(courseflow_http_requests_total{rollouts_pod_template_hash="{{args.canary-hash}}"}[1m]))

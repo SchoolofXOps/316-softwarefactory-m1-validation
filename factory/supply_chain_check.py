@@ -5,9 +5,9 @@ pins   every `uses:` in the workflows, and in this repository's local actions, n
        40-character commit (or a docker image by digest, or a path in this repository), and every
        job container and service image has a digest. A tag can be moved after you reviewed it.
        It checks the FORM. It does not check that a commit is the version its comment says.
-images every image the factory's own Dockerfiles use (FROM, COPY --from, RUN --mount from=) has a
-       digest, is an earlier stage, or is `scratch`. Packages installed inside a build (apt, npm)
-       are not covered.
+images every image the app's and the factory's own Dockerfiles use (FROM, COPY --from,
+       RUN --mount from=) has a digest, is an earlier stage, or is `scratch`. Packages installed
+       inside a build (apt, npm) are not covered.
 lock   what changed in uv.lock between two versions. Whole records are compared, so a new URL or
        hash at the same version is a change. In every added or changed record, the source must be
        the default index, and every wheel and source archive needs a sha256 and that index's own
@@ -189,7 +189,13 @@ def main(argv=None):
             return 0 if not findings else 1
         if args.cmd == "images":
             root = Path(args.root)
-            paths = sorted([*root.glob("factory/*Dockerfile"), *root.glob("sandbox/*Dockerfile")])
+            paths = sorted(
+                [
+                    *root.glob("Dockerfile"),  # the app image that is delivered (Module 10)
+                    *root.glob("factory/*Dockerfile"),
+                    *root.glob("sandbox/*Dockerfile"),
+                ]
+            )
             if not paths:
                 raise OSError(f"no Dockerfile to check under {root}")
             findings = []

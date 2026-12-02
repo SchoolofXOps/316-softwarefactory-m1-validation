@@ -1,0 +1,12 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: courseflow
+resources:
+  - rollout.yaml
+  - service.yaml
+  - analysis-template.yaml
+images:
+  # Written by the deliver workflow (factory/set_image.py). Change it by a pull request only.
+  - name: courseflow
+    newName: ghcr.io/owner/repo
+    digest: sha256:0000000000000000000000000000000000000000000000000000000000000000

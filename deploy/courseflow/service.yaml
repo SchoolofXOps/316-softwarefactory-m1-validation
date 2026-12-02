@@ -1,0 +1,15 @@
+# One Service for every CourseFlow pod. With no traffic router, Argo Rollouts splits traffic by
+# the number of pods: one canary pod out of four gets about a quarter of the requests.
+apiVersion: v1
+kind: Service
+metadata:
+  name: courseflow
+  labels:
+    app: courseflow
+spec:
+  selector:
+    app: courseflow
+  ports:
+    - name: http
+      port: 80
+      targetPort: http

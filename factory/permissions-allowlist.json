@@ -217,6 +217,27 @@
       "secrets": [],
       "write": [],
       "reason": "Holds nothing. Listed for the same reason as scan.yml / scan."
+    },
+    {
+      "workflow": "deliver.yml",
+      "job": "image",
+      "write": [
+        "packages"
+      ],
+      "secrets": [],
+      "reason": "Builds the app image from a commit on main (reviewed code only, never a pull request) for linux/amd64 and linux/arm64 and pushes it to ghcr.io with the job's own token. The only job allowed to write a package. Runs no repository script outside the image build, and no agent.",
+      "sha256": "f85c9f50f1c045f16bc83df589ebac89e3b148cdcabb007e9f23e3595d39c044"
+    },
+    {
+      "workflow": "deliver.yml",
+      "job": "manifest",
+      "write": [
+        "contents",
+        "pull-requests"
+      ],
+      "secrets": [],
+      "reason": "Writes the new digest into deploy/courseflow/kustomization.yaml with factory/set_image.py from main, checks that this is the only file changed, pushes a new branch (never a force push) and opens a pull request. A person merges it. No agent and no agent credential.",
+      "sha256": "e7eff07ebacb048f909df3554b9ec404a556ae2572e29e2a228a662c9f71bc80"
     }
   ]
 }
