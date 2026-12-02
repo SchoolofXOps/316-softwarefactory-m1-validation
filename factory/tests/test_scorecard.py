@@ -308,3 +308,61 @@ def test_fetch_only_reads():
     assert "--method" not in source and "-X" not in source.replace("-X ", "")
     for verb in ("POST", "PATCH", "PUT", "DELETE"):
         assert f'"{verb}"' not in source
+
+
+# --- a factory pull request is one the factory opened, in this repository (review L7) -----------
+
+
+def api_pull(number, head_ref, head_repo, login, user_type="Bot", body=BODY):
+    return {
+        "number": number,
+        "title": f"PR {number}",
+        "head": {"ref": head_ref, "repo": {"full_name": head_repo} if head_repo else None},
+        "user": {"login": login, "type": user_type},
+        "created_at": "2026-12-01T00:00:00Z",
+        "merged_at": "2026-12-02T00:00:00Z",
+        "closed_at": "2026-12-02T00:00:00Z",
+        "merge_commit_sha": "a" * 40,
+        "body": body,
+    }
+
+
+def fake_gh(pulls):
+    def gh(path):
+        if "/pulls?" in path:
+            return pulls
+        if path.endswith(f"repos/{'OWNER/REPO'}"):
+            return [{"default_branch": "main"}]
+        return []
+
+    return gh
+
+
+def fetched(monkeypatch, pulls):
+    monkeypatch.setattr(scorecard, "gh", fake_gh(pulls))
+    return scorecard.fetch("OWNER/REPO")
+
+
+def test_l7_a_pull_request_from_a_fork_on_a_factory_branch_name_is_not_a_factory_pull_request(
+    monkeypatch,
+):
+    real = api_pull(10, "factory/issue-1", "OWNER/REPO", "github-actions[bot]")
+    forged = api_pull(11, "factory/issue-2", "someone/REPO", "someone", "User")
+    deleted_fork = api_pull(12, "factory/issue-3", None, "someone", "User")
+    by_person = api_pull(13, "factory/issue-4", "OWNER/REPO", "a-person", "User")
+    snap = fetched(monkeypatch, [real, forged, deleted_fork, by_person])
+    groups = {p["number"]: scorecard.group_of(p) for p in snap["pulls"]}
+    assert groups == {10: "factory", 11: "people", 12: "people", 13: "people"}
+    forged_row = next(p for p in snap["pulls"] if p["number"] == 11)
+    assert forged_row["evidence"] is None  # its body was not read as an evidence block
+
+
+def test_l7_the_forged_pull_request_leaves_the_factory_numbers_unchanged(monkeypatch):
+    real = api_pull(10, "factory/issue-1", "OWNER/REPO", "github-actions[bot]")
+    forged = api_pull(11, "factory/issue-2", "someone/REPO", "someone", "User")
+    alone = scorecard.compute(fetched(monkeypatch, [real]), now=NOW)
+    both = scorecard.compute(fetched(monkeypatch, [real, forged]), now=NOW)
+    for name in ("gate_first_pass_yield", "lead_time_hours", "usage_per_merged_pr"):
+        assert alone[name] == both[name], name
+    assert alone["review_wait_hours"]["factory"] == both["review_wait_hours"]["factory"]
+    assert alone["rework_rounds"]["by_group"]["factory"] == both["rework_rounds"]["by_group"]["factory"]

@@ -132,7 +132,12 @@ def fetch(repo, records_dir=None):
     pulls, issues, escalations = [], {}, []
     for item in gh(f"repos/{repo}/pulls?state=all&per_page=100"):
         head = item["head"]["ref"]
-        issue = re.fullmatch(r"factory/issue-(\d+)", head)
+        # A factory pull request is one the factory opened (a bot) from a branch of this
+        # repository. The branch name alone proves nothing: anyone can open a pull request from a
+        # fork with that name and an evidence table of their own.
+        source = (item["head"].get("repo") or {}).get("full_name")
+        trusted = source == repo and is_bot(item.get("user"))
+        issue = re.fullmatch(r"factory/issue-(\d+)", head) if trusted else None
         reviews = [
             {"at": r["submitted_at"], "bot": is_bot(r.get("user"))}
             for r in gh(f"repos/{repo}/pulls/{item['number']}/reviews?per_page=100")
@@ -146,6 +151,7 @@ def fetch(repo, records_dir=None):
                 "number": item["number"],
                 "title": item["title"],
                 "head": head,
+                "untrusted": bool(head.startswith("factory/issue-") and not trusted),
                 "bot": is_bot(item.get("user")),
                 "created_at": item["created_at"],
                 "merged_at": item.get("merged_at"),
@@ -220,7 +226,7 @@ def ratio(part, whole):
 
 
 def group_of(pull):
-    if pull["head"].startswith("factory/issue-"):
+    if pull["head"].startswith("factory/issue-") and not pull.get("untrusted"):
         return "factory"
     if pull["head"].startswith("deliver/"):
         return "deploy"
