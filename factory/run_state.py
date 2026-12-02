@@ -45,6 +45,7 @@ Standard library only.
 
 import argparse
 import json
+import math
 import re
 import sys
 from pathlib import Path
@@ -84,22 +85,61 @@ def word(value):
 
 
 def number(value):
-    return value if type(value) in (int, float) else None
+    """A finite, non-negative int or float. NaN, Infinity, negatives and bools are not numbers."""
+    if type(value) not in (int, float) or not math.isfinite(value) or value < 0:
+        return None
+    return value
+
+
+MAX_COUNT = 10**9  # a sane bound for one token field of one response
+
+
+def count(value):
+    """A token count: a whole non-negative number below MAX_COUNT, else None."""
+    if type(value) is int and 0 <= value <= MAX_COUNT:
+        return value
+    return None
+
+
+def usage_counts(usage):
+    """(counts, invalid) for one usage object. A key that is present but not a count makes the
+    object invalid: the numbers came from inside the sandbox and a forged one is not ignored."""
+    counts, invalid = {}, False
+    if not isinstance(usage, dict):
+        return counts, invalid
+    for _, key in TOKEN_KEYS:
+        if key not in usage or usage[key] is None:
+            continue
+        value = count(usage[key])
+        if value is None:
+            invalid = True
+        else:
+            counts[key] = value
+    return counts, invalid
+
+
+def merge_usage(seen, usage):
+    """Per response id keep the largest value of each field: a repeat can raise the count only."""
+    counts, invalid = usage_counts(usage)
+    merged = dict(seen[0]) if seen else {}
+    for key, value in counts.items():
+        merged[key] = max(merged.get(key, 0), value)
+    return merged, bool(seen and seen[1]) or invalid
 
 
 def token_total(usage):
-    """Every token the API reported for one response or one run, cache reads included."""
-    if not isinstance(usage, dict):
+    """Every token the API reported for one response or one run, cache reads included.
+    None when nothing was reported or any number is not a valid count."""
+    counts, invalid = usage_counts(usage)
+    if invalid or not counts:
         return None
-    values = [usage.get(key) for _, key in TOKEN_KEYS]
-    numbers = [v for v in values if type(v) in (int, float)]
-    return sum(numbers) if numbers else None
+    return sum(counts.values())
 
 
 def plain_usage(usage):
     if not isinstance(usage, dict):
         return None
-    kept = {key: number(usage.get(key)) for _, key in TOKEN_KEYS}
+    kept = {key: count(usage.get(key)) for _, key in TOKEN_KEYS}
     return kept if any(v is not None for v in kept.values()) else None
 
 
@@ -117,22 +157,30 @@ def tally(messages):
         body = message.get("message")
         if message.get("type") != "assistant" or not isinstance(body, dict):
             continue
-        if body.get("id") and isinstance(body.get("usage"), dict):
-            usage[body["id"]] = body["usage"]
+        if isinstance(body.get("id"), str) and body["id"] and isinstance(body.get("usage"), dict):
+            usage[body["id"]] = merge_usage(usage.get(body["id"]), body["usage"])
         for block in body.get("content") or []:
-            if isinstance(block, dict) and block.get("type") == "tool_use" and block.get("id"):
+            if (
+                isinstance(block, dict)
+                and block.get("type") == "tool_use"
+                and isinstance(block.get("id"), str)
+                and block["id"]
+            ):
                 tools[block["id"]] = word(block.get("name")) or "other"
     by_name = {}
     for name in tools.values():
         by_name[name] = by_name.get(name, 0) + 1
     stream = {key: 0 for _, key in TOKEN_KEYS}
-    for item in usage.values():
+    invalid = False
+    for counts, bad in usage.values():
+        invalid = invalid or bad
         for _, key in TOKEN_KEYS:
-            stream[key] += number(item.get(key)) or 0
+            stream[key] += counts.get(key, 0)
     return {
         "tool_calls": len(tools),
         "tool_calls_by_name": by_name,
         "stream_usage": stream if usage else None,
+        "stream_usage_invalid": invalid,
         "model": model,
     }
 
@@ -165,6 +213,7 @@ def slim(messages):
             copy["tool_calls"] = counted["tool_calls"]
             copy["tool_calls_by_name"] = counted["tool_calls_by_name"]
             copy["stream_usage"] = counted["stream_usage"]
+            copy["stream_usage_invalid"] = counted["stream_usage_invalid"]
             copy["model"] = counted["model"]
             denials = message.get("permission_denials")
             if isinstance(denials, list):
@@ -187,7 +236,8 @@ def round_record(messages):
     else:
         stored = stored or {}
         counted = {key: stored.get(key) for key in
-                   ("tool_calls", "tool_calls_by_name", "stream_usage", "model")}  # fmt: skip
+                   ("tool_calls", "tool_calls_by_name", "stream_usage",
+                    "stream_usage_invalid", "model")}  # fmt: skip
         counted["tool_calls"] = counted["tool_calls"] or 0
         counted["tool_calls_by_name"] = counted["tool_calls_by_name"] or {}
         if counted["model"] is None:
@@ -198,15 +248,19 @@ def round_record(messages):
         usage, source = result["usage"], "result"
     elif counted.get("stream_usage"):
         usage, source = counted["stream_usage"], "stream"
-    tokens = {name: number((usage or {}).get(key)) for name, key in TOKEN_KEYS}
-    tokens["total"] = token_total(usage)
+    counts, invalid = usage_counts(usage)
+    invalid = invalid or (source == "stream" and bool(counted.get("stream_usage_invalid")))
+    if source == "result" and counted.get("stream_usage_invalid"):
+        invalid = True  # the stream was forged even if the result looks fine
+    tokens = {name: counts.get(key) for name, key in TOKEN_KEYS}
+    tokens["total"] = None if invalid else token_total(usage)
     duration = number(result.get("duration_ms")) if result else None
     is_error = True
     if result:
         is_error = bool(result.get("is_error")) or str(result.get("subtype") or "").startswith(
             "error"
         )
-    return {
+    record = {
         "turns": number(result.get("num_turns")) if result else None,
         "duration_s": duration / 1000 if duration is not None else None,
         "tool_calls": counted["tool_calls"],
@@ -218,6 +272,9 @@ def round_record(messages):
         "is_error": is_error,
         "subtype": word(result.get("subtype")) if result else None,
     }
+    if invalid:
+        record["tokens_invalid"] = True  # a number in the usage was not a valid count
+    return record
 
 
 def cut(text, limit=TEXT_LIMIT):

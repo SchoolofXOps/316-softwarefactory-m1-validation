@@ -62,6 +62,23 @@ def stub():
     docker("rmi", "-f", image, check=False)
 
 
+# A stub that prints only what the prompt script prints and exits with the script's status, so a
+# test can make the "CLI" end with an error result, or exit non-zero after a success result.
+RAW_STUB = STUB.replace(
+    "'sh -s' \\\n  'echo \"{{\\\"type\\\":\\\"result\\\",\\\"subtype\\\":\\\"success\\\",\\\"is_error\\\":false,\\\"session_id\\\":\\\"made-up-session\\\"}}\"'",
+    "'exec sh -s'",
+)
+
+
+@pytest.fixture(scope="module")
+def rawstub():
+    image = f"{TAG}-rawstub"
+    assert RAW_STUB != STUB
+    docker("build", "-q", "-t", image, "-", input=RAW_STUB.format(image=IMAGE))
+    yield image
+    docker("rmi", "-f", image, check=False)
+
+
 @pytest.fixture
 def name():
     made = f"{TAG}n{time.monotonic_ns() % 10**8}"
@@ -379,3 +396,46 @@ def test_the_collector_image_is_pinned_and_hardened():
     ):
         assert flag in body, flag
     assert "-p " not in body and "--publish" not in body  # never reachable from the host
+
+
+# --- the outcome is not decided by a forgeable line (security review H1) -------------------------
+
+SUCCESS = line({"type": "result", "subtype": "success", "is_error": False, "session_id": "s"})
+FAILURE = line({"type": "result", "subtype": "error_during_execution", "is_error": True})
+
+
+@needs_docker
+def test_h1_an_early_success_result_does_not_turn_a_failed_call_into_exit_0(
+    rawstub, name, tmp_path
+):
+    script = "\n".join([SUCCESS, assistant(1), FAILURE, "echo x > app/x.txt"])
+    done, _, _ = agent(rawstub, name, tmp_path, script)
+    assert done.returncode == 1, done.stdout + done.stderr
+    assert ledger(tmp_path)[-1]["exit_code"] == 1
+
+
+@needs_docker
+def test_h1_a_cli_that_exits_non_zero_is_a_failed_call_even_after_a_success_result(
+    rawstub, name, tmp_path
+):
+    script = "\n".join([SUCCESS, "echo x > app/x.txt", "exit 1"])
+    done, _, _ = agent(rawstub, name, tmp_path, script)
+    assert done.returncode == 1, done.stdout + done.stderr
+
+
+@needs_docker
+def test_h1_a_clean_exit_with_a_final_success_result_is_still_exit_0(rawstub, name, tmp_path):
+    done, _, _ = agent(rawstub, name, tmp_path, "\n".join([assistant(1), SUCCESS]))
+    assert done.returncode == 0, done.stdout + done.stderr
+
+
+@needs_docker
+def test_h1_a_nan_line_in_the_stream_still_stops_the_run_at_the_ceiling(stub, name, tmp_path):
+    nan = (
+        "printf '%s\\n' "
+        "'{\"type\":\"assistant\",\"message\":{\"id\":\"msg_f\",\"usage\":{\"input_tokens\":NaN}}}'"
+    )
+    script = "\n".join([assistant(1, tokens=900), nan, "sleep 90"])
+    done, out, took = agent(stub, name, tmp_path, script, "--ceiling", "1500")
+    assert done.returncode == 3 and took < 45, done.stdout + done.stderr
+    assert json.loads((out / "stop.json").read_text())["control"] == "usage_ceiling"

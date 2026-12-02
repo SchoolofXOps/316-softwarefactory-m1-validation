@@ -312,3 +312,135 @@ def test_append_writes_one_record_per_call_from_the_execution_file(tmp_path):
     assert record["tokens"]["total"] == 2344 and record["cost_reported_usd"] == 0.25
     assert record["model"] == "made-up-model-1" and record["wall_seconds"] == 6
     assert record["commit"] == "a" * 40 and "at" in record
+
+
+# --- forged numbers from inside the sandbox (security review H1) -------------------------------
+# The stream is written inside the container, so every number in it can be forged. A forged number
+# may raise the count or stop the run. It must never lower the count or switch a ceiling off.
+
+NAN_LINE = (
+    '{"type":"assistant","message":{"id":"msg_forged","usage":{"input_tokens":NaN}}}\n'
+)
+
+
+def test_h1a_a_nan_line_does_not_switch_the_ceiling_off(tmp_path):
+    stream = write_stream(
+        tmp_path / "s.jsonl", [assistant("a"), assistant("b")], tail=NAN_LINE
+    )
+    verdict = stop_controls.check(stream, ceiling=2000)
+    assert verdict["stop"] is True
+    assert verdict["control"] == "usage_ceiling"
+    cli = run_cli("check", "--stream", str(stream), "--ceiling", "2000")
+    assert cli.returncode == 3
+    assert "NaN" not in cli.stdout
+
+
+def test_h1a_infinity_and_huge_values_stop_the_run_when_a_ceiling_is_set(tmp_path):
+    for bad in ("Infinity", "-Infinity", "1e999", str(10**30)):
+        text = (
+            '{"type":"assistant","message":{"id":"msg_x","usage":{"output_tokens":%s}}}\n' % bad
+        )
+        stream = tmp_path / f"s-{abs(hash(bad))}.jsonl"
+        stream.write_text(json.dumps(assistant("a")) + "\n" + text)
+        assert stop_controls.check(stream, ceiling=10**12)["stop"] is True, bad
+
+
+def test_h1b_a_negative_value_cannot_lower_the_count(tmp_path):
+    forged = assistant("neg")
+    forged["message"]["usage"]["input_tokens"] = -1_000_000
+    stream = write_stream(tmp_path / "s.jsonl", [assistant("a"), assistant("b"), forged])
+    seen = stop_controls.read_stream(stream)
+    assert seen["tokens"] >= 2 * (2 + 10 + 1000 + 100)
+    assert stop_controls.check(stream, ceiling=5000)["stop"] is True  # fail closed
+
+
+def test_h1b_a_fractional_or_text_value_is_not_a_count(tmp_path):
+    for bad in (1.5, "9", True, None, [1]):
+        forged = assistant("odd")
+        forged["message"]["usage"]["output_tokens"] = bad
+        stream = write_stream(tmp_path / "s.jsonl", [assistant("a"), forged])
+        if bad is None:
+            continue  # a missing number is not a forged one
+        assert stop_controls.check(stream, ceiling=10**6)["stop"] is True, bad
+
+
+def test_h1c_a_repeated_response_id_cannot_lower_the_count(tmp_path):
+    zero = assistant("a", inp=0, out=0, cache_read=0, cache_new=0)
+    stream = write_stream(tmp_path / "s.jsonl", [assistant("a"), zero])
+    assert stop_controls.read_stream(stream)["tokens"] == 2 + 10 + 1000 + 100
+    # and a later, larger repeat raises it
+    big = assistant("a", inp=5000, out=0, cache_read=0, cache_new=0)
+    stream = write_stream(tmp_path / "s2.jsonl", [assistant("a"), big])
+    assert stop_controls.read_stream(stream)["tokens"] == 5000 + 10 + 1000 + 100
+
+
+def test_h1d_a_result_with_nan_is_recorded_strictly_and_refused_by_the_task_ceiling(tmp_path):
+    out = tmp_path / "out"
+    out.mkdir()
+    (out / "execution.json").write_text(
+        '[{"type":"result","subtype":"success","is_error":false,'
+        '"usage":{"input_tokens":NaN,"output_tokens":5}}]'
+    )
+    ledger = tmp_path / "ledger.jsonl"
+    stop_controls.append(str(ledger), "7", out, 0)
+    text = ledger.read_text()
+
+    def refuse(constant):
+        raise ValueError(constant)
+
+    record = json.loads(text, parse_constant=refuse)  # strict JSON: no NaN in the ledger
+    assert record["tokens"]["total"] is None
+    verdict = stop_controls.preflight("7", ledger=str(ledger), task_ceiling=1000)
+    assert verdict["ok"] is False
+    assert verdict["control"] in ("usage_ceiling", "ledger_unreadable")
+
+
+def test_h1d_a_ledger_with_a_non_finite_or_negative_total_is_unreadable(tmp_path):
+    for bad in ('NaN', '-5', '1.5', '"9"'):
+        ledger = tmp_path / "l.jsonl"
+        ledger.write_text('{"task":"7","exit_code":0,"tokens":{"total":%s}}\n' % bad)
+        verdict = stop_controls.preflight("7", ledger=str(ledger), task_ceiling=1000)
+        assert verdict["ok"] is False, bad
+        assert verdict["control"] == "ledger_unreadable", bad
+
+
+def test_h1e_a_list_typed_id_still_leaves_one_ledger_line_with_the_exit_code(tmp_path):
+    out = tmp_path / "out"
+    out.mkdir()
+    forged = assistant("a")
+    forged["message"]["id"] = ["not", "a", "string"]
+    (out / "execution.json").write_text(json.dumps([forged]))
+    ledger = tmp_path / "ledger.jsonl"
+    stop_controls.append(str(ledger), "7", out, 3)
+    lines = ledger.read_text().splitlines()
+    assert len(lines) == 1
+    assert json.loads(lines[0])["exit_code"] == 3
+
+
+def test_h1e_append_falls_back_to_host_known_values_when_the_record_cannot_be_built(
+    tmp_path, monkeypatch
+):
+    out = tmp_path / "out"
+    out.mkdir()
+    (out / "sandbox-run.json").write_text('{"wall_seconds": 12}')
+
+    def boom(_messages):
+        raise RuntimeError("cannot read")
+
+    monkeypatch.setattr(stop_controls.run_state, "round_record", boom)
+    ledger = tmp_path / "ledger.jsonl"
+    stop_controls.append(str(ledger), "7", out, 1)
+    record = json.loads(ledger.read_text())
+    assert record["exit_code"] == 1 and record["task"] == "7"
+    assert record["tokens"] is None and record["record_error"] is True
+
+
+def test_h1e_a_failed_call_with_unknown_tokens_counts_against_the_task_ceiling(tmp_path):
+    ledger = tmp_path / "ledger.jsonl"
+    ledger.write_text(
+        '{"task":"7","exit_code":1,"tokens":null,"record_error":true}\n'
+    )
+    verdict = stop_controls.preflight("7", ledger=str(ledger), task_ceiling=1000)
+    assert verdict["ok"] is False and verdict["control"] == "usage_ceiling"
+    # with no task ceiling there is nothing to enforce
+    assert stop_controls.preflight("7", ledger=str(ledger))["ok"] is True

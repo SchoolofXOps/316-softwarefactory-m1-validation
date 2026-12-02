@@ -349,7 +349,8 @@ cmd_agent() {
     sleep 1
   done
   rm -f "$OUT/stop.check"
-  wait "$pid" 2>/dev/null
+  local cli_rc=0
+  wait "$pid" 2>/dev/null || cli_rc=$?
   local wall=$((SECONDS - start))
   [ "$timed_out" -eq 0 ] && [ "$stopped" -eq 0 ] || docker start "$cname" >/dev/null
   [ "$TELEMETRY" -eq 0 ] || otel_collect
@@ -380,7 +381,8 @@ cmd_agent() {
   if [ "$timed_out" -ne 0 ]; then code=124
   elif [ "$stopped" -ne 0 ]; then code=3
   elif [ ! -f "$OUT/agent.patch" ]; then code=1
-  elif ! { [ -s "$OUT/execution.json" ] && jq -e '[.[]|select(.type=="result" and (.is_error|not))]|length>0' "$OUT/execution.json" >/dev/null 2>&1; }; then code=1
+  elif [ "$cli_rc" -ne 0 ]; then code=1   # the CLI's own exit status: the stream is written inside the sandbox
+  elif ! { [ -s "$OUT/execution.json" ] && jq -e '[.[]|select(.type=="result")]|last|(.is_error==false and ((.subtype // "")|startswith("error")|not))' "$OUT/execution.json" >/dev/null 2>&1; }; then code=1   # only the LAST result line counts
   fi
   local commit; commit=$(git -C "$WORKDIR" rev-parse HEAD 2>/dev/null || true)
   guard append --ledger "$LEDGER" --task "$TASK" --out "$OUT" --exit-code "$code" --commit "$commit" \

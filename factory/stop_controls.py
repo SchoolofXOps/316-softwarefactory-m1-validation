@@ -57,22 +57,44 @@ CONTROLS = (
 
 
 # --- reading the stream --------------------------------------------------------------------------
+# The stream is written inside the sandbox, so every number in it can be forged. A forged number may
+# raise the count or stop the run; it must never lower the count or switch a ceiling off.
 
 
-def _lines(path):
+class NotFinite(ValueError):
+    """A NaN or Infinity in a JSON document. Python's parser accepts them by default."""
+
+
+def _reject(constant):
+    raise NotFinite(constant)
+
+
+def strict_loads(text):
+    return json.loads(text, parse_constant=_reject)
+
+
+def _scan(path):
+    """(items, forged): the objects of a JSON Lines file, and whether any line held NaN/Infinity."""
     try:
         text = Path(path).read_text(errors="replace")
     except OSError:
-        return []
-    out = []
+        return [], False
+    out, forged = [], False
     for raw in text.splitlines():
         try:
-            item = json.loads(raw)
+            item = strict_loads(raw)
+        except NotFinite:
+            forged = True
+            continue
         except ValueError:
             continue  # the last line may be half written
         if isinstance(item, dict):
             out.append(item)
-    return out
+    return out, forged
+
+
+def _lines(path):
+    return _scan(path)[0]
 
 
 def normalise(text):
@@ -93,13 +115,20 @@ def _result_text(content):
 def read_stream(path):
     """Tokens (each API response once), tool calls by id, and tool errors by key."""
     usage, tools, errors, error_tool = {}, {}, {}, {}
-    for message in _lines(path):
+    messages, forged = _scan(path)
+    for message in messages:
         body = message.get("message") if isinstance(message.get("message"), dict) else {}
         if message.get("type") == "assistant":
-            if body.get("id") and isinstance(body.get("usage"), dict):
-                usage[body["id"]] = body["usage"]
+            if isinstance(body.get("id"), str) and body["id"] and isinstance(body.get("usage"), dict):
+                # Per response id the largest value of each field: a repeat can only raise it.
+                usage[body["id"]] = run_state.merge_usage(usage.get(body["id"]), body["usage"])
             for block in body.get("content") or []:
-                if isinstance(block, dict) and block.get("type") == "tool_use" and block.get("id"):
+                if (
+                    isinstance(block, dict)
+                    and block.get("type") == "tool_use"
+                    and isinstance(block.get("id"), str)
+                    and block["id"]
+                ):
                     tools[block["id"]] = str(block.get("name") or "")
         elif message.get("type") == "user":
             for block in body.get("content") or []:
@@ -113,10 +142,12 @@ def read_stream(path):
                 ).hexdigest()[:16]
                 errors[key] = errors.get(key, 0) + 1
                 error_tool[key] = run_state.word(tool) or "other"
-    tokens = sum(run_state.token_total(u) or 0 for u in usage.values())
+    tokens = sum(sum(counts.values()) for counts, _ in usage.values())
+    invalid = forged or any(bad for _, bad in usage.values())
     return {
         "responses": len(usage),
         "tokens": tokens,
+        "invalid_usage": invalid,
         "tool_calls": len(tools),
         "errors": errors,
         "error_tool": error_tool,
@@ -149,6 +180,16 @@ def check(stream, kill_files=(), ceiling=0, repeat=3):
                 "error_key": key,
                 "why": f"The same tool error came back {count} times.",
             }
+    if ceiling and seen["invalid_usage"]:
+        # A number that is not a plain count came from inside the sandbox. Fail closed.
+        return {
+            "stop": True,
+            "control": "usage_ceiling",
+            "tokens": seen["tokens"],
+            "ceiling": ceiling,
+            "why": "The usage numbers in the stream are not valid counts, so the ceiling cannot "
+            "be trusted.",
+        }
     if ceiling and seen["tokens"] >= ceiling:
         return {
             "stop": True,
@@ -171,13 +212,23 @@ def read_ledger(path):
     try:
         for raw in Path(path).read_text().splitlines():
             if raw.strip():
-                item = json.loads(raw)
-                if not isinstance(item, dict):
+                item = strict_loads(raw)
+                if not isinstance(item, dict) or not _sane_tokens(item.get("tokens")):
                     return None
                 records.append(item)
     except (OSError, ValueError):
         return None
     return records
+
+
+def _sane_tokens(tokens):
+    """The ledger's token numbers: absent, null, or whole non-negative counts. Anything else is a
+    forged or damaged record, and the ledger is then refused rather than guessed at."""
+    if tokens is None:
+        return True
+    if not isinstance(tokens, dict):
+        return False
+    return all(v is None or run_state.count(v) is not None for v in tokens.values())
 
 
 def failures_in_a_row(records):
@@ -213,6 +264,20 @@ def preflight(task, kill_files=(), kill_switch=None, ledger=None, breaker=0, tas
             "why": f"The circuit breaker is open: {failed} failed runs in a row.",
         }
     if task_ceiling:
+        unknown = [
+            r
+            for r in records
+            if str(r.get("task")) == str(task)
+            and (r.get("tokens_invalid") or r.get("record_error"))
+        ]
+        if unknown:
+            return {
+                "ok": False,
+                "control": "usage_ceiling",
+                "ceiling": task_ceiling,
+                "why": "An earlier round of this task has usage that cannot be trusted, so the "
+                "task's ceiling cannot be checked.",
+            }
         spent = sum(
             (r.get("tokens") or {}).get("total") or 0
             for r in records
@@ -241,26 +306,34 @@ def _load(path):
 
 
 def append(ledger, task, out, exit_code, commit=""):
+    """Add one line for this call. It always writes a line: what the host knows (task, exit code,
+    wall time, the control that stopped it) goes in even when the agent's output cannot be read."""
     out = Path(out)
-    messages = run_state.evidence.read_messages(out / "execution.json") or []
-    if not messages:
-        messages = _lines(out / "execution.jsonl")
-    record = run_state.round_record(messages)
     sandbox = _load(out / "sandbox-run.json") or {}
     stop = _load(out / "stop.json") or {}
-    control = stop.get("control")
-    record = {
+    control = stop.get("control") if isinstance(stop, dict) else None
+    known = {
         "at": datetime.datetime.now(datetime.UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "task": str(task),
         "commit": commit if re.fullmatch(r"[0-9a-f]{40}", commit or "") else None,
         "exit_code": exit_code,
         "stopped_by": (control if control in CONTROLS else "other") if control else None,
-        "wall_seconds": run_state.number(sandbox.get("wall_seconds")),
-        **record,
+        "wall_seconds": run_state.number(sandbox.get("wall_seconds"))
+        if isinstance(sandbox, dict)
+        else None,
     }
+    try:
+        messages = run_state.evidence.read_messages(out / "execution.json") or []
+        if not messages:
+            messages = _lines(out / "execution.jsonl")
+        record = {**known, **run_state.round_record(messages)}
+        line = json.dumps(record, allow_nan=False)
+    except Exception:  # noqa: BLE001 - whatever the agent wrote, the call is still recorded
+        record = {**known, "tokens": None, "record_error": True}
+        line = json.dumps(record, allow_nan=False)
     Path(ledger).parent.mkdir(parents=True, exist_ok=True)
     with open(ledger, "a", encoding="utf-8") as handle:
-        handle.write(json.dumps(record) + "\n")
+        handle.write(line + "\n")
     return record
 
 
