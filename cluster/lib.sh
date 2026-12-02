@@ -10,6 +10,8 @@
 #   the lab kubeconfig holds one context, kind-factory-m10, and it is the current one;
 #   that context's server is the address kind itself reports for factory-m10.
 # Anything else is refused. The cluster name is fixed here and is not read from the environment.
+# The scratch folder is chmod 700, so it must be a folder of the lab's own: strictly under
+# M10_SCRATCH_BASE (default ~/factory), never $HOME or /, and not reached through a link or "..".
 # Every kubectl call names the file and the context explicitly (k below).
 
 set -euo pipefail
@@ -17,7 +19,8 @@ set -euo pipefail
 LAB_CLUSTER=factory-m10
 LAB_CONTEXT=kind-factory-m10
 LAB_HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-LAB_SCRATCH="${M10_SCRATCH:-$HOME/factory/m10-scratch}"
+LAB_SCRATCH_BASE="${M10_SCRATCH_BASE:-$HOME/factory}"
+LAB_SCRATCH="${M10_SCRATCH:-$LAB_SCRATCH_BASE/m10-scratch}"
 LAB_KUBECONFIG="$LAB_SCRATCH/kubeconfig"
 LAB_WATCHER_KUBECONFIG="$LAB_SCRATCH/watcher.kubeconfig"
 LAB_WATCHER_CONTEXT=factory-m10-watcher
@@ -39,11 +42,30 @@ need() {
   done
 }
 
+# under_base PATH BASE: PATH is strictly inside BASE, with no ".." in it and BASE not "/".
+under_base() {
+  local path="${1%/}" base="${2%/}"
+  case "/$path/" in */../* | */./*) return 1 ;; esac
+  [ -n "$base" ] && [ -n "$path" ] || return 1
+  case "$path/" in "$base"/?*) return 0 ;; esac
+  return 1
+}
+
 check_scratch() {
-  local user_kube real
-  user_kube="$(cd "$HOME" && pwd -P)/.kube"
+  local home user_kube real real_base
+  home="$(cd "$HOME" && pwd -P)"
+  user_kube="$home/.kube"
+  # Before anything is created or changed: the folder must be named inside the lab's own base.
+  [ "${LAB_SCRATCH%/}" != "$HOME" ] && [ "${LAB_SCRATCH%/}" != "" ] ||
+    die "refusing: the scratch folder $LAB_SCRATCH is your home folder or /"
+  under_base "$LAB_SCRATCH" "$LAB_SCRATCH_BASE" ||
+    die "refusing: the scratch folder $LAB_SCRATCH is not inside $LAB_SCRATCH_BASE (it is made private with chmod 700)"
   mkdir -p "$LAB_SCRATCH"
+  # Again with links resolved, so a link inside the base cannot lead out of it.
   real="$(cd "$LAB_SCRATCH" && pwd -P)"
+  real_base="$(cd "$LAB_SCRATCH_BASE" && pwd -P)"
+  { [ "$real" != "$home" ] && [ "$real" != "/" ] && under_base "$real" "$real_base"; } ||
+    die "refusing: the scratch folder $LAB_SCRATCH resolves to $real, outside $real_base"
   case "$real/" in
     "$user_kube"/*) die "refusing: the scratch folder $LAB_SCRATCH is inside ~/.kube" ;;
   esac

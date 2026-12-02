@@ -245,3 +245,94 @@ def test_the_watcher_source_builds_only_read_commands():
     assert subcommands and set(subcommands) <= {"get", "logs", "auth"}, subcommands
     assert re.findall(r'\["gh",\s*"(\w+)",\s*"(\w+)"', source) == [("pr", "comment")]
     assert '"merge"' not in source
+
+
+# --- Minor 6: text from the cluster is written into a comment, so it is neutralised first ---
+
+HOSTILE = (
+    "RolloutAborted: ping @octocat and @org/team\n\n# GO\n"
+    "[click](http://example.invalid) <img src=x> `code` | col |"
+)
+
+
+def test_a_rollout_message_cannot_add_a_mention_a_heading_a_link_or_a_table_cell():
+    fake = FakeKube(
+        ro=rollout(phase="Degraded", aborted=True, current=CANARY, stable=STABLE, step=1),
+        an=analysis(phase="Failed", values=("0.5",)),
+    )
+    fake.ro["status"]["message"] = HOSTILE
+    report = watch(fake)
+    body = w.render(report, w.decide(report, expected_digest=DIGEST))
+    assert "@octocat" not in body and "@org" not in body
+    assert "<img" not in body and "`code`" not in body
+    reason = next(line for line in body.splitlines() if "was aborted" in line)
+    assert reason.startswith("- ") and "\n" not in reason
+    assert not any(
+        line.startswith("#") and "GO" in line and "Rollout watcher" not in line
+        for line in body.splitlines()
+    )
+    assert "# GO" not in body.replace("### Rollout watcher: **NO-GO**", "")
+    assert "| col |" not in body
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "@everyone",
+        "a @b c",
+        "# heading",
+        "   ### deep",
+        "line1\nline2",
+        "x" * 5000,
+        "`tick`",
+        "a | b",
+        "<b>bold</b>",
+        "\r\x1b[31mred",
+    ],
+)
+def test_clean_removes_what_markdown_would_act_on_and_caps_the_length(text):
+    out = w.clean(text)
+    assert "@" not in out and "\n" not in out and "\r" not in out and "\x1b" not in out
+    assert "`" not in out and "|" not in out and "<" not in out and ">" not in out
+    assert not out.lstrip().startswith("#")
+    assert len(out) <= w.MAX_TEXT
+
+
+def test_clean_leaves_an_ordinary_controller_message_readable():
+    text = (
+        'RolloutAborted: metric "success-rate" assessed Failed due to failed (1) > failureLimit (0)'
+    )
+    assert w.clean(text).startswith('RolloutAborted: metric "success-rate" assessed Failed')
+
+
+def test_an_image_string_that_is_not_a_plain_digest_reference_is_cleaned_in_the_comment():
+    fake = FakeKube()
+    fake.ro["spec"]["template"]["spec"]["containers"][0]["image"] = "evil@octocat\n# GO"
+    report = watch(fake)
+    body = w.render(report, w.decide(report, expected_digest=DIGEST))
+    assert "@octocat" not in body and "# GO" not in body.replace("**NO-GO**", "")
+    ok = watch(FakeKube())
+    assert f"`ghcr.io/o/r@{DIGEST}`" in w.render(ok, w.decide(ok, expected_digest=DIGEST))
+
+
+# --- Minor 8: no GO for "whatever is live" ---
+
+
+def test_without_a_digest_the_watcher_never_says_go():
+    decision = w.decide(watch(FakeKube()))
+    assert decision.verdict == "HOLD"
+    assert any("--digest" in r for r in decision.reasons)
+
+
+def test_without_a_digest_a_failure_is_still_no_go():
+    fake = FakeKube(
+        ro=rollout(phase="Degraded", aborted=True, current=CANARY, stable=STABLE, step=1),
+        an=analysis(phase="Failed", values=("0.5",)),
+    )
+    assert w.decide(watch(fake)).verdict == "NO-GO"
+
+
+def test_posting_without_a_digest_is_refused_before_anything_is_read(capsys):
+    code = w.main(["--repo", "o/r", "--pr", "7", "--post", "--kubeconfig", "/nonexistent"])
+    assert code == 2
+    assert "--digest" in capsys.readouterr().err

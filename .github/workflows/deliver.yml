@@ -7,9 +7,15 @@
 #             opens a pull request. Merging it is the release decision, made by a person; Argo CD
 #             then rolls the image out as a canary.
 #
-# No agent runs here and no agent credential is named here. Both jobs check out main, which only
-# holds reviewed changes, and never code from a pull request. The workflow's own pull request
-# changes deploy/ only, so merging it starts no new build.
+# No agent runs here and no agent credential is named here. Both jobs build and offer only commits
+# of the default branch, which holds reviewed changes, and never code from a pull request. The
+# workflow's own pull request changes deploy/ only, so merging it starts no new build.
+#
+# A manual run (workflow_dispatch) runs on the branch its starter picks, and a token with
+# `actions: write` can start one on any branch. So the image job is skipped unless the run is on the
+# default branch, and the manifest job refuses a commit that is not part of the default branch.
+# To build an older commit of the default branch, start the run on the default branch: it builds
+# that branch's current commit. A rebuild of anything else is a revert or a new change on main.
 name: deliver
 
 on:
@@ -31,6 +37,8 @@ concurrency:
 
 jobs:
   image:
+    # Skipped (and so is the manifest job) when a manual run is started on any other branch.
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -42,6 +50,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.sha }}
           persist-credentials: false
 
       # ghcr.io names are lower case; the repository's name may not be.
@@ -49,8 +58,17 @@ jobs:
         id: name
         run: echo "name=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
 
+      # The two images these actions start are pinned by digest too: BuildKit holds the push
+      # credential and reports the digest that goes into the deploy pull request, and binfmt runs
+      # privileged. Tags the digests were taken from: tonistiigi/binfmt:latest, and
+      # moby/buildkit:buildx-stable-1 (the action's own default).
       - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+        with:
+          image: docker.io/tonistiigi/binfmt@sha256:400a4873b838d1b89194d982c45e5fb3cda4593fbfd7e08a02e76b03b21166f0
+          cache-image: false
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          driver-opts: image=moby/buildkit@sha256:baf6138eb8c37644800c7c913fba051e840ebb9ba13eaf92d92ef9a1712d0b4c
 
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
@@ -98,13 +116,27 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0 # the next step needs the history of the default branch
           persist-credentials: false
+
+      # The image was built from GITHUB_SHA. Offer it only if that commit is part of the default
+      # branch: a manual run started elsewhere, or a commit that was never reviewed, stops here.
+      - name: The built commit is on the default branch
+        id: ancestor
+        env:
+          BASE: ${{ github.event.repository.default_branch }}
+        run: |
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" "origin/$BASE"; then
+            echo "refusing: $GITHUB_SHA is not on origin/$BASE, so no deploy pull request is opened"
+            exit 1
+          fi
+          echo "$GITHUB_SHA is on origin/$BASE"
 
       - name: Write the digest into the GitOps folder
         env:
           NAME: ${{ needs.image.outputs.name }}
           DIGEST: ${{ needs.image.outputs.digest }}
-        run: python3 -I factory/set_image.py --file deploy/courseflow/kustomization.yaml --name "$NAME" --digest "$DIGEST"
+        run: python3 -I factory/set_image.py --file deploy/courseflow/kustomization.yaml --name "$NAME" --repository "$GITHUB_REPOSITORY" --digest "$DIGEST"
 
       # The job may push, so it checks it changes the one file it is meant to change.
       - name: Only the kustomization changed

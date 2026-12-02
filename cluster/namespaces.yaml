@@ -1,0 +1,22 @@
+# The two namespaces the lab runs its own pods in. Both enforce the `restricted` Pod Security
+# level (and warn and audit at the same level), so the API server refuses a pod that is
+# privileged, uses a host path, host network or host PID, runs as root, or keeps capabilities.
+# The Argo CD project limits which KINDS may be applied; it does not look inside a pod template.
+# This is the check that does. The app's Rollout and the load pod already comply.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: courseflow
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/audit: restricted
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: load
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/audit: restricted

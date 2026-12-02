@@ -78,6 +78,8 @@ spec:
         # Each pod has its own SQLite file, seeded at start. Fine for a lab, wrong for a real
         # service: see the deep dive on what a production release needs.
         - name: data
-          emptyDir: {}
+          emptyDir:
+            sizeLimit: 64Mi
         - name: tmp
-          emptyDir: {}
+          emptyDir:
+            sizeLimit: 16Mi

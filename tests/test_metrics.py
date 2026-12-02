@@ -69,3 +69,69 @@ async def test_metrics_and_healthz_are_not_counted(client):
     await client.get("/metrics")
     found = samples((await client.get("/metrics")).text)
     assert not [k for k in found if k[1] in ("/healthz", "/metrics")]
+
+
+# --- Security fix 4: the code that counts requests lives in metrics.py, a policy file ---
+
+
+def test_the_request_counting_middleware_is_in_metrics_py_not_in_main_py():
+    """main.py is an ordinary app file an agent may change. If the middleware that counts and logs
+    every request stayed there, a refactor could stop counting 5xx and the release would pass its
+    own analysis. It is in metrics.py (and logs.py), which are policy files."""
+    from pathlib import Path
+
+    app_dir = Path(__file__).resolve().parents[1] / "app"
+    main = (app_dir / "main.py").read_text()
+    metrics = (app_dir / "metrics.py").read_text()
+    assert "@app.middleware" not in main
+    assert ".count(" not in main and "Timer" not in main
+    assert "@app.middleware" in metrics and ".count(" in metrics
+
+
+# --- Minor 9: the method label is bounded ---
+
+
+async def test_an_unknown_http_method_is_counted_as_other(app):
+    import httpx
+
+    transport = httpx.ASGITransport(app=app, raise_app_exceptions=False)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as c:
+        for n in range(5):
+            await c.request(f"METHOD{n}", "/api/workshops")
+        await c.request("GET", "/api/workshops")
+        found = samples((await c.get("/metrics")).text)
+    methods = {k[0] for k in found}
+    assert methods <= {"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS", "other"}, methods
+    assert "other" in methods
+
+
+def test_the_counter_maps_anything_outside_the_fixed_set_to_other():
+    from app.metrics import RequestCounter
+
+    counter = RequestCounter()
+    for method in (
+        "GET",
+        "POST",
+        "PUT",
+        "PATCH",
+        "DELETE",
+        "HEAD",
+        "OPTIONS",
+        "get",
+        "TRACE",
+        "X" * 500,
+        "",
+    ):
+        counter.count(method, "/api/workshops", 200)
+    found = samples(counter.render())
+    assert {k[0] for k in found} == {
+        "GET",
+        "POST",
+        "PUT",
+        "PATCH",
+        "DELETE",
+        "HEAD",
+        "OPTIONS",
+        "other",
+    }
+    assert found[("other", "/api/workshops", "200")] == 4  # get, TRACE, the long one, empty

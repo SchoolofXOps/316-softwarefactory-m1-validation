@@ -7,10 +7,12 @@ named `courseflow`, and refuses anything it does not expect:
 
   a digest that is not sha256 and 64 lower-case hex characters (a tag can be moved later);
   a name outside ghcr.io, or not in lower case (the registry's own rule);
+  a name that is not ghcr.io/ plus the repository this run belongs to (--repository OWNER/REPO):
+    the workflow's own image is the only image its deploy pull request may name;
   a file with a tag, a second image entry, a second `courseflow` entry, or a missing line.
 
 Usage:  python3 -I factory/set_image.py --file deploy/courseflow/kustomization.yaml \
-            --name ghcr.io/OWNER/REPO --digest sha256:... [--check]
+            --name ghcr.io/OWNER/REPO --repository OWNER/REPO --digest sha256:... [--check]
         --check reads the file and changes nothing.
 Exit:   0 written (or unchanged), 2 refused. Standard library only.
 """
@@ -22,6 +24,7 @@ from pathlib import Path
 
 DIGEST = re.compile(r"sha256:[0-9a-f]{64}")
 NAME = re.compile(r"ghcr\.io/[a-z0-9][a-z0-9_.-]*/[a-z0-9][a-z0-9_.-]*")
+REPOSITORY = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*/[A-Za-z0-9][A-Za-z0-9_.-]*")
 ENTRY = "  - name: courseflow"
 
 
@@ -40,7 +43,11 @@ def _image_block(lines):
     return start, end
 
 
-def edit(text, name, digest):
+def edit(text, name, digest, repository):
+    if not REPOSITORY.fullmatch(repository or "") or ".." in repository:
+        raise Refused("the repository must be OWNER/REPO")
+    if name != f"ghcr.io/{repository.lower()}":
+        raise Refused(f"the name must be this repository's own image, ghcr.io/{repository.lower()}")
     if not DIGEST.fullmatch(digest or ""):
         raise Refused("the digest must be sha256: followed by 64 lower-case hex characters")
     if not NAME.fullmatch(name or "") or ".." in name:
@@ -68,13 +75,14 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--file", required=True)
     parser.add_argument("--name", required=True)
+    parser.add_argument("--repository", required=True, help="OWNER/REPO the image belongs to")
     parser.add_argument("--digest", required=True)
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args(argv)
     path = Path(args.file)
     try:
         text = path.read_text()
-        new = edit(text, args.name, args.digest)
+        new = edit(text, args.name, args.digest, args.repository)
     except (OSError, Refused) as error:
         print(f"set_image: refused: {error}", file=sys.stderr)
         return 2

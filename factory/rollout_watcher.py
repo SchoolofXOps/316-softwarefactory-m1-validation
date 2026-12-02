@@ -17,7 +17,12 @@ asks the API server what its identity may do (`kubectl auth can-i --list`) and s
 answer includes any write. Its only command outside kubectl is `gh pr comment`. A person reads
 the comment and decides; the rollout controller has already acted on its own analysis.
 
-Usage:  python factory/rollout_watcher.py [--kubeconfig FILE] [--digest sha256:...]
+Text from the cluster (a controller's message, an image string) ends up in a comment under your
+login, so it is cleaned first: one line, no @mention, no markdown that makes a heading, link, code
+span, table cell or tag, and a length cap. GO needs `--digest`: without the image digest of the
+change you ask about, "whatever is live" could be reported on any pull request. `--post` needs it.
+
+Usage:  python factory/rollout_watcher.py [--kubeconfig FILE] --digest sha256:...
             [--wait SECONDS] [--repo OWNER/REPO --pr N --post] [--out FILE]
 Exit:   0 GO, 1 NO-GO, 3 HOLD, 2 refused or could not read. Standard library only.
 """
@@ -44,6 +49,7 @@ PROMETHEUS = "/api/v1/namespaces/monitoring/services/prometheus:web/proxy/api/v1
 # Verbs that change something. If the identity holds any of them, the watcher refuses to run.
 WRITE_VERBS = set("create update patch delete deletecollection escalate bind impersonate *".split())
 SELF_REVIEWS = ("selfsubjectreviews.", "selfsubjectaccessreviews.", "selfsubjectrulesreviews.")
+MAX_TEXT = 200  # the longest piece of text from the cluster that goes into a comment
 NAMESPACES = ("courseflow", "monitoring", "argocd", "argo-rollouts", "default")
 
 
@@ -75,6 +81,27 @@ class Report:
 class Decision:
     verdict: str
     reasons: list
+
+
+def clean(text, limit=MAX_TEXT):
+    """Make text from the cluster safe to put in a comment: one line, nothing markdown acts on."""
+    text = re.sub(r"[\x00-\x1f\x7f]+", " ", str(text))  # newlines, tabs, escape codes
+    text = re.sub(r"[`|<>\[\]#]", "", text)  # code spans, tables, tags, links, headings, #123
+    text = text.replace("@", "(at)")  # a mention
+    text = re.sub(r"\s+", " ", text).strip()
+    text = re.sub(r"^[>*+=~-]+\s*", "", text)  # a quote, list item or rule at the start
+    if len(text) > limit:
+        text = text[: limit - 3].rstrip() + "..."
+    return text
+
+
+PLAIN_IMAGE = re.compile(r"[a-z0-9][a-z0-9._/-]*@sha256:[0-9a-f]{64}")
+PLAIN_WORD = re.compile(r"[A-Za-z0-9._-]{1,64}")
+
+
+def _plain(value, pattern):
+    """The value as it is when it has the expected shape, otherwise cleaned."""
+    return value if pattern.fullmatch(str(value)) else clean(value)
 
 
 def default_runner(argv):
@@ -192,11 +219,13 @@ def _prometheus(run, base, query):
 def decide(report, expected_digest=None):
     no_go, hold = [], []
     if report.aborted or report.phase == "Degraded":
-        no_go.append(f"the rollout was aborted ({report.phase}): {report.message or 'no message'}")
+        message = clean(report.message) or "no message"
+        no_go.append(f"the rollout was aborted ({clean(report.phase, 40)}): {message}")
     if report.analysis_phase in ("Failed", "Error"):
         values = ", ".join(f"{v:.3f}" for v in report.analysis_values) or "none"
         no_go.append(
-            f"analysis {report.analysis_name} is {report.analysis_phase}; measured: {values}"
+            f"analysis {_plain(report.analysis_name, PLAIN_WORD)} is "
+            f"{_plain(report.analysis_phase, PLAIN_WORD)}; measured: {values}"
         )
     if report.canary_requests is None:
         hold.append("Prometheus has no request data for this release yet")
@@ -218,15 +247,23 @@ def decide(report, expected_digest=None):
                 f"logs: {report.log_errors} of {report.log_requests} request lines are server "
                 f"errors ({share:.3f} > {MAX_LOG_ERROR_SHARE})"
             )
-    if expected_digest and not report.image.endswith("@" + expected_digest):
-        hold.append(f"the rollout runs {report.image or 'nothing'}, not the image of this change")
+    if not expected_digest:
+        hold.append(
+            "no --digest was given, so this cannot say the live release is the image of this "
+            "change (a GO needs --digest sha256:...)"
+        )
+    elif not report.image.endswith("@" + expected_digest):
+        image = _plain(report.image, PLAIN_IMAGE) or "nothing"
+        hold.append(f"the rollout runs {image}, not the image of this change")
     if report.phase != "Healthy" or report.current_hash != report.stable_hash:
         hold.append(
-            f"the rollout is {report.phase} at step {report.step} of {report.steps}, "
+            f"the rollout is {clean(report.phase, 40)} at step {report.step} of {report.steps}, "
             "not fully promoted"
         )
     if report.analysis_phase != "Successful":
-        hold.append(f"the analysis has not succeeded (phase {report.analysis_phase})")
+        hold.append(
+            f"the analysis has not succeeded (phase {_plain(report.analysis_phase, PLAIN_WORD)})"
+        )
     if no_go:
         return Decision("NO-GO", no_go)
     if hold:
@@ -255,15 +292,15 @@ def render(report, decision):
         "",
         "| What was read | Value |",
         "|---|---|",
-        f"| Rollout phase | {report.phase}{' (aborted)' if report.aborted else ''} |",
+        f"| Rollout phase | {clean(report.phase, 40)}{' (aborted)' if report.aborted else ''} |",
         f"| Step | {report.step} of {report.steps} |",
-        f"| Release (pod-template hash) | `{report.current_hash}` "
-        f"(stable: `{report.stable_hash}`) |",
-        f"| Image | `{report.image}` |",
-        f"| Analysis | {report.analysis_name or 'none'}: {report.analysis_phase} |",
+        f"| Release (pod-template hash) | `{_plain(report.current_hash, PLAIN_WORD)}` "
+        f"(stable: `{_plain(report.stable_hash, PLAIN_WORD)}`) |",
+        f"| Image | `{_plain(report.image, PLAIN_IMAGE)}` |",
+        f"| Analysis | {_plain(report.analysis_name, PLAIN_WORD) or 'none'}: "
+        f"{_plain(report.analysis_phase, PLAIN_WORD)} |",
         f"| Analysis success rates measured | {values} |",
-        f"| Requests to this release, last {WINDOW} (Prometheus) | "
-        f"{_n(report.canary_requests)} |",
+        f"| Requests to this release, last {WINDOW} (Prometheus) | {_n(report.canary_requests)} |",
         f"| Server errors (5xx), same window | {_n(report.canary_errors)} |",
         f"| Success rate, same window | {rate} |",
         f"| Request lines in the logs / of them 5xx | "
@@ -297,7 +334,9 @@ def main(argv=None):
     parser.add_argument("--context", default=CONTEXT)
     parser.add_argument("--namespace", default="courseflow")
     parser.add_argument("--rollout", default="courseflow")
-    parser.add_argument("--digest", help="the image digest of the change you are asking about")
+    parser.add_argument(
+        "--digest", help="the image digest of the change you are asking about (needed for GO)"
+    )
     parser.add_argument("--wait", type=int, default=0, help="poll until GO or NO-GO, at most N s")
     parser.add_argument("--repo")
     parser.add_argument("--pr")
@@ -309,6 +348,13 @@ def main(argv=None):
         return 2
     if args.post and not (args.repo and args.pr):
         print("rollout_watcher: --post needs --repo and --pr", file=sys.stderr)
+        return 2
+    if args.post and not args.digest:
+        print(
+            "rollout_watcher: --post needs --digest, the image digest of the change the comment "
+            "is about",
+            file=sys.stderr,
+        )
         return 2
     deadline = time.monotonic() + max(0, args.wait)
     try:

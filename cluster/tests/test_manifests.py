@@ -191,3 +191,159 @@ def test_the_application_uses_a_project_that_allows_only_this_repo_namespace_and
 def test_connect_fills_in_the_same_url_in_the_application_and_the_project():
     text = (ROOT / "cluster" / "connect.sh").read_text()
     assert "project.yaml" in text and "application.yaml" in text
+
+
+# --- Security fix 2: Pod Security admission, and no analysis provider that runs code ---
+#
+# The AppProject limits which KINDS Argo CD applies. It does not look inside a Rollout's pod
+# template, and an AnalysisTemplate can ask the Rollouts controller (not Argo CD) to start a Job
+# or to send an HTTP request. So the namespaces enforce the `restricted` Pod Security level, and
+# the only analysis provider allowed in deploy/ is `prometheus`.
+
+PSA = "pod-security.kubernetes.io/"
+ALLOWED_VOLUMES = {
+    "configMap",
+    "csi",
+    "downwardAPI",
+    "emptyDir",
+    "ephemeral",
+    "persistentVolumeClaim",
+    "projected",
+    "secret",
+}
+
+
+def namespaces():
+    docs = list(yaml.safe_load_all((ROOT / "cluster" / "namespaces.yaml").read_text()))
+    return {d["metadata"]["name"]: d for d in docs if d and d.get("kind") == "Namespace"}
+
+
+def restricted_problems(pod_spec):
+    """What the `restricted` Pod Security level would refuse in a pod spec (the checks that
+    matter here; the namespace labels make the API server enforce the full list)."""
+    problems = []
+    for key in ("hostNetwork", "hostPID", "hostIPC"):
+        if pod_spec.get(key):
+            problems.append(key)
+    for volume in pod_spec.get("volumes", []):
+        kinds = set(volume) - {"name"}
+        if not kinds <= ALLOWED_VOLUMES:
+            problems.append(f"volume {volume['name']}: {sorted(kinds - ALLOWED_VOLUMES)}")
+    pod_sc = pod_spec.get("securityContext", {})
+    for container in [*pod_spec.get("containers", []), *pod_spec.get("initContainers", [])]:
+        sc = container.get("securityContext", {})
+        name = container["name"]
+        if sc.get("privileged"):
+            problems.append(f"{name}: privileged")
+        if sc.get("allowPrivilegeEscalation") is not False:
+            problems.append(f"{name}: allowPrivilegeEscalation is not false")
+        if (sc.get("capabilities") or {}).get("drop") != ["ALL"]:
+            problems.append(f"{name}: capabilities are not dropped")
+        if (sc.get("runAsNonRoot", pod_sc.get("runAsNonRoot"))) is not True:
+            problems.append(f"{name}: runAsNonRoot is not true")
+        profile = (sc.get("seccompProfile") or pod_sc.get("seccompProfile") or {}).get("type")
+        if profile not in ("RuntimeDefault", "Localhost"):
+            problems.append(f"{name}: no seccomp profile")
+    return problems
+
+
+def load_deployment():
+    text = (ROOT / "cluster" / "load.sh").read_text()
+    body = re.search(r"<<YAML\n(.*?)\nYAML\n", text, re.S).group(1)
+    return yaml.safe_load(re.sub(r"\$\([^)]*\)", "x", body))  # a shell substitution is no YAML
+
+
+def test_courseflow_and_load_namespaces_enforce_the_restricted_pod_security_level():
+    found = namespaces()
+    assert {"courseflow", "load"} <= set(found)
+    for name in ("courseflow", "load"):
+        labels = found[name]["metadata"]["labels"]
+        for mode in ("enforce", "warn", "audit"):
+            assert labels[PSA + mode] == "restricted", (name, mode)
+
+
+def test_the_scripts_create_those_namespaces_from_that_file_not_unlabelled():
+    create = (ROOT / "cluster" / "create.sh").read_text()
+    load = (ROOT / "cluster" / "load.sh").read_text()
+    assert "namespaces.yaml" in create and "namespaces.yaml" in load
+    assert "create namespace load" not in load
+    loop = re.search(r"for ns in ([^;]+); do", create).group(1).split()
+    assert "courseflow" not in loop and "load" not in loop
+
+
+def test_the_pods_this_lab_runs_comply_with_the_restricted_level():
+    (rollout,) = by_kind(render(ROOT / "deploy" / "courseflow"), "Rollout")
+    assert restricted_problems(rollout["spec"]["template"]["spec"]) == []
+    assert restricted_problems(load_deployment()["spec"]["template"]["spec"]) == []
+
+
+def test_the_restricted_check_itself_sees_a_privileged_or_host_pod():
+    bad = {
+        "hostPID": True,
+        "volumes": [{"name": "root", "hostPath": {"path": "/"}}],
+        "containers": [{"name": "c", "securityContext": {"privileged": True}}],
+    }
+    found = " ".join(restricted_problems(bad))
+    for word in ("hostPID", "hostPath", "privileged", "allowPrivilegeEscalation", "seccomp"):
+        assert word in found
+
+
+def analysis_templates():
+    found = []
+    for path in sorted((ROOT / "deploy").rglob("*.y*ml")):
+        for doc in yaml.safe_load_all(path.read_text()):
+            if doc and doc.get("kind") in ("AnalysisTemplate", "ClusterAnalysisTemplate"):
+                found.append((str(path.relative_to(ROOT)), doc))
+    return found
+
+
+def providers_used(template):
+    return [set(m.get("provider", {})) for m in template["spec"].get("metrics", [])]
+
+
+def test_every_analysis_template_uses_the_prometheus_provider_and_no_other():
+    """`job:` makes the Rollouts controller create a Job with any pod spec; `web:` makes it send
+    an HTTP request to any address. Neither is checked by the AppProject's kind list."""
+    found = analysis_templates()
+    assert found, "no AnalysisTemplate under deploy/"
+    for path, template in found:
+        assert template["spec"]["metrics"], path
+        assert providers_used(template) == [{"prometheus"}] * len(template["spec"]["metrics"]), path
+
+
+@pytest.mark.parametrize("provider", ["job", "web", "kayenta", "datadog", "wavefront"])
+def test_the_provider_check_sees_a_template_that_adds_another_provider(provider):
+    template = {
+        "spec": {
+            "metrics": [
+                {"name": "a", "provider": {"prometheus": {}}},
+                {"name": "b", "provider": {provider: {}}},
+            ]
+        }
+    }
+    assert providers_used(template) != [{"prometheus"}, {"prometheus"}]
+
+
+def test_every_emptydir_has_a_size_limit():
+    """A release that fills its scratch space would otherwise fill the node's disk."""
+    (rollout,) = by_kind(render(ROOT / "deploy" / "courseflow"), "Rollout")
+    volumes = rollout["spec"]["template"]["spec"]["volumes"]
+    empty = [v for v in volumes if "emptyDir" in v]
+    assert {v["name"] for v in empty} == {"data", "tmp"}
+    for v in empty:
+        assert re.fullmatch(r"[1-9][0-9]*Mi", v["emptyDir"]["sizeLimit"]), v
+    for v in load_deployment()["spec"]["template"]["spec"].get("volumes", []):
+        assert "emptyDir" not in v or "sizeLimit" in v["emptyDir"]
+
+
+def test_the_project_does_not_claim_more_than_argo_cd_enforces():
+    text = (ROOT / "deploy" / "argocd" / "project.yaml").read_text()
+    # the old claim: anything slipped into the folder is refused at sync. Only other KINDS are.
+    assert "slips anything else" not in text
+    assert "refused at sync" not in text.replace(
+        "any other kind in deploy/courseflow is refused at sync", ""
+    )
+    comment = " ".join(
+        line.lstrip("# ") for line in text.splitlines() if line.startswith("#")
+    ).lower()
+    assert "pod security" in comment and "not" in comment

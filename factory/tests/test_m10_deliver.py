@@ -183,3 +183,106 @@ def test_actionlint_is_clean():
         pytest.skip("actionlint is not installed")
     done = subprocess.run(["actionlint", str(DELIVER)], capture_output=True, text=True)
     assert done.returncode == 0, done.stdout + done.stderr
+
+
+# --- Security fix 1: a manual run may not build or offer code that is not on the default branch ---
+
+DEFAULT_BRANCH_ONLY = (
+    "github.ref == format('refs/heads/{0}', github.event.repository.default_branch)"
+)
+
+
+def test_a_manual_run_builds_only_when_it_is_started_on_the_default_branch():
+    """workflow_dispatch runs on whatever branch the dispatcher picks. The image job, the only one
+    that can write a package, must be skipped unless the ref is the default branch."""
+    job = load()["jobs"]["image"]
+    assert job["if"].strip() == DEFAULT_BRANCH_ONLY
+    # and it builds the commit that was named, not a ref that can move
+    checkout = next(
+        s for s in job["steps"] if str(s.get("uses", "")).startswith("actions/checkout")
+    )
+    assert checkout["with"]["ref"] == "${{ github.sha }}"
+
+
+def test_the_manifest_job_refuses_a_commit_that_is_not_on_the_default_branch(tmp_path):
+    """Run the workflow's own ancestry step against a real repository: a commit of a side branch
+    is refused, a commit of main is accepted."""
+    job = load()["jobs"]["manifest"]
+    checkout = next(
+        s for s in job["steps"] if str(s.get("uses", "")).startswith("actions/checkout")
+    )
+    assert checkout["with"]["fetch-depth"] == 0  # the ancestry check needs the history
+    names = [s.get("id") or s.get("name") for s in job["steps"]]
+    step = next(s for s in job["steps"] if s.get("id") == "ancestor")
+    # it must run before anything is written
+    assert names.index("ancestor") < names.index("Write the digest into the GitOps folder")
+    assert "merge-base --is-ancestor" in step["run"]
+
+    origin = tmp_path / "origin"
+    origin.mkdir()
+    base_env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": str(tmp_path)}
+
+    def git(cwd, *args):
+        done = subprocess.run(
+            ["git", "-C", str(cwd), *args], check=True, capture_output=True, text=True, env=base_env
+        )
+        return done.stdout.strip()
+
+    git(origin, "init", "-q", "-b", "main")
+    git(origin, "config", "user.email", "t@example.invalid")
+    git(origin, "config", "user.name", "t")
+    (origin / "a").write_text("1\n")
+    git(origin, "add", ".")
+    git(origin, "commit", "-qm", "on main")
+    on_main = git(origin, "rev-parse", "HEAD")
+    git(origin, "switch", "-qc", "side")
+    (origin / "a").write_text("2\n")
+    git(origin, "commit", "-qam", "only on a side branch")
+    on_side = git(origin, "rev-parse", "HEAD")
+    git(origin, "switch", "-q", "main")
+    (origin / "a").write_text("3\n")
+    git(origin, "commit", "-qam", "later on main")
+    clone = tmp_path / "clone"
+    subprocess.run(
+        ["git", "clone", "-q", str(origin), str(clone)],
+        check=True,
+        env=base_env,
+        capture_output=True,
+    )
+    git(clone, "fetch", "-q", "origin", "side")  # the side commit is present, but not on main
+
+    def run_step(sha):
+        env = {**base_env, "GITHUB_SHA": sha, "BASE": "main"}
+        return subprocess.run(
+            ["bash", "-c", step["run"]], cwd=clone, env=env, capture_output=True, text=True
+        )
+
+    assert run_step(on_main).returncode == 0
+    refused = run_step(on_side)
+    assert refused.returncode != 0
+    assert "not on" in (refused.stdout + refused.stderr)
+    assert run_step("0" * 40).returncode != 0  # a commit that does not exist fails closed
+
+
+def test_the_ancestry_step_reads_its_values_from_env_not_from_the_expression():
+    step = next(s for s in steps("manifest") if s.get("id") == "ancestor")
+    assert "${{" not in step["run"]
+    assert step["env"]["BASE"] == "${{ github.event.repository.default_branch }}"
+
+
+def test_set_image_is_told_which_repository_the_image_must_come_from():
+    text = run_text("manifest")
+    assert '--repository "$REPOSITORY"' in text or '--repository "$GITHUB_REPOSITORY"' in text
+
+
+# --- Security fix 3: the images that the build actions start are pinned by digest too ---
+
+
+def test_the_qemu_and_buildkit_images_started_by_the_build_actions_are_pinned_by_digest():
+    by_action = {
+        str(s["uses"]).split("@")[0]: s.get("with", {}) for s in steps("image") if "uses" in s
+    }
+    qemu = by_action["docker/setup-qemu-action"]
+    assert re.fullmatch(r"docker\.io/tonistiigi/binfmt@sha256:[0-9a-f]{64}", qemu["image"])
+    buildx = by_action["docker/setup-buildx-action"]
+    assert re.fullmatch(r"image=moby/buildkit@sha256:[0-9a-f]{64}", buildx["driver-opts"].strip())

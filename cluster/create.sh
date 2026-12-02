@@ -76,9 +76,11 @@ cp "$HERE/prometheus.yaml" "$rendered/prometheus/prometheus.yaml"
     "$(ref="${PROMETHEUS_IMAGE%@*}" && echo "${ref%:*}")" "${PROMETHEUS_IMAGE##*@}"
 } >"$rendered/prometheus/kustomization.yaml"
 
-for ns in argocd argo-rollouts monitoring courseflow; do
+for ns in argocd argo-rollouts monitoring; do
   k create namespace "$ns" --dry-run=client -o yaml | k apply -f - >/dev/null
 done
+# courseflow and load enforce the restricted Pod Security level (see namespaces.yaml).
+k apply -f "$HERE/namespaces.yaml" >/dev/null
 
 echo "create: installing Argo CD $ARGOCD_VERSION (core)"
 k apply --server-side --force-conflicts -k "$rendered/argocd" >/dev/null

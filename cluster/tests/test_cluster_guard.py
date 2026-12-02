@@ -90,6 +90,7 @@ def env(tmp_path):
         "FAKE_CLUSTERS": "openagentix opsmate",
         "REAL_KUBECTL": REAL_KUBECTL,
         "M10_SCRATCH": str(scratch),
+        "M10_SCRATCH_BASE": str(tmp_path),
         "M10_ONLY_CLUSTER": "1",
     }
     return {"env": values, "log": log, "scratch": scratch, "fake": fake, "user": user_config}
@@ -248,3 +249,89 @@ def test_the_command_finder_sees_a_hidden_call():
     assert "kind" in list(commands("true && kind delete cluster --name other"))
     assert "kubectl" in list(commands("KUBECONFIG=x kubectl get pods"))
     assert "kind" not in list(commands('echo "the kind cluster"'))
+
+
+# --- Minor 13: the scripts chmod the scratch folder, so only a folder of their own ---
+
+
+def mode_of(path):
+    return stat.S_IMODE(path.stat().st_mode)
+
+
+@pytest.mark.parametrize("script", ["create.sh", "verify.sh", "load.sh", "teardown.sh"])
+def test_a_scratch_folder_outside_the_expected_base_is_refused_and_left_alone(
+    env, tmp_path, script
+):
+    elsewhere = tmp_path / "shared"
+    elsewhere.mkdir()
+    elsewhere.chmod(0o755)
+    base = tmp_path / "base"
+    base.mkdir()
+    extra = {"M10_SCRATCH": str(elsewhere), "M10_SCRATCH_BASE": str(base)}
+    args = ["start"] if script == "load.sh" else []
+    done = run(env, script, *args, extra=extra)
+    assert done.returncode != 0
+    assert "refus" in (done.stdout + done.stderr).lower()
+    assert mode_of(elsewhere) == 0o755
+    assert cluster_calls(env) == []
+
+
+def test_the_users_home_and_the_root_folder_are_never_the_scratch_folder(env):
+    home = Path(env["env"]["HOME"])
+    home.chmod(0o755)
+    # even when the base is the parent of HOME, so that HOME looks like it is "under" it
+    done = run(
+        env, "create.sh", extra={"M10_SCRATCH": str(home), "M10_SCRATCH_BASE": str(home.parent)}
+    )
+    assert done.returncode != 0 and "refus" in (done.stdout + done.stderr).lower()
+    assert mode_of(home) == 0o755
+    done = run(env, "create.sh", extra={"M10_SCRATCH": "/", "M10_SCRATCH_BASE": "/"})
+    assert done.returncode != 0 and "refus" in (done.stdout + done.stderr).lower()
+    assert cluster_calls(env) == []
+
+
+def test_the_base_itself_and_a_path_that_climbs_out_of_it_are_refused(env, tmp_path):
+    base = tmp_path / "base"
+    (base / "inner").mkdir(parents=True)
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    outside.chmod(0o755)
+    for scratch in (base, f"{base}/inner/../../outside", f"{base}/"):
+        done = run(
+            env, "create.sh", extra={"M10_SCRATCH": str(scratch), "M10_SCRATCH_BASE": str(base)}
+        )
+        assert done.returncode != 0, scratch
+    assert mode_of(outside) == 0o755
+
+
+def test_a_link_inside_the_base_that_points_outside_it_is_refused(env, tmp_path):
+    base = tmp_path / "base"
+    base.mkdir()
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    outside.chmod(0o755)
+    (base / "m10").symlink_to(outside)
+    done = run(
+        env, "create.sh", extra={"M10_SCRATCH": str(base / "m10"), "M10_SCRATCH_BASE": str(base)}
+    )
+    assert done.returncode != 0 and "refus" in (done.stdout + done.stderr).lower()
+    assert mode_of(outside) == 0o755
+
+
+def test_a_folder_under_the_base_is_created_and_made_private(env, tmp_path):
+    base = tmp_path / "base"
+    base.mkdir()
+    scratch = base / "lab" / "m10-scratch"
+    done = run(env, "create.sh", extra={"M10_SCRATCH": str(scratch), "M10_SCRATCH_BASE": str(base)})
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert mode_of(scratch) == 0o700
+
+
+def test_the_default_scratch_folder_is_under_the_default_base(env):
+    values = {k: v for k, v in env["env"].items() if k not in ("M10_SCRATCH", "M10_SCRATCH_BASE")}
+    done = subprocess.run(
+        ["bash", str(CLUSTER / "create.sh")], env=values, capture_output=True, text=True
+    )
+    assert done.returncode == 0, done.stdout + done.stderr
+    default = Path(values["HOME"]) / "factory" / "m10-scratch"
+    assert mode_of(default) == 0o700

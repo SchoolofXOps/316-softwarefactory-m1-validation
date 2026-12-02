@@ -4,6 +4,9 @@
 pins   every `uses:` in the workflows, and in this repository's local actions, names a full
        40-character commit (or a docker image by digest, or a path in this repository), and every
        job container and service image has a digest. A tag can be moved after you reviewed it.
+       Module 10 adds the images that an action starts from its inputs: an `image:` input, and an
+       `image=` option in `driver-opts:`, must be by digest, and setup-qemu-action and
+       setup-buildx-action must be given one (their defaults are moving tags).
        It checks the FORM. It does not check that a commit is the version its comment says.
 images every image the app's and the factory's own Dockerfiles use (FROM, COPY --from,
        RUN --mount from=) has a digest, is an earlier stage, or is `scratch`. Packages installed
@@ -57,6 +60,44 @@ def _job_images(workflow):
                 yield job_name, image.get("image") if isinstance(image, dict) else image
 
 
+# Actions that start a container from an image of their own when not told which. Both defaults are
+# tags that move, so the input must be given, not just be well formed when it is there.
+IMAGE_INPUT_REQUIRED = {
+    "docker/setup-qemu-action": "image",
+    "docker/setup-buildx-action": "driver-opts",
+}
+
+
+def _action_image_findings(job_name, index, step):
+    """Findings for the images an action's `with:` inputs name. `where` is job/step/input."""
+    given = step.get("with") or {}
+    if not isinstance(given, dict):
+        return
+    label = step.get("name") or step.get("id") or index
+    action = str(step.get("uses", "")).split("@")[0].lower()
+    required = IMAGE_INPUT_REQUIRED.get(action)
+    if required and required not in given:
+        yield f"{job_name}/{label}/{required}", "(not set: the action's default is a moving tag)"
+    if "image" in given and not IMAGE.match(str(given["image"]).strip()):
+        yield f"{job_name}/{label}/image", str(given["image"])
+    if "driver-opts" in given:
+        options = [o.strip() for o in str(given["driver-opts"]).splitlines() if o.strip()]
+        images = [o.split("=", 1)[1] for o in options if o.startswith("image=")]
+        if not images and action == "docker/setup-buildx-action":
+            yield f"{job_name}/{label}/driver-opts", "(no image=, so BuildKit's default tag)"
+        for image in images:
+            if not IMAGE.match(image):
+                yield f"{job_name}/{label}/driver-opts", f"image={image}"
+
+
+def _step_inputs(workflow):
+    for job_name, job in (workflow.get("jobs") or {}).items():
+        for index, step in enumerate(job.get("steps") or []):
+            yield from _action_image_findings(job_name, index, step)
+    for index, step in enumerate((workflow.get("runs") or {}).get("steps") or []):  # local action
+        yield from _action_image_findings("action", index, step)
+
+
 def check_pins(name, text):
     findings = []
     workflow = yaml.safe_load(text) or {}
@@ -68,6 +109,8 @@ def check_pins(name, text):
     for where, image in _job_images(workflow):
         if not IMAGE.match(str(image)):
             findings.append({"workflow": name, "where": where, "uses": str(image)})
+    for where, value in _step_inputs(workflow):
+        findings.append({"workflow": name, "where": where, "uses": value})
     return {"ok": not findings, "findings": findings}
 
 

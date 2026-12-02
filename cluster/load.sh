@@ -21,7 +21,7 @@ guard
 
 case "$action" in
   start)
-    k create namespace load --dry-run=client -o yaml | k apply -f - >/dev/null
+    k apply -f "$HERE/namespaces.yaml" >/dev/null # the load namespace enforces restricted
     k -n load create configmap load-script --from-file=load.py="$HERE/load.py" \
       --dry-run=client -o yaml | k apply -f - >/dev/null
     k apply -f - <<YAML

@@ -31,6 +31,11 @@ images:
 
 
 def run(path, *args):
+    """Run the script. Unless a test names a repository, it is the one the --name belongs to."""
+    args = list(args)
+    if "--repository" not in args and "--name" in args:
+        name = args[args.index("--name") + 1]
+        args += ["--repository", name.removeprefix("ghcr.io/")]
     return subprocess.run(
         [sys.executable, "-I", str(SCRIPT), "--file", str(path), *args],
         capture_output=True,
@@ -125,3 +130,55 @@ def test_the_gitops_folder_in_this_repository_has_the_expected_shape():
     path = ROOT / "deploy" / "courseflow" / "kustomization.yaml"
     result = run(path, "--name", "ghcr.io/owner/repo", "--digest", GOOD, "--check")
     assert result.returncode == 0, result.stderr
+
+
+# --- Minor 5: only the repository's own image name is accepted ---
+
+
+def test_a_name_that_is_not_this_repositorys_own_is_refused(kfile):
+    result = run(
+        kfile, "--name", "ghcr.io/attacker/payload", "--digest", OTHER, "--repository", "owner/repo"
+    )
+    assert result.returncode == 2
+    assert "owner/repo" in result.stderr
+    assert kfile.read_text() == KUSTOMIZATION
+
+
+def test_the_repository_name_is_compared_in_lower_case(kfile):
+    result = run(
+        kfile, "--name", "ghcr.io/owner/repo", "--digest", OTHER, "--repository", "Owner/Repo"
+    )
+    assert result.returncode == 0, result.stderr
+    assert f"digest: {OTHER}" in kfile.read_text()
+
+
+def test_the_repository_is_required(kfile):
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-I",
+            str(SCRIPT),
+            "--file",
+            str(kfile),
+            "--name",
+            "ghcr.io/owner/repo",
+            "--digest",
+            OTHER,
+        ],
+        capture_output=True,
+        text=True,
+        env={"PATH": "/usr/bin:/bin"},
+    )
+    assert result.returncode == 2
+    assert kfile.read_text() == KUSTOMIZATION
+
+
+@pytest.mark.parametrize(
+    "repository", ["owner", "owner/repo/extra", "owner/re po", "", "../repo", "owner/repo\n"]
+)
+def test_a_repository_that_is_not_owner_slash_repo_is_refused(kfile, repository):
+    result = run(
+        kfile, "--name", "ghcr.io/owner/repo", "--digest", OTHER, "--repository", repository
+    )
+    assert result.returncode == 2
+    assert kfile.read_text() == KUSTOMIZATION
