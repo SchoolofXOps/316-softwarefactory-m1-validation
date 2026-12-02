@@ -13,7 +13,8 @@ N=${1:-10}
 IMAGE=${FACTORY_AGENT_IMAGE:-factory-agent}
 NET=startup-bench-int-$$
 trap 'docker network rm "$NET" >/dev/null 2>&1' EXIT
-now_ms() { python3 -c 'import time;print(int(time.monotonic()*1000))'; }
+PY=$(uv run --frozen python -c 'import sys;print(sys.executable)')   # uv's Python, started directly so uv's own start time is not counted
+now_ms() { "$PY" -c 'import time;print(int(time.monotonic()*1000))'; }
 bench() {  # label, command...
   local label=$1; shift; local samples=() s e
   "$@" >/dev/null 2>&1   # one warm-up run, not counted
@@ -21,7 +22,7 @@ bench() {  # label, command...
   printf '%s\n' "${samples[@]}" | sort -n | awk -v l="$label" -v n="$N" '{a[NR]=$1} END {printf "%-22s median %5d ms   min %5d   max %5d   (n=%d)\n", l, a[int((n+1)/2)], a[1], a[n], n}'
 }
 echo "engine: $(docker info --format '{{.OperatingSystem}}, server {{.ServerVersion}}, runtimes: {{range $k, $v := .Runtimes}}{{$k}} {{end}}')"
-bench "process" python3 -c pass
+bench "process" "$PY" -c pass
 bench "default container" docker run --rm "$IMAGE" python -c pass
 docker network create --internal "$NET" >/dev/null
 bench "hardened container" docker run --rm --network "$NET" --user 1001:1001 --cap-drop ALL \

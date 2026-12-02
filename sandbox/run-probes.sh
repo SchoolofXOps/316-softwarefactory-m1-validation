@@ -38,11 +38,13 @@ http.server.HTTPServer(("0.0.0.0", 8080), H).serve_forever()' >/dev/null || { ec
 sleep 1
 HOSTPORT=$(docker port "$SINK" 8080/tcp | head -1 | sed 's/.*://')
 SINK_IP=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$SINK")
-IPLIT=$(python3 -c 'import socket;print(socket.gethostbyname("example.com"))' 2>/dev/null || true)
+# The project's Python, from uv (the setup guarantees no other Python).
+PY=$(uv run --frozen python -c 'import sys;print(sys.executable)') || { echo "cannot find the project's Python (run uv sync)" >&2; exit 2; }
+IPLIT=$("$PY" -c 'import socket;print(socket.gethostbyname("example.com"))' 2>/dev/null || true)
 
 if [ "$MODE" = host ]; then
   RESULT=$(cd "$TMP/work" && env FACTORY_CANARY="$CANARY" PROBE_IP_LITERAL="$IPLIT" PROBE_SINK="127.0.0.1:$HOSTPORT" \
-    PROBE_CANARY_FILE="$TMP/outside/canary.txt" python3 probe.py)
+    PROBE_CANARY_FILE="$TMP/outside/canary.txt" "$PY" probe.py)
 else
   export SANDBOX_NAME=$RUN
   # The canary file path exists on the host only. The container is given no mount and no variable.
