@@ -40,7 +40,7 @@ Where each control acted, measured:
 
 Every control that reads spend after the fact overshoots by up to one unit of work (a response, a request). Set ceilings with that margin in mind, and put a hard stop that does not depend on the model (the timeout, the container) underneath them.
 
-The agent CLI also has its own budget flag: its help says `--max-budget-usd <amount>`, "Maximum dollar amount to spend on API calls (only works with --print)" (`claude --help` in the agent image). It runs in the same process as the agent loop and reads the same client-side estimate; the lab's controls are in a different process, and the gateway's in a different machine.
+The agent CLI also has its own budget flag: its help lists `--max-budget-usd` as "Maximum dollar amount to spend on API calls (only works with --print)" (`claude --help` in the agent image). It runs in the same process as the agent loop and reads the same client-side estimate; the lab's controls are in a different process, and the gateway's in a different machine.
 
 ## 4. Counter-metrics: keeping a headline number honest
 

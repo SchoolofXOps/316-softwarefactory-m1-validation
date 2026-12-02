@@ -26,7 +26,7 @@ od -An -N16 -tx1 /dev/urandom | tr -d ' \n' > ~/factory/gateway-secrets/db
 export LITELLM_MASTER_KEY=$(cat ~/factory/gateway-secrets/master)
 export GATEWAY_DB_PASSWORD=$(cat ~/factory/gateway-secrets/db)
 docker compose -f gateway/compose.yaml --profile stub up -d
-python3 -I gateway/prove_budgets.py --run-budget 0.05 --daily-cap 0.08
+uv run python -I gateway/prove_budgets.py --run-budget 0.05 --daily-cap 0.08
 printf 'Say hello in one word. Do not use any tool.\n' > ~/factory/hello.md
 gateway/run-agent.sh --task 9 --prompt-file ~/factory/hello.md --budget 0.05 --daily-cap 0.5 --max-turns 2
 ```
@@ -39,7 +39,7 @@ The recording never used a real key. These are the steps; the files are the same
 
 1. Put your API key in the shell that starts the gateway, without echoing it: `read -rs ANTHROPIC_API_KEY && export ANTHROPIC_API_KEY`.
 2. Choose the model: `export GATEWAY_UPSTREAM_MODEL=anthropic/MODEL_ID`, with the model id from your provider's model list. LiteLLM prices requests from its own price list for that id, and a model that list does not know is priced at zero, which would switch every budget off.
-3. Check the price. `LITELLM_MASTER_KEY=... python3 -I gateway/prove_budgets.py --check-cost` (and `run-agent.sh` itself) asks the gateway for the model's price and **refuses to go on** unless both the input and the output price per token are above zero. If your model id is not in LiteLLM's list, copy the two prices from your provider's price page into `litellm.yaml`, under the model entry: `model_info: {input_cost_per_token: ..., output_cost_per_token: ...}` (dollars per token), and restart the gateway. The check only proves a price exists, not that it is right: compare it with the page.
+3. Check the price. `LITELLM_MASTER_KEY=... uv run python -I gateway/prove_budgets.py --check-cost` (and `run-agent.sh` itself) asks the gateway for the model's price and **refuses to go on** unless both the input and the output price per token are above zero. If your model id is not in LiteLLM's list, copy the two prices from your provider's price page into `litellm.yaml`, under the model entry: `model_info: {input_cost_per_token: ..., output_cost_per_token: ...}` (dollars per token), and restart the gateway. The check only proves a price exists, not that it is right: compare it with the page.
 4. Start it without the stub: `GATEWAY_CONFIG=litellm.yaml docker compose -f gateway/compose.yaml up -d` (with `LITELLM_MASTER_KEY` and `GATEWAY_DB_PASSWORD` exported as above).
 5. Run `gateway/run-agent.sh` with a small `--budget` first, and check the key's spend afterwards.
 6. `unset ANTHROPIC_API_KEY` when you are done, then the teardown below.

@@ -47,7 +47,7 @@ bearer() { printf 'Authorization: Bearer %s\n' "$1" | curl -sS -H @- -H "Content
 admin() { bearer "$LITELLM_MASTER_KEY" "$@"; }
 
 # A model the gateway cannot price costs zero, and then no budget trips. Refuse before making a key.
-python3 -I "$HERE/prove_budgets.py" --check-cost >/dev/null \
+uv run python -I "$HERE/prove_budgets.py" --check-cost >/dev/null \
   || { echo "run-agent: refusing to run: the gateway shows no price for factory-model (see gateway/README.md)" >&2; exit 2; }
 
 team=$(admin "$URL/team/list" | jq -r '[.[] | select(.team_alias == "factory-daily")][0].team_id // empty')
