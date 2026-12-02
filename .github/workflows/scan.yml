@@ -1,0 +1,108 @@
+name: scan
+
+# Gitleaks and Semgrep, and the checks on workflow permissions, pinned actions and lock-file changes,
+# on every pull request a PERSON opens (and on factory pull requests when someone pushes to them).
+#
+# Why this does not cover factory pull requests by itself: a pull request opened with the default
+# token starts no workflow (docs.github.com, "Triggering a workflow"). For those, the same scan runs
+# inside the implementer's build job, before the pull request exists. This file is the other half.
+#
+# THIS FILE IS FEEDBACK, NOT THE CONTROL. On the `pull_request` event GitHub runs the workflow file
+# from the pull request's own merge commit, so a pull request can edit this file. It could empty
+# these jobs, and they would still report success under the same names. Making them required
+# checks would not change that.
+#
+# The control is the reviewer workflow. It is dispatched from the default branch, so it runs the
+# scan and the same policy checks from the default branch's code. Its result becomes part of the
+# `factory/checks` status on the commit it read. A pull request that edits this file fails there,
+# because the policy checks hold a reviewed hash of these jobs.
+#
+# What does hold while this file is unedited:
+# - the scripts and the scanner configuration are read from the BASE commit, in a second checkout,
+#   and the pull request's files are only the thing being scanned;
+# - the event is `pull_request`, not `pull_request_target`: no secret, and a read-only token.
+#
+# Needs no account, sends nothing anywhere: the scanners run from images pinned by digest in a
+# container with no network.
+run-name: "scan for pull request #${{ github.event.pull_request.number }}"
+
+on:
+  pull_request:
+
+permissions: {}
+
+concurrency:
+  group: scan-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      BASE_SHA: ${{ github.event.pull_request.base.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: base
+          persist-credentials: false
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: head
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Scan what the pull request changed
+        run: |
+          python3 -I base/factory/scan_gate.py --tree head --config-dir base/factory/scanners \
+            --base-ref "$BASE_SHA" --head-tree "$(git -C head rev-parse 'HEAD^{tree}')" --out scan-report.json
+
+      - name: Keep the report (rule, file and line only; never the matched value)
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: scan-report
+          path: scan-report.json
+          if-no-files-found: ignore
+          retention-days: 7
+
+  policy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: base
+          persist-credentials: false
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: head
+          fetch-depth: 0 # the lock-file check reads the base's copy
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: "0.6.12"
+
+      # The base's lock file and the base's scripts. PyYAML parses the pull request's workflow files
+      # as data (safe_load); nothing from the pull request is executed here.
+      - name: Install the base's dependencies
+        working-directory: base
+        run: uv sync --frozen
+
+      # Workflow permissions, pinned actions and images, and the lock file. One command with no pipe,
+      # so its exit code is the step's exit code.
+      - name: Policy checks
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: base/.venv/bin/python -I base/factory/policy_check.py --candidate head --base "$BASE_SHA"

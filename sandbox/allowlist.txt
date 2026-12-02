@@ -1,0 +1,12 @@
+# Hosts the agent may reach through the proxy. One per line. A leading dot means the name and all
+# its subdomains. Everything else is refused and logged.
+#
+# Source: Claude Code "Network access requirements" (code.claude.com/docs/en/network-config).
+# api.anthropic.com: model requests. This is the only host this run needs. The proxy logs of the
+# real runs we kept (recorded-run/) show no other name asked for.
+#
+# Not listed on purpose, each is on that page for a feature the factory's run does not use:
+# claude.ai, platform.claude.com (browser or interactive sign-in and token refresh), mcp-proxy
+# (connectors), downloads.claude.ai and registry.npmjs.org (updates and plugin installs),
+# the two telemetry hosts (switched off by CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC).
+api.anthropic.com

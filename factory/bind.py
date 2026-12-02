@@ -14,14 +14,14 @@ changes with every timestamp. The tree id is the commit's content. A commit made
 has the tree that was evaluated or it is not the change that was judged.
 
 Usage:
-  bind.py apply [--repo DIR] --patch FILE --out binding.json
-      in the checkout of the base: apply the patch to the index, write the binding
+  bind.py apply [--repo DIR] --patch FILE --out binding.json [--expect-tree TREE]
+      in the checkout of the base: apply the patch to the index, write the binding. With
+      --expect-tree the result must be that tree: the one the build job's gates ran on
   bind.py decide --binding binding.json --holdout holdout.json [--github-output FILE]
-      pass only if the scenarios passed on the tree named in the binding. exit 0 pass, 1 fail
+      pass only if the scenarios passed, with the candidate in its own container (the result must
+      say so), on the tree named in the binding. exit 0 pass, 1 fail
   bind.py verify-published [--repo DIR] --binding binding.json --patch FILE
       in the publish job, after the commit: same patch, same tree. exit 0 ok, 1 not
---repo names the checkout to read (default: the working directory). The workflow runs this script
-from a trusted copy of the base with `python3 -I` and says which checkout it means.
 Exit 2: usage error or a patch that does not apply. Standard library only.
 """
 
@@ -48,17 +48,22 @@ def sha256_file(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
-def apply_patch(repo, patch):
+def apply_patch(repo, patch, expect_tree=None):
     """Apply the patch to the index of `repo` (a clean checkout) and describe the result."""
     base = git(repo, "rev-parse", "HEAD")
     git(repo, "apply", "--index", str(Path(patch).resolve()))
-    return {"base": base, "patch_sha256": sha256_file(patch), "tree": git(repo, "write-tree")}
+    tree = git(repo, "write-tree")
+    if expect_tree is not None and tree != expect_tree:
+        raise BindError("the patch does not give the tree that the gates ran on")
+    return {"base": base, "patch_sha256": sha256_file(patch), "tree": tree}
 
 
 def decide(binding, holdout):
     """Return ("pass" | "fail", why). Pass needs scenarios that passed on THIS tree."""
     if not holdout or not isinstance(holdout, dict) or "verdict" not in holdout:
         return "fail", "there is no result from the scenarios"
+    if holdout.get("isolation") != "container":
+        return "fail", "the candidate did not run in its own container"
     candidate = holdout.get("candidate") or {}
     if candidate.get("tree") != binding.get("tree"):
         return "fail", "the scenarios ran against a different tree than the one that was bound"
@@ -91,6 +96,7 @@ def main(argv=None):
     a.add_argument("--repo", default=".")
     a.add_argument("--patch", required=True)
     a.add_argument("--out", required=True)
+    a.add_argument("--expect-tree")
     d = sub.add_parser("decide")
     d.add_argument("--binding", required=True)
     d.add_argument("--holdout", required=True)
@@ -102,7 +108,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
     try:
         if args.cmd == "apply":
-            binding = apply_patch(args.repo, args.patch)
+            binding = apply_patch(args.repo, args.patch, args.expect_tree)
             Path(args.out).write_text(json.dumps(binding, indent=2) + "\n")
             print(json.dumps(binding))
             return 0

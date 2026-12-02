@@ -7,7 +7,7 @@ tier, the description check and the rework guard. Standard library only.
 parse(text) returns a list of dicts, one per file:
   path       the path after the change (for a deletion, the path that was deleted)
   old_path   the path before the change (same as path unless renamed)
-  status     A added, M modified, D deleted, R renamed
+  status     A added, M modified, D deleted, R renamed, ? a header this parser cannot read
   added      {new line number: text} for lines the change adds
   context    {new line number: text} for unchanged lines shown around a change
   removed    {old line number: text} for lines the change removes
@@ -58,6 +58,15 @@ def parse(text):
                 "context": {},
                 "removed": {},
             }
+            files.append(current)
+            old_left = new_left = 0
+            continue
+        if line.startswith("diff --git "):
+            # Git quotes unusual names, and this parser does not unquote them. Keep the file, under
+            # its raw header, so that nothing is missed: risk.py puts such a path in tier high.
+            raw = line[len("diff --git ") :]
+            current = {"path": raw, "old_path": raw, "status": "?"}
+            current |= {"added": {}, "context": {}, "removed": {}}
             files.append(current)
             old_left = new_left = 0
             continue

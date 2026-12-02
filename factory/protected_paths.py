@@ -1,0 +1,95 @@
+#!/usr/bin/env python3
+"""protected_paths.py: the files that decide what the factory may do. One list, two readers.
+
+`changed_paths.py` (the blast-radius check) refuses an unattended change to any of them, `risk.py`
+puts any change to them in the high tier, and `scan_gate.py` reports the scanner files as tampering.
+All three import this file, so there is one list to change. The first two also share one reader for
+git's output and file modes (`changed_paths.tree_changes`): a shared list alone did not stop them
+from disagreeing about which files a change holds.
+
+A file is policy when it is a workflow or a hook, the factory's own code, the sandbox, a scanner's
+configuration or ignore file, a file that configures the checks (`conftest.py` runs inside pytest,
+a nested `ruff.toml` changes what the linter reports), the review rules, the harness instructions
+or settings, who owns what (CODEOWNERS is read from `.github/`, the root and `docs/`, so the name
+counts at any depth), how the repository treats files (`.gitattributes`, `.gitmodules`), or what it
+depends on. Names are compared in lower case: the file system the agent writes to may not tell
+`.GitHub` from `.github`.
+
+Standard library only.
+"""
+
+import posixpath
+
+# A folder with this name anywhere in the path.
+PROTECTED_DIR_NAMES = {".github", ".claude", ".githooks", ".husky"}
+# A top-level folder.
+PROTECTED_TOP_DIRS = {"factory", "sandbox", "scripts"}
+# A scanner's configuration or ignore file, anywhere in the path.
+SCANNER_CONFIG_NAMES = {
+    ".gitleaks.toml",
+    "gitleaks.toml",
+    ".gitleaksignore",
+    ".semgrepignore",
+    ".semgrep.yml",
+    ".semgrep.yaml",
+    "semgrep.yml",
+    "semgrep.yaml",
+    "semgrep-rules.yml",
+    "versions.json",
+}
+# Files that configure pytest, Ruff or uv, anywhere in the path.
+CHECK_CONFIG_NAMES = {
+    "conftest.py",
+    "pytest.ini",
+    ".pytest.ini",
+    "pytest.toml",
+    ".pytest.toml",
+    "tox.ini",
+    "setup.cfg",
+    "setup.py",
+    "ruff.toml",
+    ".ruff.toml",
+    "uv.toml",
+    ".python-version",
+}
+# A file with this name anywhere in the path.
+PROTECTED_FILE_NAMES = {
+    *SCANNER_CONFIG_NAMES,
+    *CHECK_CONFIG_NAMES,
+    "codeowners",
+    "review.md",
+    "agents.md",
+    "claude.md",
+    ".gitmodules",
+    ".gitattributes",
+    ".mcp.json",
+    ".pre-commit-config.yaml",
+    "pyproject.toml",
+    "uv.lock",
+    "dockerfile",
+    "compose.yaml",
+    "compose.yml",
+    "docker-compose.yml",
+    ".dockerignore",
+    ".gitignore",
+}
+
+REASON = (
+    "Policy files (workflows, scanners, sandbox, check settings, review rules, ownership, "
+    "dependencies) are changed by a person."
+)
+
+
+def is_protected(path):
+    """True if `path` (a repository-relative path as git prints it) is a policy file."""
+    if not isinstance(path, str) or not path:
+        return True  # nothing is not a path we can vouch for
+    clean = posixpath.normpath(path.lower().replace("\\", "/"))
+    if clean.startswith("/") or clean == ".." or clean.startswith("../"):
+        return True
+    parts = clean.split("/")
+    if parts[0] in PROTECTED_TOP_DIRS and len(parts) > 1:
+        return True
+    if any(part in PROTECTED_DIR_NAMES for part in parts[:-1]) or parts[-1] in PROTECTED_DIR_NAMES:
+        return True
+    return parts[-1] in PROTECTED_FILE_NAMES

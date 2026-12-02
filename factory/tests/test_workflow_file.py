@@ -40,16 +40,21 @@ def test_every_third_party_action_is_pinned_to_a_full_commit_sha():
 
 
 def test_there_are_exactly_three_agent_steps_two_of_them_repairs():
-    assert len(re.findall(r"uses: anthropics/claude-code-action@", TEXT)) == 3
+    # Module 9: each agent step is a call of the sandbox wrapper, not the agent action.
+    assert len(re.findall(r"sandbox/sandbox\.sh\" agent ", TEXT)) == 3
+    assert "claude-code-action" not in TEXT
     assert "Agent, repair round 1 of 2" in TEXT
     assert "Agent, repair round 2 of 2" in TEXT
     assert "round 3" not in TEXT.replace("no round 3", "").lower()
 
 
 def test_the_agent_gets_an_explicit_permission_mode_and_tool_list_and_a_turn_limit():
-    assert TEXT.count("--permission-mode acceptEdits") == 3
-    assert TEXT.count("--allowedTools") == 3
-    assert TEXT.count("--max-turns") == 3
+    # Module 9: the wrapper sets the permission mode; the workflow passes the list and the limits.
+    assert TEXT.count('--tools "$AGENT_TOOLS"') == 3
+    assert TEXT.count('--max-turns "$MAX_TURNS"') == 3
+    assert TEXT.count('--timeout "$AGENT_TIMEOUT"') == 3
+    wrapper = (ROOT / "sandbox" / "sandbox.sh").read_text()
+    assert "--permission-mode acceptEdits" in wrapper and "--allowedTools" in wrapper
     assert "Bash(uv run pytest:*)" in TEXT
     assert "Bash(*)" not in TEXT and 'Bash"' not in TEXT
 
@@ -97,58 +102,59 @@ def test_the_attempt_is_in_the_uploaded_artifact_and_never_applied():
     assert "attempt.patch" not in publish
 
 
-def test_the_save_commands_capture_new_changed_and_binary_files_and_leave_the_tree_alone(tmp_path):
+def save_the_attempt(tmp_path, change, outcome="gates_failed"):
+    """Run the workflow's own step on a checkout, the way the build job leaves one."""
+    import os
     import subprocess
 
     run = step_block("Save the attempt").split("run: |\n", 1)[1]
-    script = "\n".join(line[10:] for line in run.splitlines())
+    lines = [ln for ln in run.splitlines() if ln.startswith(" " * 10)]  # not the next comment
+    script = "\n".join(line[10:] for line in lines)
+    repo, temp = tmp_path / "candidate", tmp_path / "temp"
+    (repo / "app").mkdir(parents=True)
+    (temp / "run/agent-0").mkdir(parents=True)
+    (temp / "run/agent-0/agent.patch").write_text("the refused patch\n")
 
-    def sh(cmd, cwd=tmp_path):
-        return subprocess.run(
-            ["bash", "-ec", cmd], cwd=cwd, capture_output=True, text=True, check=True
-        )
+    def sh(cmd, cwd=repo, **extra):
+        env = {**os.environ, "RUNNER_TEMP": str(temp), **extra}
+        return subprocess.run(["bash", "-ec", cmd], cwd=cwd, env=env, capture_output=True,
+                              text=True, check=True)  # fmt: skip
 
     sh("git init -q -b main && git config user.email t@e && git config user.name t")
-    (tmp_path / ".gitignore").write_text(".factory-run/\n*.db\n")
-    (tmp_path / "app").mkdir()
-    (tmp_path / "app" / "main.py").write_text("x = 1\n")
+    (repo / ".gitignore").write_text("*.db\n")
+    (repo / "app" / "main.py").write_text("x = 1\n")
     sh("git add -A && git commit -q -m base")
-    base = tmp_path / "base"
-    sh(f"git clone -q {tmp_path} {base}", cwd=tmp_path.parent)
-    (tmp_path / "app" / "main.py").write_text("x = 2\n")
-    (tmp_path / "app" / "new.py").write_text("y = 1\n")
-    (tmp_path / "app" / "blob.bin").write_bytes(bytes(range(256)))
-    (tmp_path / "scratch.db").write_text("ignored")
-    (tmp_path / ".factory-run").mkdir()
-    sh(script)
-    patch = tmp_path / ".factory-run" / "attempt.patch"
+    sh(f"git clone -q {repo} {tmp_path / 'base'}", cwd=tmp_path)
+    change(repo)
+    tree = sh("git add -A && git write-tree").stdout.strip()
+    before = sh("git status --porcelain").stdout
+    sh(script, cwd=tmp_path, TREE=tree, ROUND="0", OUTCOME=outcome)
+    assert sh("git status --porcelain").stdout == before  # the checkout is as it was
+    return temp / "run" / "attempt.patch", lambda cmd: sh(cmd, cwd=tmp_path / "base")
+
+
+def test_the_save_commands_capture_new_changed_and_binary_files_and_leave_the_tree_alone(tmp_path):
+    def change(repo):
+        (repo / "app" / "main.py").write_text("x = 2\n")
+        (repo / "app" / "new.py").write_text("y = 1\n")
+        (repo / "app" / "blob.bin").write_bytes(bytes(range(256)))
+        (repo / "scratch.db").write_text("ignored")
+
+    patch, in_base = save_the_attempt(tmp_path, change)
     text = patch.read_bytes()
     assert b"app/new.py" in text and b"app/main.py" in text and b"app/blob.bin" in text
-    assert b"scratch.db" not in text and b".factory-run" not in text
-    sh(f"git apply --check {patch}", cwd=base)  # it applies to a clean copy
-    # the working tree and the index are as the agent left them
-    assert sh("git diff --cached --name-only").stdout == ""
-    assert (tmp_path / "app" / "new.py").exists()
+    assert b"scratch.db" not in text
+    in_base(f"git apply --check {patch}")  # it applies to a clean copy
 
 
 def test_a_clean_tree_gives_an_empty_patch_not_an_error(tmp_path):
-    import subprocess
+    patch, _ = save_the_attempt(tmp_path, lambda repo: None)
+    assert patch.read_bytes() == b""
 
-    run = step_block("Save the attempt").split("run: |\n", 1)[1]
-    script = "\n".join(line[10:] for line in run.splitlines())
-    subprocess.run(
-        [
-            "bash",
-            "-ec",
-            "git init -q -b main && git config user.email t@e && "
-            "git config user.name t && echo a > a && git add a && git commit -q -m b "
-            "&& mkdir .factory-run",
-        ],
-        cwd=tmp_path,
-        check=True,
-    )
-    subprocess.run(["bash", "-ec", script], cwd=tmp_path, check=True)
-    assert (tmp_path / ".factory-run" / "attempt.patch").read_bytes() == b""
+
+def test_after_a_path_violation_the_refused_patch_is_what_is_saved(tmp_path):
+    patch, _ = save_the_attempt(tmp_path, lambda repo: None, "path_violation")
+    assert patch.read_text() == "the refused patch\n"
 
 
 # =================================================================================================
@@ -221,7 +227,7 @@ def test_no_step_that_runs_a_command_in_the_evaluate_job_has_a_secret_in_its_env
 
 def test_every_checkout_in_the_evaluate_job_discards_its_credentials():
     checkouts = [s for s in steps_of("evaluate") if "actions/checkout@" in s]
-    assert len(checkouts) == 3  # the base's scripts, the candidate, the evaluator repository
+    assert len(checkouts) == 3  # trusted, candidate, evaluator
     for step in checkouts:
         assert "persist-credentials: false" in step
 
@@ -278,14 +284,13 @@ def test_publish_needs_the_gate_and_only_starts_when_it_passed():
 def test_publish_checks_that_the_commit_is_the_change_that_was_evaluated_before_it_pushes():
     body = job_block("publish")
     assert "bind.py verify-published" in body
-    assert body.index("bind.py verify-published") < body.index("push origin")
+    assert body.index("bind.py verify-published") < body.index("git -C candidate push")
     assert "head_tree" in body  # the commit's tree is written to the evidence
 
 
-def test_publish_downloads_into_the_ignored_run_folder_so_the_path_check_sees_only_the_patch():
-    # changed_paths.py reads `git status` with untracked files, and only .factory-run/ is in the
-    # repository's .gitignore. An artifact downloaded anywhere else is reported as a change the
-    # agent made, and publish stops (found on the first live gated run).
+def test_publish_downloads_outside_the_checkouts_so_the_path_check_sees_only_the_patch():
+    # Module 9: the checkouts are in candidate/ and trusted/, and the artifacts are next to them.
+    # A file downloaded into the candidate would be in the way of the path check.
     body = job_block("publish")
     pattern = r"uses: actions/download-artifact@.*?\n\s+with:\n(?:\s+.*\n)*?\s+path: (\S+)"
     paths = re.findall(pattern, body)
@@ -301,7 +306,7 @@ def test_a_holdout_failure_is_reported_on_the_ticket_and_escalates_without_a_rep
     assert "needs.evaluate" in body
     assert "holdout_feedback.py" in job_block("evaluate")  # the words are made where the result is
     # still exactly three agent steps: the gate adds no loop
-    assert len(re.findall(r"uses: anthropics/claude-code-action@", TEXT)) == 3
+    assert len(re.findall(r"sandbox/sandbox\.sh\" agent ", TEXT)) == 3
 
 
 def test_the_report_job_does_not_read_the_private_result():
@@ -364,9 +369,8 @@ def test_a_full_queue_is_not_handed_to_a_person_it_is_a_wait():
 def test_publish_reports_the_commit_it_pushed():
     body = job_block("publish")
     assert "head_sha: ${{" in body
-    assert re.search(
-        r"echo \"head_sha=\$\(git -C candidate rev-parse HEAD\)\" >> \"\$GITHUB_OUTPUT\"", body
-    )
+    commit = r"head=\$\(git -C candidate rev-parse HEAD\)\n\s+echo \"head_sha=\$head\" >> "
+    assert re.search(commit, body)
 
 
 def test_the_review_job_only_dispatches_the_reviewer_and_holds_one_permission():
@@ -390,4 +394,4 @@ def test_the_review_job_takes_the_pull_request_number_from_the_url_publish_retur
 
 
 def test_the_implementer_still_has_exactly_three_agent_steps():
-    assert len(re.findall(r"uses: anthropics/claude-code-action@", TEXT)) == 3
+    assert len(re.findall(r"sandbox/sandbox\.sh\" agent ", TEXT)) == 3

@@ -11,9 +11,14 @@ check     After the rework agent ran, in its checkout: every changed file must b
           blocker or major finding, or be a NEW file under tests/. Nothing deleted. At least one
           file changed.
 
+What the pull request changed comes from static.json, where review_input.py put git's own list. A
+missing or unreadable list goes to a person. (`--diff` reads the text of a diff instead, by hand.)
+With --tree, `check` compares that tree with HEAD instead of reading the checkout's status.
+
 Usage:
-  rework_guard.py next  --verdict FILE --diff FILE --commits-json FILE [--out FILE]
-  rework_guard.py check --repo DIR --verdict FILE
+  rework_guard.py next  --verdict FILE (--static FILE | --diff FILE) --commits-json FILE
+                        [--out FILE]
+  rework_guard.py check --repo DIR --verdict FILE [--tree TREE]
 Exit: next 0 (action is in the output), check 0 ok / 1 violations, 2 usage error.
 Standard library only.
 """
@@ -21,13 +26,13 @@ Standard library only.
 import argparse
 import json
 import re
-import subprocess
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import changed_paths  # noqa: E402
 import diffparse  # noqa: E402
+import safe_text  # noqa: E402
 
 CAP = 2
 TRAILER = re.compile(r"^Factory-Rework-Round: (\d+)\s*$", re.M)
@@ -48,6 +53,13 @@ def named_files(verdict):
         if isinstance(f, dict) and f.get("severity") in BLOCKING and isinstance(f.get("file"), str)
     }
     return sorted(names)
+
+
+def files_from_static(static):
+    changes = static.get("changes")
+    if not isinstance(changes, list) or not changes:
+        return [{"path": "", "old_path": "", "status": "?"}]  # never allowed: a person decides
+    return [{**c, "old_path": c["path"]} for c in changes]
 
 
 def next_step(verdict, used, pr_files):
@@ -81,13 +93,15 @@ def next_step(verdict, used, pr_files):
             reason = changed_paths.classify(status, path, existing)
             if reason:
                 violations.append(path)
+        if "new_mode" in f and changed_paths.mode_reason(f["old_mode"], f["new_mode"], f["status"]):
+            violations.append(f["path"])
     if violations:
         return {
             "action": "needs_human",
             "round": used,
             "named": named,
             "reason": "the pull request touches files an unattended run may not change: "
-            + ", ".join(sorted(set(violations))),
+            + ", ".join(safe_text.printable(p) or "(unknown)" for p in sorted(set(violations))),
         }
     return {
         "action": "rework",
@@ -126,31 +140,38 @@ def main(argv=None):
     sub = parser.add_subparsers(dest="cmd", required=True)
     n = sub.add_parser("next")
     n.add_argument("--verdict", required=True)
-    n.add_argument("--diff", required=True)
+    given = n.add_mutually_exclusive_group(required=True)
+    given.add_argument("--static")
+    given.add_argument("--diff")
     n.add_argument("--commits-json", required=True)
     n.add_argument("--out")
     c = sub.add_parser("check")
     c.add_argument("--repo", default=".")
     c.add_argument("--verdict", required=True)
+    c.add_argument("--tree")
     args = parser.parse_args(argv)
     try:
         verdict = json.loads(Path(args.verdict).read_text())
         if args.cmd == "next":
-            files = diffparse.parse(Path(args.diff).read_text(errors="replace"))
+            if args.static:
+                files = files_from_static(json.loads(Path(args.static).read_text()))
+            else:
+                files = diffparse.parse(Path(args.diff).read_text(errors="replace"))
             commits = json.loads(Path(args.commits_json).read_text())
             result = next_step(verdict, rounds_used(commits), files)
             if args.out:
                 Path(args.out).write_text(json.dumps(result, indent=2) + "\n")
             print(json.dumps(result))
             return 0
-        raw = subprocess.run(
-            ["git", "status", "--porcelain=v1", "-z", "--untracked-files=all"],
-            cwd=args.repo,
-            capture_output=True,
-            check=True,
-        ).stdout
-        entries = [(e[0], e[1]) for e in changed_paths.parse_porcelain_z(raw)]
-    except (OSError, ValueError, subprocess.CalledProcessError) as error:
+        if args.tree:
+            changes = changed_paths.tree_changes(args.repo, "HEAD", args.tree)
+            entries = [(c["status"], c["path"]) for c in changes]
+        else:
+            raw = changed_paths.run_git(
+                args.repo, "status", "--porcelain=v1", "-z", "--untracked-files=all"
+            )
+            entries = [(e[0], e[1]) for e in changed_paths.parse_porcelain_z(raw)]
+    except (OSError, ValueError, RuntimeError) as error:
         print(f"rework_guard: {error}", file=sys.stderr)
         return 2
     result = check_delta(entries, named_files(verdict))

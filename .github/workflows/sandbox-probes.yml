@@ -1,0 +1,58 @@
+name: sandbox-probes
+
+# Runs the scripted probes (sandbox/probe.py) on a GitHub-hosted runner, twice: as an ordinary process
+# of the runner and inside the sandbox. Then it runs the sandbox's own tests there, including the DNS
+# tests and the test that connects to a listener on the Docker host. No agent, no secret, a read-only
+# token. The only addresses touched are example.com, the cloud metadata address (a TCP
+# connect, nothing is read from it), a documentation address, and a sink container started here.
+# Start it by hand: gh workflow run sandbox-probes.yml
+run-name: "sandbox probes on a hosted runner"
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  probes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: "0.6.12"
+
+      - name: The engine these results are for
+        run: docker version --format 'Docker Engine {{.Server.Version}}' | tee engine.txt
+
+      - name: Build the sandbox image
+        run: docker build -q -f factory/agent.Dockerfile -t factory-agent .
+
+      - name: Probes as an ordinary process of the runner
+        shell: bash # with pipefail, so `tee` cannot hide a failure
+        run: sandbox/run-probes.sh host | tee probes-host.txt
+
+      - name: Probes inside the sandbox
+        shell: bash
+        run: sandbox/run-probes.sh sandbox | tee probes-sandbox.txt
+
+      - name: The sandbox's tests
+        shell: bash
+        run: uv run --frozen python -m pytest sandbox/tests -v -rs --color=no | tee sandbox-tests.txt
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: probes
+          path: |
+            probes-host.txt
+            probes-sandbox.txt
+            engine.txt
+            sandbox-tests.txt
+          retention-days: 7

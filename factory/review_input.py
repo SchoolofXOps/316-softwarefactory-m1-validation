@@ -14,7 +14,13 @@ Written to --out-dir:
   ticket.md    the ticket named by a closing keyword in the description, or a sentence saying none
   static.json  head, tier, behaviour flag, changed paths, the description check (all for this head)
 
+`gather` reads the text of the diff, so its tier is only a first answer. `classify` runs after the
+commit has been checked out (nothing in it is executed). It replaces the tier, the paths and the
+behaviour flag with what git itself says, and says whether a dependency file changed: such a
+change goes to a person before any image is built. The job's outputs come from `classify`.
+
 Usage:
+  review_input.py classify --repo-dir DIR --out-dir DIR [--github-output FILE]
   review_input.py gather --repo R --pr N [--head-sha SHA] --out-dir DIR [--repo-files FILE]
                          [--github-output FILE]
 Needs `gh` and GH_TOKEN. Exit 0 (whether usable or not: the outputs say), 1 gh failed, 2 usage.
@@ -29,10 +35,13 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import changed_paths  # noqa: E402
 import describe_check  # noqa: E402
 import diffparse  # noqa: E402
 import risk  # noqa: E402
+import safe_text  # noqa: E402
 
+DEPENDENCY_FILES = {"pyproject.toml", "uv.lock"}
 MAX_DIFF_BYTES = 200_000
 MAX_TEXT = 6000
 NOTICE = (
@@ -154,6 +163,7 @@ def gather(repo, number, want_head, out_dir, gh, repo_files):
         "head_sha": head,
         "base_sha": merge_base,
         "head_tree": result["head_tree"],
+        "labels": labels,
         "tier": risk.effective_tier(classified["tier"], labels),
         "path_tier": classified["tier"],
         "by_file": classified["by_file"],
@@ -164,6 +174,31 @@ def gather(repo, number, want_head, out_dir, gh, repo_files):
     (out / "static.json").write_text(json.dumps(static, indent=2) + "\n")
     result.update(usable=True, tier=static["tier"], behavior_changed=static["behavior_changed"])
     return result
+
+
+def classify(repo_dir, out_dir):
+    """Replace what gather() read from the diff's text with what git says about the two commits."""
+    path = Path(out_dir) / "static.json"
+    static = json.loads(path.read_text())
+    base, head = static["base_sha"], static["head_sha"]
+    tree = changed_paths.run_git(repo_dir, "rev-parse", f"{head}^{{tree}}").decode().strip()
+    if tree != static["head_tree"]:
+        raise ValueError("the checkout is not the commit that was gathered")
+    try:
+        changes = changed_paths.tree_changes(repo_dir, base, head)
+    except ValueError:
+        changes = None  # unreadable: tier high, and treated as if everything had changed
+    found = risk.classify_changes(changes)
+    static.update(found)
+    static["path_tier"] = found["tier"]
+    static["tier"] = risk.effective_tier(found["tier"], static["labels"])
+    path.write_text(json.dumps(static, indent=2) + "\n")
+    touched = {p.lower() for p in found["paths"]}
+    return {
+        "tier": static["tier"],
+        "behavior_changed": static["behavior_changed"],
+        "deps_changed": changes is None or bool(touched & DEPENDENCY_FILES),
+    }
 
 
 def output_lines(result):
@@ -180,6 +215,14 @@ def output_lines(result):
     ]
 
 
+def write_lines(lines, github_output):
+    print("\n".join(lines))
+    if github_output:
+        with open(github_output, "a") as handle:
+            handle.write("\n".join(lines) + "\n")
+    return 0
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -190,7 +233,19 @@ def main(argv=None):
     g.add_argument("--out-dir", required=True)
     g.add_argument("--repo-files")
     g.add_argument("--github-output")
+    c = sub.add_parser("classify")
+    c.add_argument("--repo-dir", required=True)
+    c.add_argument("--out-dir", required=True)
+    c.add_argument("--github-output")
     args = parser.parse_args(argv)
+    if args.cmd == "classify":
+        try:
+            found = classify(args.repo_dir, args.out_dir)
+        except (RuntimeError, OSError, KeyError, ValueError) as error:
+            print(f"review_input: {safe_text.printable(error)}", file=sys.stderr)
+            return 1
+        lines = [f"{name}={str(value).lower()}" for name, value in found.items()]
+        return write_lines(lines, args.github_output)
     try:
         number = pr_number(args.pr)
         if args.head_sha and not re.fullmatch(r"[0-9a-f]{40}", args.head_sha):
@@ -204,12 +259,7 @@ def main(argv=None):
     except (RuntimeError, KeyError, ValueError) as error:
         print(f"review_input: {error}", file=sys.stderr)
         return 1
-    lines = output_lines(result)
-    print("\n".join(lines))
-    if args.github_output:
-        with open(args.github_output, "a") as handle:
-            handle.write("\n".join(lines) + "\n")
-    return 0
+    return write_lines(output_lines(result), args.github_output)
 
 
 if __name__ == "__main__":

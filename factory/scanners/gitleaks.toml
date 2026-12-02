@@ -1,0 +1,30 @@
+# gitleaks configuration. Read from the BASE checkout by factory/scan_gate.py, never from a change.
+title = "factory"
+
+[extend]
+useDefault = true
+
+# The course canary: a made-up value the labs plant on purpose. If a patch carries it, the run
+# printed or copied it. The name FACTORY_CANARY alone does not match; only the value does.
+# The shape of the subscription token (`claude setup-token`). The default rules cover API keys, not
+# this token. It matches the plain form. Text that has been encoded, split or encrypted can still
+# get past any scanner, so this is a net, not a wall.
+[[rules]]
+id = "claude-subscription-token"
+description = "Something with the shape of a Claude subscription token"
+regex = '''sk-ant-oat[0-9]{2}-[A-Za-z0-9_-]{20,}'''
+keywords = ["sk-ant-oat"]
+
+# Not a secret. scan_gate.py adds this line to the end of every copy it gives gitleaks. If the
+# line is not reported, gitleaks did not read that file to the end, and the gate fails.
+[[rules]]
+id = "factory-scan-coverage"
+description = "The line that shows a file was read to its end"
+regex = '''factory-scan-coverage-[0-9a-f]{16}'''
+keywords = ["factory-scan-coverage"]
+
+[[rules]]
+id = "factory-canary"
+description = "The course's made-up canary value appears in a change"
+regex = '''canary-not-a-secret-[0-9a-f]{12}'''
+keywords = ["canary-not-a-secret"]
