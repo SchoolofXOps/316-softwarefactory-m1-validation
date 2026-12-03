@@ -16,17 +16,23 @@ one small pull request. The list can only shrink:
                base's list and the candidate's, so a change that adds a name exempts nothing, even
                before a person reads it. The list is also a policy file (factory/).
 
-What does not count as a fix, in a file that is checked strictly: a `type: ignore` comment, and an
-inline `# mypy:` setting. Both are findings. mypy reads its settings from the factory's own
+What does not count as a fix, in a file that is checked strictly: a `type: ignore` comment, an
+inline `# mypy:` setting, and `no_type_check` (which switches checking off for what it wraps).
+All three are findings. So is any `*.pyi` stub under app/: a stub next to a module replaces what
+mypy reads of it, so a stub could hide the module's real types from the files that call it.
+mypy reads its settings from the factory's own
 pyproject.toml (`--config-file`), never from a mypy.ini, setup.cfg or pyproject.toml in the folder
 being checked, and runs with -I, so a file named mypy.py in that folder is not imported.
 
 Usage:
   typecheck.py check [--root DIR] [--list FILE ...]   default lists: ROOT's and this script's own
   typecheck.py shrink-only --base FILE --head FILE
-  typecheck.py next   [--list FILE]      the first name the ratchet may fix (JSON; null when
+  typecheck.py next   [--list FILE] [--history FILE --limit N]
+                                         the first name the ratchet may fix (JSON; null when
                                          none). The list is in dependency order: a file before
-                                         the files that call it.
+                                         the files that call it. With a history (one JSON list of
+                                         jobs per earlier ratchet run) a name that failed N times
+                                         is skipped, and reported as `stuck` for a person.
   typecheck.py remove --file PATH [--list FILE]
 Exit: 0 ok, 1 findings (or the list grew), 2 usage error.
 """
@@ -46,8 +52,10 @@ HERE = Path(__file__).resolve().parent
 TRUSTED_ROOT = HERE.parent
 LIST_NAME = "factory/strict-exceptions.txt"
 SCOPE = "app"
-IGNORE = re.compile(r"#\s*type:\s*ignore|#\s*mypy:", re.IGNORECASE)
-IGNORE_WHY = "an ignore comment or an inline mypy setting is not a fix"
+IGNORE = re.compile(r"#\s*type:\s*ignore|#\s*mypy:|\bno_type_check\b", re.IGNORECASE)
+IGNORE_WHY = "an ignore comment, an inline mypy setting or no_type_check is not a fix"
+STUB_WHY = "a stub file (.pyi) under app/ would replace what is checked: not allowed"
+STUCK_AFTER = 3  # failed attempts at one file, among the last runs, before the ratchet skips it
 MYPY_FLAGS = ["--strict", "--follow-imports=silent", "--no-incremental", "--cache-dir=/dev/null",
               "--no-error-summary", "--show-error-codes"]  # fmt: skip
 
@@ -72,9 +80,38 @@ def shrink_only(base, head):
     return {"ok": not added, "added": added, "removed": removed}
 
 
-def next_file(entries):
+def attempt(jobs):
+    """One earlier ratchet run, from its jobs: {"file", "published"}, or None if no build started.
+    The build job's name carries the file ("build app/x.py"); `publish` succeeding is a pull
+    request."""
+    build = None
+    for job in jobs if isinstance(jobs, list) else []:
+        name = str(job.get("name") or "") if isinstance(job, dict) else ""
+        if name.startswith("build ") and job.get("conclusion") != "skipped":
+            build = norm(name[len("build ") :])
+    if build is None:
+        return None
+    published = any(
+        isinstance(j, dict) and j.get("name") == "publish" and j.get("conclusion") == "success"
+        for j in jobs
+    )
+    return {"file": build, "published": published}
+
+
+def stuck(entries, history, limit=STUCK_AFTER):
+    """Names on the list whose last attempts failed `limit` times with no pull request."""
+    failures = {}
+    for item in history or []:
+        if item and not item.get("published"):
+            name = norm(item["file"])
+            failures[name] = failures.get(name, 0) + 1
+    return [name for name in entries if limit and failures.get(name, 0) >= limit]
+
+
+def next_file(entries, history=None, limit=STUCK_AFTER):
+    skip = set(stuck(entries, history, limit))
     for name in entries:
-        if not protected_paths.is_protected(name):
+        if name not in skip and not protected_paths.is_protected(name):
             return name
     return None
 
@@ -109,6 +146,8 @@ def check(root, lists, config=None):
     ]
     exempt = sorted(lower[n] for n in exempt_names if n in lower)
     strict = [f for f in files if f not in exempt]
+    for stub in sorted(p.relative_to(root).as_posix() for p in (root / SCOPE).rglob("*.pyi")):
+        findings.append({"path": stub, "line": 0, "why": STUB_WHY})
     for name in strict:
         for number, line in enumerate((root / name).read_text().splitlines(), start=1):
             if IGNORE.search(line):
@@ -139,6 +178,8 @@ def main(argv=None):
     s.add_argument("--head", required=True)
     n = sub.add_parser("next")
     n.add_argument("--list", default=LIST_NAME)
+    n.add_argument("--history", default="")
+    n.add_argument("--limit", type=int, default=STUCK_AFTER)
     r = sub.add_parser("remove")
     r.add_argument("--file", required=True)
     r.add_argument("--list", default=LIST_NAME)
@@ -161,7 +202,15 @@ def main(argv=None):
             return 0 if result["ok"] else 1
         if args.cmd == "next":
             entries = read_list(args.list)
-            print(json.dumps({"file": next_file(entries), "remaining": len(entries)}))
+            history = []
+            if args.history:
+                for line in Path(args.history).read_text().splitlines():
+                    found = attempt(json.loads(line)) if line.strip() else None
+                    if found:
+                        history.append(found)
+            print(json.dumps({"file": next_file(entries, history, args.limit),
+                              "remaining": len(entries),
+                              "stuck": stuck(entries, history, args.limit)}))  # fmt: skip
             return 0
         remove(args.list, args.file)
         print(f"typecheck: {norm(args.file)} is off the list")

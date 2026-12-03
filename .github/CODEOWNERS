@@ -13,3 +13,8 @@
 /REVIEW.md              @initcron
 /pyproject.toml         @initcron
 /uv.lock                @initcron
+# The documents AGENTS.md tells every run to read are instructions too (merge policy: a change
+# to them needs a code owner whatever the risk tier).
+/docs/lessons-learned.md @initcron
+/docs/architecture.md   @initcron
+/docs/decisions/        @initcron

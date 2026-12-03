@@ -90,7 +90,10 @@ PROTECTED_FILES = {"app/metrics.py", "app/logs.py"}
 # (merge_policy.py). They are policy files as well.
 INSTRUCTION_FILE_NAMES = {"agents.md", "claude.md", "review.md"}
 INSTRUCTION_DIRS = {".claude"}
-INSTRUCTION_PREFIXES = ("factory/prompts/",)
+INSTRUCTION_PREFIXES = ("factory/prompts/", "docs/decisions/")
+# AGENTS.md tells every run to read these, and the retro reads the last one first: a change to
+# what they say changes what later runs are told, so a person reviews it like AGENTS.md itself.
+INSTRUCTION_FILES = {"docs/lessons-learned.md", "docs/architecture.md"}
 
 
 def is_instructions(path):
@@ -103,6 +106,7 @@ def is_instructions(path):
         parts[-1] in INSTRUCTION_FILE_NAMES
         or any(part in INSTRUCTION_DIRS for part in parts[:-1])
         or clean.startswith(INSTRUCTION_PREFIXES)
+        or clean in INSTRUCTION_FILES
     )
 
 

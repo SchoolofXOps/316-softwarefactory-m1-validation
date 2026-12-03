@@ -91,6 +91,11 @@ def classify(status, path, existing):
         return f"The path is not written in its plain form ('{clean}')."
     if protected_paths.is_protected(path):
         return f"{path} is a policy file. " + protected_paths.REASON
+    if clean.lower().endswith(".pyi"):
+        return (
+            f"{path} is a type stub. A stub replaces what the type checker reads of a module, "
+            "so stubs are added by a person."
+        )
     if path.startswith(FROZEN):
         return "tests/known_bugs/ is frozen: those tests describe a bug that is still open."
     if path.startswith(ANY_CHANGE):
@@ -196,9 +201,7 @@ def tree_changes(repo, base, tree):
 
     A rename is listed as a deletion and an addition, so both ends are judged.
     """
-    raw = run_git(
-        repo, "diff-tree", "-r", "--raw", "-z", "--no-renames", "--no-abbrev", base, tree
-    )
+    raw = run_git(repo, "diff-tree", "-r", "--raw", "-z", "--no-renames", "--no-abbrev", base, tree)
     return [
         {"path": path, "status": status, "old_mode": old, "new_mode": new}
         for old, new, status, path in parse_raw_z(raw)
