@@ -39,6 +39,8 @@ Usage:
   autonomy.py show   [--file F] [--live F]           the table: granted and effective levels
   autonomy.py level  --class C --tier T [--file F] [--live F]    prints JSON
   autonomy.py promote --class C --tier T --level L --reason R --by LOGIN --at WHEN [--file F]
+                                                     a level higher than the file's
+  autonomy.py grant   (same arguments)               any valid level, with a new date
 Standard library only.
 """
 
@@ -71,6 +73,10 @@ RECOGNISED = ("dependency-update",)
 OWN_FILE = {"dependency-update": "uv.lock"}
 GRANT_KEYS = ("level", "reason", "approved_by", "approved_at")
 MIN_REASON = 20
+MAX_REASON = 200
+# What `grant` accepts in a reason: no quote, backslash, backtick, dollar sign or @ (it would
+# notify someone), no control character. Longer and shorter reasons are refused too.
+GRANT_REASON = re.compile(r"[A-Za-z0-9 .,;:()/_+=#%'!?-]+")
 LOGIN = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})")
 WHEN = re.compile(r"\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2})?Z)?")
 DEFAULT_AUDIT_EVERY = 5
@@ -499,19 +505,18 @@ def window_seconds(value):
 # --- promotion: rewrite exactly one grant ---------------------------------------------------------
 
 
-def promote_text(text, klass, tier, level, reason, by, at):
-    grants = loads(text)
+def _check_inputs(grants, klass, tier, level, reason, by, at):
     if grants.errors:
         raise ValueError("the file has errors; fix them first: " + "; ".join(grants.errors))
     if klass not in TASK_CLASSES:
         raise ValueError(f"unknown class {klass!r}")
+    if tier not in TIERS:
+        raise ValueError(f"unknown tier {tier!r}")
     if level not in LADDER:
         raise ValueError(f"unknown level {level!r}")
     grant = grants.get(klass, tier)
     if not grant:
         raise ValueError(f"no grant for {klass}/{tier} in the file; add it by hand")
-    if rank(level) <= rank(grant.level):
-        raise ValueError(f"{level} is not higher than {grant.level}: this is not a promotion")
     if (
         not isinstance(reason, str)
         or len(reason.strip()) < MIN_REASON
@@ -524,6 +529,10 @@ def promote_text(text, klass, tier, level, reason, by, at):
         raise ValueError("approved_by must be one GitHub login")
     if not _valid_when(at):
         raise ValueError("approved_at must be YYYY-MM-DD or YYYY-MM-DDTHH:MMZ")
+    return grant
+
+
+def _rewrite(text, grant, klass, tier, level, reason, by, at):
     lines = text.split("\n")
     first, last = grant.span
     pad = " " * (len(lines[first - 1]) - len(lines[first - 1].lstrip(" ")))
@@ -538,6 +547,39 @@ def promote_text(text, klass, tier, level, reason, by, at):
     if not check or check.level != level:
         raise ValueError("the rewritten file did not read back")
     return new
+
+
+def promote_text(text, klass, tier, level, reason, by, at):
+    grant = _check_inputs(loads(text), klass, tier, level, reason, by, at)
+    if rank(level) <= rank(grant.level):
+        raise ValueError(f"{level} is not higher than {grant.level}: this is not a promotion")
+    return _rewrite(text, grant, klass, tier, level, reason, by, at)
+
+
+def grant_text(text, klass, tier, level, reason, by, at):
+    """Write one grant at any valid level: lower, the same again, or higher.
+
+    The same level again is how a person clears a demotion: the record names the grant by its
+    approved_at, so a grant with a new date is a new grant. The same date is refused for that
+    reason. A class that cannot be recognised from the change itself is refused `merge`, as the
+    loader would cap it anyway.
+    """
+    grant = _check_inputs(loads(text), klass, tier, level, reason, by, at)
+    if len(reason.strip()) > MAX_REASON or not GRANT_REASON.fullmatch(reason.strip()):
+        raise ValueError(
+            f"the reason must be at most {MAX_REASON} characters of letters, digits, spaces and "
+            "basic punctuation (no quotes, backslash, backtick, $ or @)"
+        )
+    if klass not in RECOGNISED and rank(level) > rank("repair"):
+        raise ValueError(
+            f"{klass} cannot be recognised from the change itself, so it cannot be granted {level}"
+        )
+    if str(at) == str(grant.approved_at):
+        raise ValueError(
+            f"approved_at {at} is the date the grant already has; use a new date, so a demotion "
+            "record for the old grant no longer names it"
+        )
+    return _rewrite(text, grant, klass, tier, level, reason, by, at)
 
 
 # --- command line ---------------------------------------------------------------------------------
@@ -555,23 +597,24 @@ def _live(path):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = parser.add_subparsers(dest="cmd", required=True)
-    for name in ("check", "show", "level", "promote"):
+    for name in ("check", "show", "level", "promote", "grant"):
         p = sub.add_parser(name)
         p.add_argument("--file", default=str(FILE))
         if name in ("show", "level"):
             p.add_argument("--live")
-        if name in ("level", "promote"):
+        if name in ("level", "promote", "grant"):
             p.add_argument("--class", dest="klass", required=True)
             p.add_argument("--tier", required=True)
-        if name == "promote":
+        if name in ("promote", "grant"):
             p.add_argument("--level", required=True)
             p.add_argument("--reason", required=True)
             p.add_argument("--by", required=True)
             p.add_argument("--at", required=True)
     args = parser.parse_args(argv)
-    if args.cmd == "promote":
+    if args.cmd in ("promote", "grant"):
+        write = promote_text if args.cmd == "promote" else grant_text
         try:
-            new = promote_text(
+            new = write(
                 Path(args.file).read_text(),
                 args.klass,
                 args.tier,

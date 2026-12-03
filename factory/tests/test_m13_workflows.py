@@ -308,3 +308,98 @@ def test_the_decision_reads_the_default_branch_tip_and_the_merge_checks_it_again
 def test_collect_does_not_need_the_codeowners_file_from_the_default_branch():
     body = runs(jobs("dependency-update.yml")["decide"])
     assert "autonomy_events.py collect" in body and "--codeowners" not in body
+
+
+# --- the grant action: a bot-authored pull request for any level ----------------------------------
+# GitHub does not let anyone approve their own pull request, so on a repository with one
+# maintainer only a pull request the factory's bot opened can be approved. `promote` writes only a
+# higher level; `grant` writes any valid one (lower, the same again after a demotion, or higher).
+
+
+def propose_env():
+    propose = jobs("autonomy.yml")["propose"]
+    env = dict(propose.get("env") or {})
+    for s in steps(propose):
+        env.update(s.get("env") or {})
+    return env
+
+
+def test_grant_is_an_action_beside_promote_and_incident():
+    inputs = load("autonomy.yml")["on"]["workflow_dispatch"]["inputs"]
+    assert inputs["action"]["options"] == ["promote", "grant", "incident"]
+
+
+def test_the_class_tier_and_level_are_fixed_choices():
+    import autonomy
+
+    inputs = load("autonomy.yml")["on"]["workflow_dispatch"]["inputs"]
+    assert inputs["class"]["type"] == "choice"
+    assert inputs["class"]["options"] == list(autonomy.TASK_CLASSES)
+    assert inputs["tier"]["type"] == "choice"
+    assert inputs["tier"]["options"] == list(autonomy.TIERS)
+    assert inputs["level"]["type"] == "choice"
+    assert inputs["level"]["options"] == list(autonomy.LADDER)
+
+
+def test_the_propose_job_runs_for_promote_and_for_grant_only():
+    cond = str(jobs("autonomy.yml")["propose"]["if"])
+    assert "inputs.action == 'promote'" in cond and "inputs.action == 'grant'" in cond
+    assert "incident" not in cond
+    demote = str(jobs("autonomy.yml")["demote"]["if"])
+    assert "inputs.action == 'incident'" in demote and "grant" not in demote
+
+
+def test_the_grant_step_calls_the_loaders_own_grant_with_the_asker_as_approver():
+    body = runs(jobs("autonomy.yml")["propose"])
+    assert "autonomy.py grant" in body and "autonomy.py promote" in body
+    assert body.count('--by "$ACTOR"') == 2
+    assert propose_env().get("ACTION") == "${{ inputs.action }}"
+
+
+def test_an_input_reaches_a_command_only_through_env():
+    # No expression inside a run: step; the one place a value could become code.
+    for name in NAMES:
+        for job_id, job in jobs(name).items():
+            for s in steps(job):
+                assert "${{" not in s.get("run", ""), (name, job_id, s.get("name"))
+
+
+def test_the_inputs_are_checked_before_anything_is_written():
+    propose = jobs("autonomy.yml")["propose"]
+    names = [s.get("name", "") for s in steps(propose)]
+    check = next(i for i, n in enumerate(names) if n.startswith("Check the inputs"))
+    write = next(i for i, n in enumerate(names) if n.startswith("Write the"))
+    assert check < write
+    body = steps(propose)[check]["run"]
+    for word in ("ACTION", "CLASS", "TIER", "LEVEL", "REASON"):
+        assert f'"${word}"' in body
+    assert "dependency-update" in body and "observe|propose|patch|repair|merge" in body
+
+
+def test_the_grant_never_approves_or_merges_and_counts_only_after_review():
+    body = text("autonomy.yml")
+    assert "gh pr merge" not in body and "gh pr review" not in body and "--admin" not in body
+    assert "gh pr create" in runs(jobs("autonomy.yml")["propose"])
+    assert "--draft" not in runs(jobs("autonomy.yml")["propose"])
+    assert not any("CODEOWNERS" in s.get("run", "") for s in steps(jobs("autonomy.yml")["propose"]))
+
+
+def test_the_grant_branch_and_title_say_what_they_do():
+    body = runs(jobs("autonomy.yml")["propose"])
+    assert "autonomy/grant-" in body and "autonomy/promote-" in body
+    assert "@$ACTOR" not in body
+
+
+def test_the_grant_adds_no_permission_to_the_propose_job():
+    propose = jobs("autonomy.yml")["propose"]
+    assert propose["permissions"] == {
+        "contents": "write", "pull-requests": "write", "issues": "write"
+    }  # fmt: skip
+
+
+def test_the_shell_check_lists_the_same_choices_as_the_loader():
+    import autonomy
+
+    body = steps(jobs("autonomy.yml")["propose"])[1]["run"]
+    for group in (autonomy.TASK_CLASSES, autonomy.TIERS, autonomy.LADDER):
+        assert "|".join(group) in body

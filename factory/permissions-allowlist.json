@@ -372,25 +372,25 @@
     {
       "workflow": "autonomy.yml",
       "job": "demote",
-      "sha256": "eb381510dd46eabcc213abe09bf710562207a5782de65ea3d847b31d4a17aba9",
+      "sha256": "f8ad4ab0987afa39eeae2197de31bf1dd8f8678987fb61695209ac7af2d41730",
       "secrets": [],
       "write": [
         "pull-requests",
         "statuses"
       ],
-      "reason": "Module 13. Runs the default branch's autonomy_events.py after a push to the default branch (or for one incident ticket, by hand). It reads the pushed commits' messages and the history of factory/autonomy.yaml, and for a revert of an autonomous merge inside the window posts one commit status (factory/autonomy-demotion) on the grant's commit and one comment on that pull request. A status can only lower a level. No contents: write, no checkout of a pull request, nothing executed from the push but the default branch's own scripts. Dispatches nothing. Security review of Module 13: the job runs only on the default branch."
+      "reason": "Module 13. Runs the default branch's autonomy_events.py after a push to the default branch (or for one incident ticket, by hand). It reads the pushed commits' messages and the history of factory/autonomy.yaml, and for a revert of an autonomous merge inside the window posts one commit status (factory/autonomy-demotion) on the grant's commit and one comment on that pull request. A status can only lower a level. No contents: write, no checkout of a pull request, nothing executed from the push but the default branch's own scripts. Dispatches nothing. Security review of Module 13: the job runs only on the default branch. Single-maintainer grant path: the hash changed only because the workflow's inputs changed (action gained grant, class, tier and level became choices); this job's steps and permissions are the same and it still runs only for a push or action incident."
     },
     {
       "workflow": "autonomy.yml",
       "job": "propose",
-      "sha256": "dce9e12c87d8f44a6a89b1bb45f086b770dc22dda9fe44d9a66409a84cf46094",
+      "sha256": "7fca7a95c63a261edcbb1250a1cb928a06c0374ba490c1831bcbef17f32cfeef",
       "secrets": [],
       "write": [
         "contents",
         "issues",
         "pull-requests"
       ],
-      "reason": "Module 13. Started by hand. autonomy.py promote rewrites exactly one grant in factory/autonomy.yaml (class and tier must exist, the level must be higher, the reason is one line, approved_by is the login that started the run) and the file is checked; then one new branch autonomy/promote-* is pushed (never forced) and one pull request is opened for a code owner. It never approves or merges; merge only counts after a code owner approves at the final commit (checked on every decision). issues: write only creates two labels. Dispatches nothing. Security review of Module 13: the job runs only on the default branch."
+      "reason": "Module 13. Started by hand, with action promote or action grant. The inputs are fixed choices, checked again in a first step (class, tier and level from fixed lists, the reason 20 to 200 characters of a short charset), and reach commands only through env. autonomy.py promote (a level higher than the file's) or autonomy.py grant (any valid level, a new date, never merge for a class that cannot reach it) rewrites exactly one grant in factory/autonomy.yaml (the reason is one line, approved_by is the login that started the run) and the file is checked; then one new branch autonomy/promote-* or autonomy/grant-* is pushed (never forced) and one pull request is opened for a code owner. It never approves or merges; a grant counts only after a code owner with write access approves the pull request at its final commit and it is merged (checked on every decision), and CODEOWNERS is not touched. Why grant exists: GitHub does not let anyone approve their own pull request, so on a repository with one maintainer only a pull request the bot opens can be approved, and promote alone cannot lower a level or restore one after a demotion. No new permission: contents write pushes the branch, pull-requests write opens the pull request, issues write only creates three labels. Dispatches nothing. Security review of Module 13: the job runs only on the default branch."
     }
   ]
 }

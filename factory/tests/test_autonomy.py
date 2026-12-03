@@ -492,3 +492,177 @@ def test_check_fails_on_any_error(tmp_path, capsys):
     assert au.main(["check", "--file", str(tmp_path / "a.yaml")]) == 1
     assert "FAILED" in capsys.readouterr().out
     assert au.main(["check", "--file", str(SHIPPED)]) == 0
+
+
+# --- grant: a reviewed pull request sets one grant to any valid level -----------------------------
+# `promote` only raises. After a demotion the file still says merge (the record is outside it), and
+# a person who wants a lower level has nothing to raise. `grant` writes any valid level, so a
+# single-maintainer repository, where only a pull request the factory's bot opened can be approved,
+# can still lower a grant or write a fresh one after a demotion.
+
+GRANT_REASON = "Reviewed again after the revert; the bump was a one-off."
+DEMOTED = {
+    "class": "dependency-update", "tier": "low", "from": "merge", "to": "repair",
+    "grant": "2026-12-03T10:15Z", "pr": 41,
+}  # fmt: skip
+
+
+def granted_by_file(text, klass="dependency-update", tier="low"):
+    g = load(text).get(klass, tier)
+    return (g.level, g.approved_by, g.approved_at, g.reason)
+
+
+def test_grant_can_lower_a_level():
+    new = au.grant_text(
+        GOOD, "dependency-update", "low", "patch", GRANT_REASON, "bob", "2026-12-04T08:00Z"
+    )
+    assert granted_by_file(new) == ("patch", "bob", "2026-12-04T08:00Z", GRANT_REASON)
+
+
+def test_grant_can_write_the_same_level_again_with_a_new_date():
+    new = au.grant_text(
+        GOOD, "dependency-update", "low", "merge", GRANT_REASON, "bob", "2026-12-04T08:00Z"
+    )
+    assert granted_by_file(new) == ("merge", "bob", "2026-12-04T08:00Z", GRANT_REASON)
+
+
+def test_grant_can_raise_a_level_like_promote():
+    new = au.grant_text(
+        GOOD, "dependency-update", "medium", "merge", GRANT_REASON, "bob", "2026-12-04T08:00Z"
+    )
+    assert granted_by_file(new, tier="medium")[0] == "merge"
+
+
+def test_grant_rewrites_only_that_grants_lines():
+    new = au.grant_text(
+        GOOD, "dependency-update", "low", "repair", GRANT_REASON, "bob", "2026-12-04T08:00Z"
+    )
+    old_lines, new_lines = GOOD.splitlines(), new.splitlines()
+    assert len(old_lines) == len(new_lines)
+    changed = [i for i, (a, b) in enumerate(zip(old_lines, new_lines, strict=True)) if a != b]
+    assert changed and set(changed) <= {5, 6, 7, 8}
+    assert "# a comment" in new and granted_by_file(new, tier="medium")[0] == "patch"
+
+
+def test_a_grant_with_the_date_the_grant_already_has_cannot_clear_a_demotion():
+    # The record names the grant by its approved_at; the same date would still be the same grant.
+    with pytest.raises(ValueError, match="date"):
+        au.grant_text(
+            GOOD, "dependency-update", "low", "merge", GRANT_REASON, "bob", "2026-12-03T10:15Z"
+        )
+
+
+@pytest.mark.parametrize(
+    "klass,tier,level,why",
+    [
+        ("nonsense", "low", "merge", "class"),
+        ("dependency-update", "extreme", "merge", "tier"),
+        ("docs", "medium", "patch", "no grant"),
+        ("dependency-update", "low", "autopilot", "level"),
+        ("docs", "low", "merge", "recognise"),  # a class that can never reach merge
+    ],
+)
+def test_grant_refuses_what_the_loader_would_not_accept(klass, tier, level, why):
+    with pytest.raises(ValueError, match=why):
+        au.grant_text(GOOD, klass, tier, level, GRANT_REASON, "bob", "2026-12-04T08:00Z")
+
+
+def test_grant_lets_a_class_that_cannot_merge_be_set_to_repair_or_lower():
+    new = au.grant_text(GOOD, "docs", "low", "repair", GRANT_REASON, "bob", "2026-12-04T08:00Z")
+    assert granted_by_file(new, "docs")[0] == "repair"
+
+
+@pytest.mark.parametrize(
+    "reason",
+    [
+        "too short",
+        'a "quoted" reason that is long enough',
+        "a reason with a backslash \\ that is long enough",
+        "two lines\nthat are long enough to pass",
+        "a reason that mentions @someone for a long while",
+        "a reason with a $(command) inside it, long enough",
+        "a reason with a `backtick` inside it, long enough",
+        "x" * 201,
+        "a reason with a tab\tin it that is long enough",
+    ],
+)
+def test_grant_bounds_the_reason(reason):
+    with pytest.raises(ValueError, match="reason"):
+        au.grant_text(GOOD, "dependency-update", "low", "patch", reason, "bob", "2026-12-04")
+
+
+@pytest.mark.parametrize("by", ["", "bob smith", "bob\n", "-bob", "a" * 40, "[bot]"])
+def test_grant_names_one_login(by):
+    with pytest.raises(ValueError, match="approved_by"):
+        au.grant_text(GOOD, "dependency-update", "low", "patch", GRANT_REASON, by, "2026-12-04")
+
+
+def test_grant_refuses_a_file_that_has_errors():
+    with pytest.raises(ValueError, match="errors"):
+        au.grant_text(
+            GOOD.replace("level: patch", "level: autopilot"),
+            "dependency-update", "low", "patch", GRANT_REASON, "bob", "2026-12-04",
+        )  # fmt: skip
+
+
+def test_promote_still_refuses_a_level_that_is_not_higher():
+    with pytest.raises(ValueError, match="not higher"):
+        au.promote_text(
+            GOOD, "dependency-update", "low", "patch", GRANT_REASON, "bob", "2026-12-04"
+        )
+
+
+def test_the_grant_command_writes_the_file_and_the_file_checks(tmp_path, capsys):
+    f = tmp_path / "a.yaml"
+    f.write_text(GOOD)
+    argv = ["grant", "--file", str(f), "--class", "dependency-update", "--tier", "low",
+            "--level", "patch", "--reason", GRANT_REASON, "--by", "bob",
+            "--at", "2026-12-04T08:00Z"]  # fmt: skip
+    assert au.main(argv) == 0
+    assert granted_by_file(f.read_text())[:3] == ("patch", "bob", "2026-12-04T08:00Z")
+    assert au.main(["check", "--file", str(f)]) == 0
+    again = [*argv[:-1], "2026-12-05T08:00Z"]
+    assert au.main(again) == 0  # a new date is fine
+    assert au.main(again) == 1  # the date the file now has is not
+    assert "date" in capsys.readouterr().err
+
+
+def test_a_regrant_at_the_same_level_after_a_demotion_clears_the_floor(tmp_path):
+    # The case the workflow produces on a single-maintainer repository: the file says merge, the
+    # record (outside the file) says repair, the pull request the bot opened is approved by the
+    # one code owner. The new grant has a new approved_at, so the record no longer names it.
+    f = tmp_path / "a.yaml"
+    f.write_text(GOOD)
+    live = {"provenance_ok": True, "owners": ["bob"], "demotions": [DEMOTED]}
+    before = au.effective(load(GOOD), "dependency-update", "low", {**live, "owners": ["alice"]})
+    assert before[0] == "repair"
+    argv = ["grant", "--file", str(f), "--class", "dependency-update", "--tier", "low",
+            "--level", "merge", "--reason", GRANT_REASON, "--by", "bob",
+            "--at", "2026-12-04T08:00Z"]  # fmt: skip
+    assert au.main(argv) == 0
+    level, notes = au.effective(load(f.read_text()), "dependency-update", "low", live)
+    assert level == "merge" and not notes
+
+
+def test_the_same_file_without_a_new_grant_stays_demoted():
+    live = {"provenance_ok": True, "owners": ["alice"], "demotions": [DEMOTED]}
+    assert au.effective(load(GOOD), "dependency-update", "low", live)[0] == "repair"
+
+
+def test_a_regrant_whose_approver_is_not_the_named_owner_still_floors_to_repair(tmp_path):
+    f = tmp_path / "a.yaml"
+    f.write_text(GOOD)
+    argv = ["grant", "--file", str(f), "--class", "dependency-update", "--tier", "low",
+            "--level", "merge", "--reason", GRANT_REASON, "--by", "mallory",
+            "--at", "2026-12-04T08:00Z"]  # fmt: skip
+    assert au.main(argv) == 0
+    live = {"provenance_ok": True, "owners": ["alice"], "demotions": [DEMOTED]}
+    assert au.effective(load(f.read_text()), "dependency-update", "low", live)[0] == "repair"
+
+
+def test_a_lowered_grant_is_never_raised_by_an_older_record():
+    new = au.grant_text(
+        GOOD, "dependency-update", "low", "patch", GRANT_REASON, "bob", "2026-12-04T08:00Z"
+    )
+    live = {"provenance_ok": True, "owners": ["bob"], "demotions": [DEMOTED]}
+    assert au.effective(load(new), "dependency-update", "low", live)[0] == "patch"

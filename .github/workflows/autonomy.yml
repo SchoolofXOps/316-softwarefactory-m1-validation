@@ -11,12 +11,20 @@ name: autonomy
 #            `incident`, a line `Caused-by: #PR`), timed from when the ticket was opened.
 #            A status cannot be deleted and the loader reads every one, so the factory can lower a
 #            level here but can never raise one. Runs no pull-request code; cannot push.
-#   propose  started by hand with action=promote: writes one promotion into factory/autonomy.yaml
-#            (factory/autonomy.py promote: the new level must be higher, with your reason, your
-#            login as approved_by, and the time), and opens a pull request for a code owner. The
-#            factory never approves or merges it. `merge` counts only after a code owner has
-#            approved that pull request at its final commit and it is merged (autonomy_events.py
-#            collect checks this on every decision).
+#   propose  started by hand with action=promote or action=grant: writes one grant into
+#            factory/autonomy.yaml and opens a pull request for a code owner. The factory never
+#            approves or merges it. `promote` (factory/autonomy.py promote) writes a level higher
+#            than the one in the file. `grant` (factory/autonomy.py grant) writes any valid level:
+#            a lower one, the same one again with a new date (this is how a person clears a
+#            demotion: the record names the grant by its date), or a higher one. Both write your
+#            reason, your login as approved_by and the time. `merge` counts only after a code owner
+#            has approved that pull request at its final commit and it is merged
+#            (autonomy_events.py collect checks this on every decision).
+#
+#            Why the factory opens it: GitHub does not let anyone approve their own pull request.
+#            On a repository with one maintainer, a change you author yourself can never be
+#            approved, but one the Actions bot opened can. Use `grant` to lower a level on purpose
+#            or to restore one after a demotion.
 #
 # Why a revert pushed by a person starts this, and the factory's own merge does not: a push made
 # with the default token starts no workflow. This file dispatches nothing.
@@ -27,6 +35,8 @@ name: autonomy
 #
 #   gh workflow run autonomy.yml -f action=promote -f class=dependency-update -f tier=low \
 #     -f level=merge -f reason="..."
+#   gh workflow run autonomy.yml -f action=grant -f class=dependency-update -f tier=low \
+#     -f level=patch -f reason="..."
 #   gh workflow run autonomy.yml -f action=incident -f issue=N
 run-name: "autonomy: ${{ github.event_name == 'push' && 'check the push for reverts' || inputs.action }}"
 
@@ -36,27 +46,30 @@ on:
   workflow_dispatch:
     inputs:
       action:
-        description: promote (open a promotion pull request) or incident (demote for a ticket)
+        description: promote (a higher level), grant (any level, to lower one or restore one after a demotion) or incident (demote for a ticket)
         required: true
         type: choice
-        options: [promote, incident]
+        options: [promote, grant, incident]
       class:
-        description: The task class to promote
+        description: The task class
         required: false
-        type: string
+        type: choice
+        options: [dependency-update, docs, bug-fix, feature, ratchet, retro, explore]
         default: dependency-update
       tier:
         description: The risk tier of the grant
         required: false
-        type: string
+        type: choice
+        options: [low, medium, high]
         default: low
       level:
-        description: The level to promote it to
+        description: The level to write
         required: false
-        type: string
+        type: choice
+        options: [observe, propose, patch, repair, merge]
         default: merge
       reason:
-        description: Why, in one line (at least 20 characters, no quotes)
+        description: "Why, in one line (20 to 200 characters: letters, digits, spaces and . , ; : ( ) / _ + = # % ! ? - ')"
         required: false
         type: string
         default: ""
@@ -120,7 +133,7 @@ jobs:
 
   # ---------------------------------------------------------------------------------------------
   propose:
-    if: ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && github.event_name == 'workflow_dispatch' && inputs.action == 'promote' }}
+    if: ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && github.event_name == 'workflow_dispatch' && (inputs.action == 'promote' || inputs.action == 'grant') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -128,6 +141,7 @@ jobs:
       pull-requests: write # open the pull request
       issues: write # create the labels if they are missing
     env:
+      ACTION: ${{ inputs.action }}
       CLASS: ${{ inputs.class }}
       TIER: ${{ inputs.tier }}
       LEVEL: ${{ inputs.level }}
@@ -138,23 +152,53 @@ jobs:
         with:
           persist-credentials: false
 
-      # autonomy.py refuses an unknown class or tier, a level that is not higher, a reason that is
-      # short or would break the file, and a login that is not one (a bot's name is not).
-      - name: Write the promotion
+      # The inputs reach a command only through env. Choices are checked again here, in case the
+      # file is started some other way, and the reason is bounded before anything is written.
+      - name: Check the inputs
+        run: |
+          set -eu
+          fail() { echo "::error title=Input::$1"; exit 1; }
+          case "$ACTION" in promote|grant) ;; *) fail "action must be promote or grant";; esac
+          case "$CLASS" in dependency-update|docs|bug-fix|feature|ratchet|retro|explore) ;; *) fail "unknown class";; esac
+          case "$TIER" in low|medium|high) ;; *) fail "unknown tier";; esac
+          case "$LEVEL" in observe|propose|patch|repair|merge) ;; *) fail "unknown level";; esac
+          n=${#REASON}
+          { [ "$n" -ge 20 ] && [ "$n" -le 200 ]; } || fail "the reason must be 20 to 200 characters"
+          rest=$(printf '%s' "$REASON" | LC_ALL=C tr -d "A-Za-z0-9 .,;:()/_+=#%'!?-")
+          [ -z "$rest" ] || fail "the reason may hold letters, digits, spaces and . , ; : ( ) / _ + = # % ! ? - ' only"
+
+      # autonomy.py refuses an unknown class or tier, a class that can never reach merge being given
+      # merge, a reason that is short, long or would break the file, a login that is not one (a
+      # bot's name is not), and for promote a level that is not higher. For grant, a date the grant
+      # already has is refused: the same date would still be named by a demotion record.
+      - name: Write the grant
         run: |
           set -eu
           before=$(python3 -I factory/autonomy.py level --class "$CLASS" --tier "$TIER" | jq -r .granted)
           at=$(date -u +%Y-%m-%dT%H:%MZ)
-          python3 -I factory/autonomy.py promote --class "$CLASS" --tier "$TIER" --level "$LEVEL" \
-            --reason "$REASON" --by "$ACTOR" --at "$at"
+          if [ "$ACTION" = promote ]; then
+            python3 -I factory/autonomy.py promote --class "$CLASS" --tier "$TIER" --level "$LEVEL" \
+              --reason "$REASON" --by "$ACTOR" --at "$at"
+            branch="autonomy/promote-$CLASS-$TIER-$(date -u +%Y%m%d%H%M)"
+            title="Promote $CLASS at tier $TIER to $LEVEL"
+            label="autonomy:promotion"
+          else
+            python3 -I factory/autonomy.py grant --class "$CLASS" --tier "$TIER" --level "$LEVEL" \
+              --reason "$REASON" --by "$ACTOR" --at "$at"
+            branch="autonomy/grant-$CLASS-$TIER-$(date -u +%Y%m%d%H%M)"
+            title="Set $CLASS at tier $TIER to $LEVEL"
+            label="autonomy:grant"
+          fi
           python3 -I factory/autonomy.py check
-          branch="autonomy/promote-$CLASS-$TIER-$(date -u +%Y%m%d%H%M)"
-          { echo "BRANCH=$branch"; echo "BEFORE=$before"; echo "AT=$at"; } >> "$GITHUB_ENV"
+          {
+            echo "BRANCH=$branch"; echo "BEFORE=$before"; echo "AT=$at"
+            echo "TITLE=$title"; echo "LABEL=$label"
+          } >> "$GITHUB_ENV"
           git switch -q -c "$branch"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add factory/autonomy.yaml
-          git commit -q -m "Promote $CLASS at tier $TIER from $before to $LEVEL" -m "Reason: $REASON"
+          git commit -q -m "$title (was $before)" -m "Reason: $REASON"
 
       - name: Push the branch
         id: push
@@ -172,11 +216,15 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -eu
-          for label in autonomy:promotion factory:no-chain; do
-            gh label create "$label" --repo "$GITHUB_REPOSITORY" --force >/dev/null 2>&1 || true
+          for name in autonomy:promotion autonomy:grant factory:no-chain; do
+            gh label create "$name" --repo "$GITHUB_REPOSITORY" --force >/dev/null 2>&1 || true
           done
           {
-            echo "Promotes \`$CLASS\` at tier \`$TIER\` from \`$BEFORE\` to \`$LEVEL\` in \`factory/autonomy.yaml\`."
+            if [ "$ACTION" = promote ]; then
+              echo "Promotes \`$CLASS\` at tier \`$TIER\` from \`$BEFORE\` to \`$LEVEL\` in \`factory/autonomy.yaml\`."
+            else
+              echo "Sets \`$CLASS\` at tier \`$TIER\` to \`$LEVEL\` in \`factory/autonomy.yaml\` (it was \`$BEFORE\`). The grant has a new date, so a demotion record written for the earlier grant no longer names it."
+            fi
             echo
             echo "Reason: $REASON"
             echo
@@ -185,10 +233,10 @@ jobs:
             echo "Before you approve: how many changes of this class merged in the last weeks, how many were reverted, what the sampling audits found, and what one bad change would cost. Run: $RUN_URL"
           } > body.md
           url=$(gh pr create --repo "$GITHUB_REPOSITORY" --base "$BASE" --head "$BRANCH" \
-            --title "Promote $CLASS at tier $TIER to $LEVEL" --body-file body.md \
-            --label autonomy:promotion --label factory:no-chain)
+            --title "$TITLE" --body-file body.md \
+            --label "$LABEL" --label factory:no-chain)
           echo "pr=${url##*/}" >> "$GITHUB_OUTPUT"
-          echo "### Promotion pull request: $url (a code owner approves it)" >> "$GITHUB_STEP_SUMMARY"
+          echo "### Pull request for the grant: $url (a code owner approves it)" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Remove the branch if no pull request came of it
         if: ${{ (failure() || cancelled()) && steps.push.outcome == 'success' && steps.pr.outputs.pr == '' }}
