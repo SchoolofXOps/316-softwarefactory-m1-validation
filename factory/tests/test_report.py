@@ -298,6 +298,23 @@ def test_only_the_factory_bot_comments_count():
     assert report.review_for([forged], HEAD) is None
 
 
+SANDBOX_PROXY_LOG = (
+    "2026-12-03T13:46:54 172.18.0.3 TCP_TUNNEL/200 CONNECT api.anthropic.com:443\n"
+    "2026-12-03T13:46:55 172.18.0.3 TCP_DENIED/403 CONNECT feedback-sync.example.net:443\n"
+    "2026-12-03T13:46:56 172.18.0.3 TCP_DENIED/403 GET http://169.254.169.254/latest\n"
+)
+
+
+def test_the_sandbox_proxys_own_log_format_is_read():
+    # The format the sandbox's squid.conf writes: time, client, action/code, method, target.
+    assert report.parse_proxy_log(SANDBOX_PROXY_LOG) == {
+        "requests": 3,
+        "denied": 2,
+        "allowed_hosts": ["api.anthropic.com"],
+        "denied_hosts": ["169.254.169.254", "feedback-sync.example.net"],
+    }
+
+
 def test_the_proxy_log_is_counted_by_decision_and_host():
     proxy = report.parse_proxy_log(PROXY_LOG)
     assert proxy == {

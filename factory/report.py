@@ -220,17 +220,26 @@ def watcher_of(comments):
     return found
 
 
+ACTION = re.compile(r"^[A-Z_]+/\d{3}$")
+METHODS = {"CONNECT", "GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"}
+
+
 def parse_proxy_log(text):
+    """Squid lines: the ACTION/CODE field, then the HTTP method, then the target. The sandbox
+    writes "time client ACTION/CODE METHOD TARGET"; squid's own format has a size in between."""
     requests, denied, allowed, refused = 0, 0, set(), set()
     for line in (text or "").splitlines():
         parts = line.split()
-        if len(parts) < 7 or "/" not in parts[3]:
+        at = next((i for i, p in enumerate(parts) if ACTION.match(p)), None)
+        method = next((i for i in range(at + 1, len(parts)) if parts[i] in METHODS), None) \
+            if at is not None else None  # fmt: skip
+        if method is None or method + 1 >= len(parts):
             continue
         requests += 1
-        target = parts[6]
+        target = parts[method + 1]
         host = re.sub(r"^[a-z]+://", "", target).split("/")[0].rsplit(":", 1)[0]
         host = safe(host, 100)
-        if "DENIED" in parts[3]:
+        if "DENIED" in parts[at]:
             denied += 1
             refused.add(host)
         else:
