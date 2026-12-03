@@ -558,9 +558,11 @@ def main(argv=None):
     live = _live(getattr(args, "live", None))
     if args.cmd == "level":
         level, notes = effective(grants, args.klass, args.tier, live)
+        grant = grants.get(args.klass, args.tier)
         print(json.dumps({"class": args.klass, "tier": args.tier,
                           "granted": granted(grants, args.klass, args.tier),
-                          "effective": level, "notes": notes}, indent=2))
+                          "effective": level, "notes": notes,
+                          "approved_at": grant.approved_at if grant else None}, indent=2))
         return 0
     row = "{:<18} {:<7} {:<8} {:<10} {:<12} {}"
     print(row.format("class", "tier", "granted", "effective", "approved_by", "approved_at"))

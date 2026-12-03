@@ -427,3 +427,27 @@ def test_promote_refuses_a_reason_that_would_break_the_file():
         au.promote_text(
             GOOD, "dependency-update", "medium", "merge", 'say "hi"\nx', "bob", "2026-12-04"
         )
+
+
+# --- command line --------------------------------------------------------------------------------
+
+
+def test_level_prints_the_grant_it_used_so_a_merge_can_be_recorded_against_it(tmp_path, capsys):
+    import json
+
+    (tmp_path / "a.yaml").write_text(GOOD)
+    (tmp_path / "live.json").write_text(json.dumps(LIVE_OK))
+    argv = ["level", "--file", str(tmp_path / "a.yaml"), "--live", str(tmp_path / "live.json"),
+            "--class", "dependency-update", "--tier", "low"]  # fmt: skip
+    assert au.main(argv) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert out["effective"] == "merge" and out["approved_at"] == "2026-12-03T10:15Z"
+    assert au.main(argv[:5] + ["--class", "docs", "--tier", "medium"]) == 0
+    assert json.loads(capsys.readouterr().out)["approved_at"] is None
+
+
+def test_check_fails_on_any_error(tmp_path, capsys):
+    (tmp_path / "a.yaml").write_text(GOOD.replace("level: patch", "level: autopilot"))
+    assert au.main(["check", "--file", str(tmp_path / "a.yaml")]) == 1
+    assert "FAILED" in capsys.readouterr().out
+    assert au.main(["check", "--file", str(SHIPPED)]) == 0
