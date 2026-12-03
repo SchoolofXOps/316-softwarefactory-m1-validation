@@ -475,7 +475,9 @@ def test_the_template_has_an_auto_block_for_every_rubric_line_and_three_blocks_f
         assert f"<!-- report:auto {line['key']} -->" in text
     for name in ("design", "autonomy-reasons", "next"):
         assert f"<!-- report:you {name} -->" in text
-    assert text.count("<fill in>") >= 3
+        # State-tolerant (found live): the shipped template holds "<fill in>"; your filled
+        # report holds your words. Either way the block is there and not empty.
+        assert (report.you_block(text, name) or "").strip()
 
 
 def test_render_fills_the_auto_blocks_and_never_touches_yours():
