@@ -10,7 +10,7 @@ Seven states of `factory/autonomy.yaml` and of the live facts the merge policy r
 scenario                                                       granted  records  effective
 promoted, approved by a code owner                             merge          0  merge
 the same grant after a revert inside the window                merge          1  repair
-a later status tries to clear the record                       merge          2  observe
+a later status tries to clear the record                       merge          2  repair
 the bot edits autonomy.yaml without a reviewed pull request    merge          1  repair
 a reviewed pull request writes a new grant                     merge          1  merge
 a promotion that names someone who is not a code owner         merge          0  repair
