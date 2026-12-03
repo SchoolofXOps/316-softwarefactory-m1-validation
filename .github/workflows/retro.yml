@@ -1,0 +1,329 @@
+name: retro
+
+# Module 12. After merges, reads the merged work and proposes ONE small change to AGENTS.md, as a
+# draft pull request for a person to review. AGENTS.md is the factory's own instructions: every
+# run starts from it, so a change to it is never merged without a person (merge_policy.py: a change
+# to the instructions needs a code owner whatever the risk tier, and never merges on its own).
+#
+#   gate     which pull request did this push merge? A retro runs when FACTORY_RETRO_EVERY of them
+#            have been merged since the last retro proposal was opened (real value 10; the lab sets
+#            1). Never for a maintenance pull request (a retro, a ratchet, a delivery bump, anything
+#            labelled factory:no-chain), and never while a retro proposal is open
+#            (factory/retro_gate.py). Then the kill switch (Module 11).
+#   build    the agent reads the merged pull requests (title, files, description, comments) as data
+#            and may edit AGENTS.md only, in the Module 9 sandbox with the same stop controls and
+#            telemetry. Trusted code judges the patch: AGENTS.md edited in place and nothing else,
+#            at most FACTORY_RETRO_MAX_LINES lines. Read-only token.
+#   publish  push factory/retro-<number> (never a force push) and open ONE draft pull request
+#            labelled factory:retro and factory:no-chain.
+#
+# Why this starts no other run: the pull request is opened with the job's own GITHUB_TOKEN, so it
+# starts no workflow; nothing here dispatches a workflow; merging the proposal is a push of a
+# maintenance pull request, which the gate skips and does not count; and AGENTS.md is a policy
+# file, so the rework loop hands the pull request to a person if anyone asks for a review.
+#
+# Time-bound values, each a repository variable whose default is the real value:
+#   FACTORY_RETRO_EVERY  10: one retro per ten merged pull requests. The lab sets 1 (every merge).
+# Start it by hand for one merged pull request: gh workflow run retro.yml -f pr=N
+run-name: "retro after ${{ inputs.pr && format('pull request #{0}', inputs.pr) || github.sha }}"
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: A merged pull request to start from (the throttle still applies)
+        required: true
+        type: string
+
+concurrency:
+  group: retro
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  # ---------------------------------------------------------------------------------------------
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read # which pull request was merged; earlier retro proposals
+    outputs:
+      go: ${{ steps.decide.outputs.go }}
+      read: ${{ steps.decide.outputs.read }}
+      number: ${{ steps.decide.outputs.number }}
+      stopped: ${{ steps.controls.outputs.stopped }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Decide
+        id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVERY: ${{ vars.FACTORY_RETRO_EVERY || '10' }}
+          INPUT_PR: ${{ inputs.pr }}
+        run: |
+          set -eu
+          if [ -n "$INPUT_PR" ]; then
+            case "$INPUT_PR" in *[!0-9]*) echo "::error::not a pull request number"; exit 1 ;; esac
+            gh api "repos/$GITHUB_REPOSITORY/pulls/$INPUT_PR" --jq 'if .merged_at then . else null end' > pr.json
+          else
+            # The pull request whose merge made this commit. A direct push has none.
+            gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" \
+              --jq '[.[] | select(.merged_at != null and .merge_commit_sha == env.GITHUB_SHA)] | first // null' > pr.json
+          fi
+          gh api "repos/$GITHUB_REPOSITORY/pulls?state=closed&sort=updated&direction=desc&per_page=100" \
+            --jq '[.[] | select(.merged_at != null) | {number, merged_at, labels: [.labels[] | {name}], head: {ref: .head.ref}}]' > merged.json
+          gh api "repos/$GITHUB_REPOSITORY/pulls?state=all&sort=created&direction=desc&per_page=100" \
+            --jq '[.[] | select(.head.ref | startswith("factory/retro-")) | {number, state, created_at}]' > retros.json
+          open=$(jq '[.[] | select(.state == "open")] | length' retros.json)
+          last=$(jq -r '[.[].created_at] | max // ""' retros.json)
+          python3 -I factory/retro_gate.py decide --pr-json pr.json --merged-json merged.json \
+            --last-retro-at "$last" --open-retros "$open" --every "$EVERY" > decision.json
+          cat decision.json
+          {
+            echo "go=$(jq -r .go decision.json)"
+            echo "read=$(jq -r '(.read // []) | map(tostring) | join(",")' decision.json)"
+            echo "number=$(jq -r '.number // ""' pr.json)"
+          } >> "$GITHUB_OUTPUT"
+          echo "### Retro gate: $(jq -r .reason decision.json)" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Kill switch
+        id: controls
+        env:
+          KILL_SWITCH: ${{ vars.FACTORY_KILL_SWITCH }}
+        run: |
+          python3 -I factory/stop_controls.py gate --kill-switch "$KILL_SWITCH" --kill-file factory/STOP \
+            --breaker 0 --github-output "$GITHUB_OUTPUT"
+
+  # ---------------------------------------------------------------------------------------------
+  build:
+    needs: gate
+    if: needs.gate.outputs.go == 'true' && needs.gate.outputs.stopped == 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ fromJSON(vars.FACTORY_BUILD_TIMEOUT_MINUTES || '25') }}
+    permissions:
+      contents: read
+      pull-requests: read # the merged pull requests and their comments
+    outputs:
+      outcome: ${{ steps.decide.outputs.outcome }}
+      tree: ${{ steps.decide.outputs.tree }}
+    env:
+      READ: ${{ needs.gate.outputs.read }}
+      NUMBER: ${{ needs.gate.outputs.number }}
+      MAX_TURNS: ${{ vars.FACTORY_RETRO_MAX_TURNS || '25' }}
+      AGENT_TIMEOUT: ${{ vars.FACTORY_AGENT_TIMEOUT_SECONDS || '900' }}
+      MAX_LINES: ${{ vars.FACTORY_RETRO_MAX_LINES || '15' }}
+      FACTORY_KILL_SWITCH: ${{ vars.FACTORY_KILL_SWITCH }}
+      MAX_RUN_TOKENS: ${{ vars.FACTORY_MAX_RUN_TOKENS || '3000000' }}
+      MAX_TASK_TOKENS: ${{ vars.FACTORY_MAX_TASK_TOKENS || '6000000' }}
+      AGENT_TOOLS: "Read,Edit,Glob,Grep"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: candidate
+          persist-credentials: false
+
+      - name: Copy the trusted code from the base, outside the workspace
+        run: |
+          mkdir -p "$RUNNER_TEMP/trusted" "$RUNNER_TEMP/run" "$RUNNER_TEMP/inputs/merged"
+          git -C candidate archive HEAD factory sandbox pyproject.toml uv.lock | tar -x -C "$RUNNER_TEMP/trusted"
+          chmod -R a-w "$RUNNER_TEMP/trusted"
+
+      - name: Build the agent image
+        run: docker build -q -f "$RUNNER_TEMP/trusted/factory/agent.Dockerfile" -t factory-agent "$RUNNER_TEMP/trusted"
+
+      # One file per merged pull request. All of it was written by others: it is data.
+      - name: Write the merged work to files
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          for n in ${READ//,/ }; do
+            case "$n" in *[!0-9]*) continue ;; esac
+            gh pr view "$n" --repo "$GITHUB_REPOSITORY" --json number,title,labels,files,body,comments,reviews,mergedAt \
+              --jq '"# #\(.number): \(.title)\n\nMerged: \(.mergedAt)\nLabels: \([.labels[].name] | join(", "))\n\n## Files\n\n" + ([.files[] | "- \(.path) (+\(.additions) -\(.deletions))"] | join("\n")) + "\n\n## Description\n\n" + (.body // "") + "\n\n## Comments\n\n" + ([.comments[] | "### \(.author.login)\n\n\(.body)\n"] | join("\n")) + "\n## Reviews\n\n" + ([.reviews[] | "### \(.author.login): \(.state)\n\n\(.body)\n"] | join("\n"))' \
+              | head -c 40000 > "$RUNNER_TEMP/inputs/merged/pr-$n.md"
+          done
+          ls -la "$RUNNER_TEMP/inputs/merged"
+
+      - name: Agent
+        id: agent0
+        continue-on-error: true # read by the steps below, not by the UI
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: |
+          "$RUNNER_TEMP/trusted/sandbox/sandbox.sh" agent --token-env --task "retro-$NUMBER" --workdir candidate \
+            --out "$RUNNER_TEMP/run/agent-0" --inputs "$RUNNER_TEMP/inputs" \
+            --prompt-file "$RUNNER_TEMP/trusted/factory/prompts/retro.md" \
+            --max-turns "$MAX_TURNS" --timeout "$AGENT_TIMEOUT" --tools "$AGENT_TOOLS" \
+            --telemetry --ledger "$RUNNER_TEMP/run/ledger.jsonl" --ceiling "$MAX_RUN_TOKENS" --task-ceiling "$MAX_TASK_TOKENS"
+
+      - name: Remove the proxy and the agent's saved state
+        if: always()
+        run: '"$RUNNER_TEMP/trusted/sandbox/sandbox.sh" down'
+
+      - name: Check the agent's result
+        id: check0
+        if: ${{ !cancelled() && steps.agent0.outcome == 'success' }}
+        continue-on-error: true
+        run: |
+          python3 -I "$RUNNER_TEMP/trusted/factory/run_state.py" check-agent --round 0 \
+            --exec-file "$RUNNER_TEMP/run/agent-0/execution.json" --out-dir "$RUNNER_TEMP/run"
+          jq -r '[.[] | select(.type == "result")] | last | if .is_error then "" else (.result // "") end' \
+            "$RUNNER_TEMP/run/agent-0/execution.json" > "$RUNNER_TEMP/run/reply.txt"
+          python3 -I "$RUNNER_TEMP/trusted/factory/retro_gate.py" proposal --reply "$RUNNER_TEMP/run/reply.txt" \
+            --out "$RUNNER_TEMP/run/proposal.json"
+
+      # AGENTS.md, edited in place, at most MAX_LINES lines, and nothing else. Applied only if allowed.
+      - name: Check the patch
+        id: paths0
+        if: steps.check0.outcome == 'success'
+        continue-on-error: true
+        run: |
+          rc=0
+          python3 -I "$RUNNER_TEMP/trusted/factory/changed_paths.py" --repo candidate --apply \
+            --patch "$RUNNER_TEMP/run/agent-0/agent.patch" --only AGENTS.md --max-lines "$MAX_LINES" \
+            > "$RUNNER_TEMP/run/paths-0.json" || rc=$?
+          jq -c '{ok, changed, violations: (.violations | length)}' "$RUNNER_TEMP/run/paths-0.json"
+          echo "changed=$(jq '.changed | length' "$RUNNER_TEMP/run/paths-0.json")" >> "$GITHUB_OUTPUT"
+          exit "$rc"
+
+      - name: Name the outcome
+        id: decide
+        if: ${{ !cancelled() }}
+        env:
+          AGENT: ${{ steps.agent0.outcome }}
+          CHECK: ${{ steps.check0.outcome }}
+          PATHS: ${{ steps.paths0.outcome }}
+          CHANGED: ${{ steps.paths0.outputs.changed }}
+        run: |
+          tree=""
+          if [ "$AGENT" != "success" ] || [ "$CHECK" != "success" ]; then outcome=agent_error
+          elif [ "$PATHS" != "success" ]; then outcome=path_violation
+          elif [ "$CHANGED" = "0" ]; then outcome=no_change
+          elif [ "$(jq -r .usable "$RUNNER_TEMP/run/proposal.json")" != "true" ]; then outcome=no_reason_given
+          else
+            outcome=pr_ready
+            tree=$(git -C candidate write-tree)
+            git -C candidate diff-tree -p --binary --full-index HEAD "$tree" > "$RUNNER_TEMP/run/change.patch"
+          fi
+          echo "$outcome" > "$RUNNER_TEMP/run/outcome.txt"
+          { echo "outcome=$outcome"; echo "tree=$tree"; } >> "$GITHUB_OUTPUT"
+          echo "### Retro outcome: $outcome" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Check the telemetry against the allow-list
+        if: ${{ !cancelled() }}
+        run: |
+          for dir in "$RUNNER_TEMP"/run/agent-*/telemetry; do
+            [ -d "$dir" ] || continue
+            if ! python3 -I "$RUNNER_TEMP/trusted/factory/telemetry.py" scan "$dir"; then
+              rm -rf "$dir"; echo "::warning title=Telemetry withheld::the telemetry had keys outside the allow-list"
+            else
+              python3 -I "$RUNNER_TEMP/trusted/factory/telemetry.py" summary "$dir" | jq -c '{llm_requests, tool_calls, tool_errors, tokens}'
+            fi
+          done
+
+      - name: Scan what leaves this job
+        if: ${{ !cancelled() }}
+        env:
+          REQUIRED: ${{ steps.decide.outputs.outcome == 'pr_ready' && 'change.patch' || '' }}
+        run: |
+          python3 -I "$RUNNER_TEMP/trusted/factory/outbox.py" --from "$RUNNER_TEMP/run" --to "$RUNNER_TEMP/outbox" \
+            --config-dir "$RUNNER_TEMP/trusted/factory/scanners" ${REQUIRED:+--required "$REQUIRED"} ${REQUIRED:+--required proposal.json} \
+            outcome.txt change.patch proposal.json 'exec-*.json' 'check-*.json' 'paths-*.json' \
+            ledger.jsonl 'agent-*/sandbox-run.json' 'agent-*/proxy-log.txt' 'agent-*/stop.json' 'agent-*/telemetry/*.jsonl'
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: retro-run
+          path: ${{ runner.temp }}/outbox
+          retention-days: 7
+
+  # ---------------------------------------------------------------------------------------------
+  publish:
+    needs: [gate, build]
+    if: needs.build.outputs.outcome == 'pr_ready'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # push the branch
+      pull-requests: write # open the pull request
+      issues: write # create the two labels if they are missing
+    env:
+      TREE: ${{ needs.build.outputs.tree }}
+      READ: ${{ needs.gate.outputs.read }}
+      NUMBER: ${{ needs.gate.outputs.number }}
+      MAX_LINES: ${{ vars.FACTORY_RETRO_MAX_LINES || '15' }}
+      BRANCH: factory/retro-${{ needs.gate.outputs.number }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: trusted
+          persist-credentials: false
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: candidate
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: retro-run
+          path: .factory-run
+
+      - name: Check the patch, then apply it
+        run: |
+          set -eu
+          case "$NUMBER" in ''|*[!0-9]*) echo "::error::no pull request number"; exit 1 ;; esac
+          git -C candidate switch -q -c "$BRANCH"
+          python3 -I trusted/factory/changed_paths.py --repo candidate --patch .factory-run/change.patch \
+            --only AGENTS.md --max-lines "$MAX_LINES" --apply
+          test "$(git -C candidate write-tree)" = "$TREE"
+
+      - name: Commit
+        run: |
+          git -C candidate config user.name "github-actions[bot]"
+          git -C candidate config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git -C candidate commit -q -m "Retro: proposed change to AGENTS.md after #$NUMBER"
+
+      - name: Push the branch
+        id: push
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh auth setup-git
+          git -C candidate push origin "HEAD:refs/heads/$BRANCH"
+
+      - name: Open one pull request
+        id: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE: ${{ github.event.repository.default_branch }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -eu
+          for label in factory:retro factory:no-chain; do
+            gh label create "$label" --repo "$GITHUB_REPOSITORY" --force >/dev/null 2>&1 || true
+          done
+          python3 -I trusted/factory/retro_gate.py pr-body --proposal .factory-run/proposal.json \
+            --read "$READ" --run-url "$RUN_URL" > body.md
+          url=$(gh pr create --repo "$GITHUB_REPOSITORY" --draft --base "$BASE" --head "$BRANCH" \
+            --title "Retro: proposed change to AGENTS.md after #$NUMBER" --body-file body.md \
+            --label factory:retro --label factory:no-chain)
+          echo "pr_url=$url" >> "$GITHUB_OUTPUT"
+          echo "### Retro pull request: $url" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Remove the branch if no pull request came of it
+        if: ${{ (failure() || cancelled()) && steps.push.outcome == 'success' && steps.pr.outputs.pr_url == '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh auth setup-git
+          git -C candidate push origin --delete "$BRANCH"

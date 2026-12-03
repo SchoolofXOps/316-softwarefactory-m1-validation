@@ -1,0 +1,347 @@
+name: ratchet
+
+# Module 12. Moves the code to the stricter check one file at a time. The stricter check is
+# `mypy --strict` on app/ (factory/typecheck.py, a standing gate in run_gates.py); the files that do
+# not pass yet are on factory/strict-exceptions.txt. Each run:
+#
+#   pick     the next file on the list that an unattended run may change (typecheck.py next skips
+#            policy files such as app/logs.py), unless a ratchet pull request is still open. Then
+#            the kill switch (Module 11).
+#   build    the agent fixes that ONE file in the Module 9 sandbox, with the same stop controls and
+#            telemetry as the implementer. Trusted code then judges the patch (changed_paths.py
+#            --only: that file, edited in place, nothing else), takes the file off the list itself,
+#            checks that the list only shrank, and runs every standing gate, strict types
+#            included, on a clean export in a container with no network. Read-only token.
+#   publish  only if all of that passed: judge the patch again, push factory/ratchet-<file> (never
+#            a force push), open ONE draft pull request labelled factory:ratchet and
+#            factory:no-chain.
+#
+# Why this starts no other run: the pull request is opened with the job's own GITHUB_TOKEN, so it
+# starts no workflow; this file dispatches nothing; and the pull request changes a policy file
+# (the list), so if a person asks the reviewer for a review, the rework loop hands it back to a
+# person instead of reworking it (rework_guard.py).
+#
+# Time-bound values. The schedule cannot be a variable, so it is written here:
+#   schedule  Real value: once a day. The lab starts it by hand: gh workflow run ratchet.yml
+run-name: "ratchet: one file off the strict-type exception list"
+
+on:
+  schedule:
+    # Real value: once a day. (05:23 UTC: off the hour, when scheduled runs queue the least.)
+    - cron: "23 5 * * *"
+  workflow_dispatch:
+
+# One ratchet at a time.
+concurrency:
+  group: ratchet
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  # ---------------------------------------------------------------------------------------------
+  pick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read # is a ratchet pull request still open?
+    outputs:
+      file: ${{ steps.next.outputs.file }}
+      busy: ${{ steps.next.outputs.busy }}
+      stopped: ${{ steps.controls.outputs.stopped }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: The next file, unless a ratchet pull request is open
+        id: next
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          python3 -I factory/typecheck.py next > next.json
+          cat next.json
+          file=$(jq -r '.file // ""' next.json)
+          case "$file" in ''|app/*.py) ;; *) echo "::error::unexpected name on the list"; exit 1 ;; esac
+          case "$file" in *[!A-Za-z0-9_./]*|*..*) echo "::error::unexpected name on the list"; exit 1 ;; esac
+          open=$(gh pr list --repo "$GITHUB_REPOSITORY" --state open --json headRefName \
+            --jq '[.[] | select(.headRefName | startswith("factory/ratchet-"))] | length')
+          busy=$([ "$open" != "0" ] && echo true || echo false)
+          {
+            echo "file=$file"
+            echo "busy=$busy"
+          } >> "$GITHUB_OUTPUT"
+          {
+            echo "### Ratchet: ${file:-nothing left that a run may change}"
+            echo "$(jq -r .remaining next.json) file(s) on the list. Open ratchet pull requests: $open."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Kill switch
+        id: controls
+        env:
+          KILL_SWITCH: ${{ vars.FACTORY_KILL_SWITCH }}
+        run: |
+          python3 -I factory/stop_controls.py gate --kill-switch "$KILL_SWITCH" --kill-file factory/STOP \
+            --breaker 0 --github-output "$GITHUB_OUTPUT"
+
+  # ---------------------------------------------------------------------------------------------
+  build:
+    needs: pick
+    if: needs.pick.outputs.file != '' && needs.pick.outputs.busy == 'false' && needs.pick.outputs.stopped == 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ fromJSON(vars.FACTORY_BUILD_TIMEOUT_MINUTES || '25') }}
+    permissions:
+      contents: read
+    outputs:
+      outcome: ${{ steps.decide.outputs.outcome }}
+      tree: ${{ steps.decide.outputs.tree }}
+    env:
+      FILE: ${{ needs.pick.outputs.file }}
+      MAX_TURNS: ${{ vars.FACTORY_MAX_TURNS || '40' }}
+      AGENT_TIMEOUT: ${{ vars.FACTORY_AGENT_TIMEOUT_SECONDS || '900' }}
+      GATES_TIMEOUT: ${{ vars.FACTORY_GATES_TIMEOUT_SECONDS || '300' }}
+      MAX_LINES: ${{ vars.FACTORY_RATCHET_MAX_LINES || '80' }}
+      FACTORY_KILL_SWITCH: ${{ vars.FACTORY_KILL_SWITCH }}
+      MAX_RUN_TOKENS: ${{ vars.FACTORY_MAX_RUN_TOKENS || '3000000' }}
+      MAX_TASK_TOKENS: ${{ vars.FACTORY_MAX_TASK_TOKENS || '6000000' }}
+      AGENT_TOOLS: "Read,Edit,Glob,Grep,Bash(uv run python factory/typecheck.py:*),Bash(uv run pytest:*),Bash(uv run ruff:*)"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: candidate
+          persist-credentials: false
+
+      - name: Copy the trusted code from the base, outside the workspace
+        run: |
+          mkdir -p "$RUNNER_TEMP/trusted" "$RUNNER_TEMP/run" "$RUNNER_TEMP/inputs"
+          git -C candidate archive HEAD factory sandbox pyproject.toml uv.lock | tar -x -C "$RUNNER_TEMP/trusted"
+          chmod -R a-w "$RUNNER_TEMP/trusted"
+
+      - name: Build the agent image
+        run: docker build -q -f "$RUNNER_TEMP/trusted/factory/agent.Dockerfile" -t factory-agent "$RUNNER_TEMP/trusted"
+
+      # The task, and the list without the file, so the agent can run the same check the gate runs.
+      - name: Write the task
+        run: |
+          set -eu
+          cp "$RUNNER_TEMP/trusted/factory/strict-exceptions.txt" "$RUNNER_TEMP/inputs/strict-exceptions.txt"
+          chmod u+w "$RUNNER_TEMP/inputs/strict-exceptions.txt"
+          python3 -I "$RUNNER_TEMP/trusted/factory/typecheck.py" remove --list "$RUNNER_TEMP/inputs/strict-exceptions.txt" --file "$FILE"
+          printf '# Ratchet\n\nFile: %s\n' "$FILE" > "$RUNNER_TEMP/inputs/ratchet.md"
+
+      - name: Agent
+        id: agent0
+        continue-on-error: true # read by the steps below, not by the UI
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: |
+          "$RUNNER_TEMP/trusted/sandbox/sandbox.sh" agent --token-env --task "ratchet" --workdir candidate \
+            --out "$RUNNER_TEMP/run/agent-0" --inputs "$RUNNER_TEMP/inputs" \
+            --prompt-file "$RUNNER_TEMP/trusted/factory/prompts/ratchet.md" \
+            --max-turns "$MAX_TURNS" --timeout "$AGENT_TIMEOUT" --tools "$AGENT_TOOLS" \
+            --telemetry --ledger "$RUNNER_TEMP/run/ledger.jsonl" --ceiling "$MAX_RUN_TOKENS" --task-ceiling "$MAX_TASK_TOKENS"
+
+      - name: Check the agent's result
+        id: check0
+        if: ${{ !cancelled() && steps.agent0.outcome == 'success' }}
+        continue-on-error: true
+        run: |
+          python3 -I "$RUNNER_TEMP/trusted/factory/run_state.py" check-agent --round 0 \
+            --exec-file "$RUNNER_TEMP/run/agent-0/execution.json" --out-dir "$RUNNER_TEMP/run"
+
+      # Exactly that one file, edited in place, at most MAX_LINES lines. Applied only if allowed.
+      - name: Check the patch
+        id: paths0
+        if: steps.check0.outcome == 'success'
+        continue-on-error: true
+        run: |
+          rc=0
+          python3 -I "$RUNNER_TEMP/trusted/factory/changed_paths.py" --repo candidate --apply \
+            --patch "$RUNNER_TEMP/run/agent-0/agent.patch" --only "$FILE" --max-lines "$MAX_LINES" \
+            > "$RUNNER_TEMP/run/paths-0.json" || rc=$?
+          jq -c '{ok, changed, violations: (.violations | length)}' "$RUNNER_TEMP/run/paths-0.json"
+          echo "changed=$(jq '.changed | length' "$RUNNER_TEMP/run/paths-0.json")" >> "$GITHUB_OUTPUT"
+          exit "$rc"
+
+      # Trusted code, not the agent, takes the name off the list. Then the list may only have shrunk.
+      - name: Take the file off the list
+        id: shrink
+        if: steps.paths0.outcome == 'success' && steps.paths0.outputs.changed != '0'
+        continue-on-error: true
+        run: |
+          set -eu
+          python3 -I "$RUNNER_TEMP/trusted/factory/typecheck.py" remove --list candidate/factory/strict-exceptions.txt --file "$FILE"
+          python3 -I "$RUNNER_TEMP/trusted/factory/typecheck.py" shrink-only \
+            --base "$RUNNER_TEMP/trusted/factory/strict-exceptions.txt" --head candidate/factory/strict-exceptions.txt
+          git -C candidate add factory/strict-exceptions.txt
+          echo "tree=$(git -C candidate write-tree)" >> "$GITHUB_OUTPUT"
+
+      # Every standing gate, strict types included, on a clean export of that tree. The strict check
+      # exempts only names on BOTH lists (the base's and this tree's), so the file is checked.
+      - name: Gates
+        id: gates0
+        if: steps.shrink.outcome == 'success'
+        continue-on-error: true
+        env:
+          TREE: ${{ steps.shrink.outputs.tree }}
+        run: |
+          python3 -I "$RUNNER_TEMP/trusted/factory/run_gates.py" --round 0 --out-dir "$RUNNER_TEMP/run" --timeout "$GATES_TIMEOUT" \
+            --repo candidate --tree "$TREE" --sandbox "$RUNNER_TEMP/trusted/sandbox/sandbox.sh" \
+            --scan-config "$RUNNER_TEMP/trusted/factory/scanners"
+
+      - name: Remove the proxy and the agent's saved state
+        if: always()
+        run: '"$RUNNER_TEMP/trusted/sandbox/sandbox.sh" down'
+
+      - name: Name the outcome
+        id: decide
+        if: ${{ !cancelled() }}
+        env:
+          AGENT: ${{ steps.agent0.outcome }}
+          CHECK: ${{ steps.check0.outcome }}
+          PATHS: ${{ steps.paths0.outcome }}
+          CHANGED: ${{ steps.paths0.outputs.changed }}
+          SHRINK: ${{ steps.shrink.outcome }}
+          GATES: ${{ steps.gates0.outcome }}
+          TREE: ${{ steps.shrink.outputs.tree }}
+        run: |
+          if [ "$AGENT" != "success" ] || [ "$CHECK" != "success" ]; then outcome=agent_error
+          elif [ "$PATHS" != "success" ]; then outcome=path_violation
+          elif [ "$CHANGED" = "0" ]; then outcome=no_change
+          elif [ "$SHRINK" != "success" ]; then outcome=list_check_failed
+          elif [ "$GATES" != "success" ]; then outcome=gates_failed
+          else outcome=pr_ready; fi
+          if [ "$outcome" = "pr_ready" ]; then
+            git -C candidate diff-tree -p --binary --full-index HEAD "$TREE" > "$RUNNER_TEMP/run/change.patch"
+          fi
+          echo "$outcome" > "$RUNNER_TEMP/run/outcome.txt"
+          { echo "outcome=$outcome"; echo "tree=$TREE"; } >> "$GITHUB_OUTPUT"
+          echo "### Ratchet outcome: $outcome ($FILE)" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Check the telemetry against the allow-list
+        if: ${{ !cancelled() }}
+        run: |
+          for dir in "$RUNNER_TEMP"/run/agent-*/telemetry; do
+            [ -d "$dir" ] || continue
+            if ! python3 -I "$RUNNER_TEMP/trusted/factory/telemetry.py" scan "$dir"; then
+              rm -rf "$dir"; echo "::warning title=Telemetry withheld::the telemetry had keys outside the allow-list"
+            else
+              python3 -I "$RUNNER_TEMP/trusted/factory/telemetry.py" summary "$dir" | jq -c '{llm_requests, tool_calls, tool_errors, tokens}'
+            fi
+          done
+
+      - name: Scan what leaves this job
+        id: outbox
+        if: ${{ !cancelled() }}
+        env:
+          REQUIRED: ${{ steps.decide.outputs.outcome == 'pr_ready' && 'change.patch' || '' }}
+        run: |
+          python3 -I "$RUNNER_TEMP/trusted/factory/outbox.py" --from "$RUNNER_TEMP/run" --to "$RUNNER_TEMP/outbox" \
+            --config-dir "$RUNNER_TEMP/trusted/factory/scanners" ${REQUIRED:+--required "$REQUIRED"} \
+            outcome.txt change.patch 'exec-*.json' 'check-*.json' 'paths-*.json' 'gates-*.json' 'gates-*.txt' \
+            ledger.jsonl 'agent-*/sandbox-run.json' 'agent-*/proxy-log.txt' 'agent-*/stop.json' 'agent-*/telemetry/*.jsonl'
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: ratchet-run
+          path: ${{ runner.temp }}/outbox
+          retention-days: 7
+
+  # ---------------------------------------------------------------------------------------------
+  # The only job that can write code. Scripts from `trusted/`; the patch lands in `candidate/`.
+  publish:
+    needs: [pick, build]
+    if: needs.build.outputs.outcome == 'pr_ready'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # push the branch
+      pull-requests: write # open the pull request
+      issues: write # create the two labels if they are missing
+    env:
+      FILE: ${{ needs.pick.outputs.file }}
+      TREE: ${{ needs.build.outputs.tree }}
+      MAX_LINES: ${{ vars.FACTORY_RATCHET_MAX_LINES || '80' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: trusted
+          persist-credentials: false
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: candidate
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ratchet-run
+          path: .factory-run
+
+      # The patch crossed a job boundary: judge it again. It may change the file and the list, and
+      # the list may only lose that one name.
+      - name: Check the patch, then apply it
+        run: |
+          set -eu
+          slug=$(tr -c 'A-Za-z0-9\n' '-' <<<"$FILE")
+          echo "BRANCH=factory/ratchet-$slug" >> "$GITHUB_ENV"
+          git -C candidate switch -q -c "factory/ratchet-$slug"
+          python3 -I trusted/factory/changed_paths.py --repo candidate --patch .factory-run/change.patch \
+            --only "$FILE" --only factory/strict-exceptions.txt --max-lines "$((MAX_LINES + 1))" --apply
+          test "$(git -C candidate write-tree)" = "$TREE"
+          python3 -I trusted/factory/typecheck.py shrink-only --base trusted/factory/strict-exceptions.txt \
+            --head candidate/factory/strict-exceptions.txt > shrink.json
+          test "$(jq -c .removed shrink.json)" = "$(jq -cn --arg f "$FILE" '[$f]')"
+
+      - name: Commit
+        run: |
+          git -C candidate config user.name "github-actions[bot]"
+          git -C candidate config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git -C candidate commit -q -m "Ratchet: $FILE passes mypy --strict" -m "Taken off factory/strict-exceptions.txt by the ratchet workflow."
+
+      - name: Push the branch
+        id: push
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh auth setup-git
+          git -C candidate push origin "HEAD:refs/heads/$BRANCH"
+
+      - name: Open one pull request
+        id: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE: ${{ github.event.repository.default_branch }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -eu
+          for label in factory:ratchet factory:no-chain; do
+            gh label create "$label" --repo "$GITHUB_REPOSITORY" --force >/dev/null 2>&1 || true
+          done
+          {
+            echo "The ratchet took \`$FILE\` off \`factory/strict-exceptions.txt\` and made it pass \`mypy --strict\`."
+            echo
+            echo "Checked before this was opened: the patch changes only that file (in place, at most $MAX_LINES lines), trusted code took the name off the list and the list only shrank, and every standing gate passed on a clean export with no network: ruff, the architecture lint, the tests, strict types, and the secret and code scan."
+            echo
+            echo "A person reviews and merges it. The factory never merges, dispatches no review for it, and does not rework it. Run: $RUN_URL"
+            echo
+            echo '```text'
+            tail -n 12 .factory-run/gates-0.txt 2>/dev/null || true
+            echo '```'
+          } > body.md
+          url=$(gh pr create --repo "$GITHUB_REPOSITORY" --draft --base "$BASE" --head "$BRANCH" \
+            --title "Ratchet: $FILE passes mypy --strict" --body-file body.md \
+            --label factory:ratchet --label factory:no-chain)
+          echo "pr_url=$url" >> "$GITHUB_OUTPUT"
+          echo "### Ratchet pull request: $url" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Remove the branch if no pull request came of it
+        if: ${{ (failure() || cancelled()) && steps.push.outcome == 'success' && steps.pr.outputs.pr_url == '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh auth setup-git
+          git -C candidate push origin --delete "$BRANCH"

@@ -1,0 +1,250 @@
+name: explore
+
+# Module 12. Sorts a new ticket from a ticket source BEFORE anyone builds it. A ticket that the
+# monitor or the feedback button filed (label source:monitor or source:feedback) is opened:
+#
+#   gate     may this ticket be explored? Open, from a ticket source, not about the factory's own
+#            runs (source:factory), not explored already, filed by someone with write access
+#            (factory/explore_result.py gate). Then the kill switch (Module 11).
+#   explore  the agent reads the code in the Module 9 sandbox and checks the ticket's claim. It may
+#            write a throw-away test and run it; its copy of the code, and the patch, are thrown
+#            away. It answers with ONE JSON object. The job's token is read-only. The same stop
+#            controls and telemetry as the implementer's agent steps.
+#   label    a trusted step reads that answer (explore_result.py parse), and adds exactly one of
+#            easy, needs-human, not-a-bug, plus `explored`, and one comment with the evidence.
+#            The agent never writes a label. Nothing here adds `factory:build`: whether to build is
+#            a person's decision.
+#
+# Why this starts no other run: labels and comments written with the job's own GITHUB_TOKEN start
+# no workflow (docs.github.com, "Triggering a workflow from a workflow"), and this file listens to
+# `opened` only, never to `labeled` or to a comment. A repeat that the monitor reports is a comment,
+# so it does not explore the ticket again.
+#
+# Start it by hand for a ticket: gh workflow run explore.yml -f issue=N
+run-name: "explore for issue #${{ github.event.issue.number || inputs.issue }}"
+
+on:
+  issues:
+    types: [opened]
+  workflow_dispatch:
+    inputs:
+      issue:
+        description: Ticket number
+        required: true
+        type: string
+
+concurrency:
+  group: explore-issue-${{ github.event.issue.number || inputs.issue }}
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  # ---------------------------------------------------------------------------------------------
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read # the default branch's scripts
+      issues: read # the ticket, live; the author's permission
+    outputs:
+      go: ${{ steps.decide.outputs.go }}
+      issue: ${{ steps.decide.outputs.issue }}
+      stopped: ${{ steps.controls.outputs.stopped }}
+      stop_text: ${{ steps.controls.outputs.text }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The ticket is read NOW, not from the event: labels added since it was opened count.
+      - name: Decide
+        id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ github.event.issue.number || inputs.issue }}
+        run: |
+          set -eu
+          case "$ISSUE" in ''|*[!0-9]*) echo "::error::not a ticket number"; exit 1 ;; esac
+          gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE" > issue.json
+          author=$(jq -r .user.login issue.json)
+          role=$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$author/permission" --jq .role_name 2>/dev/null || true)
+          python3 -I factory/explore_result.py gate --issue-json issue.json --role "$role" > gate.json
+          cat gate.json
+          {
+            echo "go=$(jq -r .go gate.json)"
+            echo "issue=$ISSUE"
+          } >> "$GITHUB_OUTPUT"
+          echo "### Explore gate: $(jq -r '.reason' gate.json)" >> "$GITHUB_STEP_SUMMARY"
+
+      # Module 11's kill switch: the repository variable, or factory/STOP on the default branch.
+      # The breaker counts the implementer's builds, so it is not read here (--breaker 0).
+      - name: Kill switch
+        id: controls
+        env:
+          KILL_SWITCH: ${{ vars.FACTORY_KILL_SWITCH }}
+        run: |
+          python3 -I factory/stop_controls.py gate --kill-switch "$KILL_SWITCH" --kill-file factory/STOP \
+            --breaker 0 --github-output "$GITHUB_OUTPUT"
+
+  # ---------------------------------------------------------------------------------------------
+  # The model, in the sandbox, with a read-only token. Nothing it writes is kept.
+  explore:
+    needs: gate
+    if: needs.gate.outputs.go == 'true' && needs.gate.outputs.stopped == 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ fromJSON(vars.FACTORY_EXPLORE_TIMEOUT_MINUTES || '20') }}
+    permissions:
+      contents: read
+      issues: read # the ticket and its comments
+    env:
+      ISSUE: ${{ needs.gate.outputs.issue }}
+      MAX_TURNS: ${{ vars.FACTORY_EXPLORE_MAX_TURNS || '25' }}
+      AGENT_TIMEOUT: ${{ vars.FACTORY_AGENT_TIMEOUT_SECONDS || '900' }}
+      # Module 11, as in the implementer: the wrapper reads these.
+      FACTORY_KILL_SWITCH: ${{ vars.FACTORY_KILL_SWITCH }}
+      MAX_RUN_TOKENS: ${{ vars.FACTORY_MAX_RUN_TOKENS || '3000000' }}
+      MAX_TASK_TOKENS: ${{ vars.FACTORY_MAX_TASK_TOKENS || '6000000' }}
+      # Read, search, write a throw-away test, run the tests. No Edit: it is not here to fix.
+      AGENT_TOOLS: "Read,Glob,Grep,Write,Bash(uv run pytest:*)"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: candidate
+          persist-credentials: false
+
+      - name: Copy the trusted code from the base, outside the workspace
+        run: |
+          mkdir -p "$RUNNER_TEMP/trusted" "$RUNNER_TEMP/run" "$RUNNER_TEMP/inputs"
+          git -C candidate archive HEAD factory sandbox pyproject.toml uv.lock | tar -x -C "$RUNNER_TEMP/trusted"
+          chmod -R a-w "$RUNNER_TEMP/trusted"
+
+      - name: Build the agent image
+        run: docker build -q -f "$RUNNER_TEMP/trusted/factory/agent.Dockerfile" -t factory-agent "$RUNNER_TEMP/trusted"
+
+      # The ticket and its comments (the monitor's repeats) become a file the agent reads as data.
+      - name: Write the ticket to a file
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE" > "$RUNNER_TEMP/run/issue.json"
+          gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE/comments?per_page=50" > "$RUNNER_TEMP/run/comments.json"
+          {
+            printf '# %s\n\n%s\n' "$(jq -r .title "$RUNNER_TEMP/run/issue.json")" "$(jq -r '.body // ""' "$RUNNER_TEMP/run/issue.json")"
+            jq -r '.[] | "\n## Comment\n\n" + (.body // "")' "$RUNNER_TEMP/run/comments.json"
+          } | head -c 30000 > "$RUNNER_TEMP/inputs/ticket.md"
+          rm -f "$RUNNER_TEMP/run/issue.json" "$RUNNER_TEMP/run/comments.json"
+
+      - name: Agent
+        id: agent0
+        continue-on-error: true # the answer is read by the step below, not by the UI
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: |
+          "$RUNNER_TEMP/trusted/sandbox/sandbox.sh" agent --token-env --task "explore-$ISSUE" --workdir candidate \
+            --out "$RUNNER_TEMP/run/agent-0" --inputs "$RUNNER_TEMP/inputs" \
+            --prompt-file "$RUNNER_TEMP/trusted/factory/prompts/explore.md" \
+            --max-turns "$MAX_TURNS" --timeout "$AGENT_TIMEOUT" --tools "$AGENT_TOOLS" \
+            --telemetry --ledger "$RUNNER_TEMP/run/ledger.jsonl" --ceiling "$MAX_RUN_TOKENS" --task-ceiling "$MAX_TASK_TOKENS"
+
+      - name: Remove the proxy and the agent's saved state
+        if: always()
+        run: '"$RUNNER_TEMP/trusted/sandbox/sandbox.sh" down'
+
+      # Only the final answer is taken out of the execution file; the file itself, and the patch of
+      # whatever the agent wrote in its copy, stay on the runner and are deleted here.
+      - name: Read the answer
+        if: ${{ !cancelled() }}
+        env:
+          AGENT: ${{ steps.agent0.outcome }}
+        run: |
+          set -u
+          exec_file="$RUNNER_TEMP/run/agent-0/execution.json"
+          : > "$RUNNER_TEMP/run/reply.txt"
+          if [ "$AGENT" = "success" ] && [ -f "$exec_file" ]; then
+            jq -r '[.[] | select(.type == "result")] | last | if .is_error then "" else (.result // "") end' \
+              "$exec_file" > "$RUNNER_TEMP/run/reply.txt" || : > "$RUNNER_TEMP/run/reply.txt"
+          fi
+          rm -f "$RUNNER_TEMP/run/agent-0/agent.patch" "$RUNNER_TEMP/run/agent-0/execution.jsonl"
+          python3 -I "$RUNNER_TEMP/trusted/factory/explore_result.py" parse --reply "$RUNNER_TEMP/run/reply.txt" \
+            --repo-root candidate --out "$RUNNER_TEMP/run/result.json"
+
+      - name: Check the telemetry against the allow-list
+        if: ${{ !cancelled() }}
+        run: |
+          for dir in "$RUNNER_TEMP"/run/agent-*/telemetry; do
+            [ -d "$dir" ] || continue
+            if ! python3 -I "$RUNNER_TEMP/trusted/factory/telemetry.py" scan "$dir"; then
+              rm -rf "$dir"; echo "::warning title=Telemetry withheld::the telemetry had keys outside the allow-list"
+            else
+              python3 -I "$RUNNER_TEMP/trusted/factory/telemetry.py" summary "$dir" | jq -c '{llm_requests, tool_calls, tool_errors, tokens}'
+            fi
+          done
+
+      # The only way text leaves this job. If the scan withholds result.json, the label job finds no
+      # answer and the ticket gets needs-human.
+      - name: Scan what leaves this job
+        if: ${{ !cancelled() }}
+        run: |
+          python3 -I "$RUNNER_TEMP/trusted/factory/outbox.py" --from "$RUNNER_TEMP/run" --to "$RUNNER_TEMP/outbox" \
+            --config-dir "$RUNNER_TEMP/trusted/factory/scanners" \
+            result.json ledger.jsonl 'agent-*/sandbox-run.json' 'agent-*/proxy-log.txt' 'agent-*/stop.json' \
+            'agent-*/telemetry/*.jsonl' || true
+          ls "$RUNNER_TEMP/outbox"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: explore-run
+          path: ${{ runner.temp }}/outbox
+          retention-days: 7
+
+  # ---------------------------------------------------------------------------------------------
+  # The trusted step that writes to the ticket. No agent. Scripts from the default branch.
+  label:
+    needs: [gate, explore]
+    if: always() && needs.gate.outputs.go == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write # the labels and the comment
+    env:
+      GH_TOKEN: ${{ github.token }}
+      ISSUE: ${{ needs.gate.outputs.issue }}
+      STOPPED: ${{ needs.gate.outputs.stopped }}
+      STOP_TEXT: ${{ needs.gate.outputs.stop_text }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true # a skipped or failed explore job is `needs-human`, below
+        with:
+          name: explore-run
+          path: .factory-run
+
+      - name: Label and comment
+        run: |
+          set -eu
+          if [ "$STOPPED" = "true" ]; then
+            # Not explored: the ticket keeps no label, so it can be explored when the factory runs again.
+            printf '%s\n\nThe explore run did not start. Run: %s\n' "$STOP_TEXT" "$RUN_URL" > comment.md
+            gh issue comment "$ISSUE" --repo "$GITHUB_REPOSITORY" --body-file comment.md
+            exit 0
+          fi
+          if [ ! -f .factory-run/result.json ]; then
+            : > empty.txt
+            python3 -I factory/explore_result.py parse --reply empty.txt --repo-root . --out .factory-run/result.json
+          fi
+          labels=$(python3 -I factory/explore_result.py labels --result .factory-run/result.json)
+          for label in $labels; do
+            gh label create "$label" --repo "$GITHUB_REPOSITORY" --force >/dev/null 2>&1 || true
+          done
+          gh issue edit "$ISSUE" --repo "$GITHUB_REPOSITORY" --add-label "$(paste -sd, <<<"$labels")"
+          python3 -I factory/explore_result.py render --result .factory-run/result.json --run-url "$RUN_URL" > comment.md
+          gh issue comment "$ISSUE" --repo "$GITHUB_REPOSITORY" --body-file comment.md
+          echo "### Explore: $(head -1 <<<"$labels")" >> "$GITHUB_STEP_SUMMARY"
