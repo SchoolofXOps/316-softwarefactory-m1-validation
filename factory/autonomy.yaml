@@ -38,9 +38,9 @@ classes:
   dependency-update:
     low:
       level: merge
-      reason: "Lock-only bumps of one package we already use; every gate runs with the new version; one in two is read by a person"
+      reason: "Reviewed the reverted update and the gate that missed it; restoring the grant"
       approved_by: initcron
-      approved_at: "2026-12-03T12:34Z"
+      approved_at: "2026-12-03T12:50Z"
     medium:
       level: patch
       reason: "A major version bump can change behaviour our tests do not cover. The workflow opens it; a person reads the release notes and merges."
