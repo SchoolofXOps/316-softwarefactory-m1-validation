@@ -1,0 +1,199 @@
+name: autonomy
+
+# Module 13. Moves a task class down the ladder on its own, and up only through a person.
+#
+#   demote   after every push to the default branch: for each commit in the push that says
+#            "This reverts commit X", if X was merged by the factory without human review
+#            (dependency-update.yml) less than the window ago, write a demotion record: a commit
+#            status on the commit that holds the grant (context factory/autonomy-demotion). That
+#            class and tier drop one level at once, without asking anyone. Started by hand with
+#            action=incident and issue=N, it does the same for an incident ticket (label
+#            `incident`, a line `Caused-by: #PR`), timed from when the ticket was opened.
+#            A status cannot be deleted and the loader reads every one, so the factory can lower a
+#            level here but can never raise one. Runs no pull-request code; cannot push.
+#   propose  started by hand with action=promote: writes one promotion into factory/autonomy.yaml
+#            (factory/autonomy.py promote: the new level must be higher, with your reason, your
+#            login as approved_by, and the time), and opens a pull request for a code owner. The
+#            factory never approves or merges it. `merge` counts only after a code owner has
+#            approved that pull request at its final commit and it is merged (autonomy_events.py
+#            collect checks this on every decision).
+#
+# Why a revert pushed by a person starts this, and the factory's own merge does not: a push made
+# with the default token starts no workflow. This file dispatches nothing.
+#
+# Time-bound values:
+#   FACTORY_DEMOTION_WINDOW  how long after an autonomous merge a revert or an incident demotes.
+#                            Real value: 7d. Lab: 15m. A value that cannot be read counts as 7d.
+#
+#   gh workflow run autonomy.yml -f action=promote -f class=dependency-update -f tier=low \
+#     -f level=merge -f reason="..."
+#   gh workflow run autonomy.yml -f action=incident -f issue=N
+run-name: "autonomy: ${{ github.event_name == 'push' && 'check the push for reverts' || inputs.action }}"
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      action:
+        description: promote (open a promotion pull request) or incident (demote for a ticket)
+        required: true
+        type: choice
+        options: [promote, incident]
+      class:
+        description: The task class to promote
+        required: false
+        type: string
+        default: dependency-update
+      tier:
+        description: The risk tier of the grant
+        required: false
+        type: string
+        default: low
+      level:
+        description: The level to promote it to
+        required: false
+        type: string
+        default: merge
+      reason:
+        description: Why, in one line (at least 20 characters, no quotes)
+        required: false
+        type: string
+        default: ""
+      issue:
+        description: The incident ticket (action incident)
+        required: false
+        type: string
+        default: ""
+
+concurrency:
+  group: autonomy
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  # ---------------------------------------------------------------------------------------------
+  demote:
+    if: github.event_name == 'push' || inputs.action == 'incident'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read # the pushed commits, and the history of factory/autonomy.yaml
+      issues: read # the incident ticket
+      pull-requests: write # one comment on the pull request that was demoted
+      statuses: write # the demotion record
+    env:
+      GH_TOKEN: ${{ github.token }}
+      WINDOW: ${{ vars.FACTORY_DEMOTION_WINDOW || '7d' }}
+      DEFAULT: ${{ github.event.repository.default_branch }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Demote on a revert
+        if: github.event_name == 'push'
+        env:
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.event.after }}
+        run: |
+          set -eu
+          python3 -I factory/autonomy_events.py demote --repo "$GITHUB_REPOSITORY" --branch "$DEFAULT" \
+            --before "$BEFORE" --after "$AFTER" --window "$WINDOW" --run-url "$RUN_URL" | tee demote.json
+          {
+            echo "### Reverts in this push (window $WINDOW)"
+            jq -r 'if length == 0 then "- none" else .[] | "- \(.action): #\(.pr // "?") (\(.cause))" end' demote.json
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Demote on an incident
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          ISSUE: ${{ inputs.issue }}
+        run: |
+          set -eu
+          case "$ISSUE" in ''|*[!0-9]*) echo "::error title=No ticket::give -f issue=N"; exit 1;; esac
+          python3 -I factory/autonomy_events.py incident --repo "$GITHUB_REPOSITORY" --branch "$DEFAULT" \
+            --issue "$ISSUE" --window "$WINDOW" --run-url "$RUN_URL" | tee incident.json
+          jq -r --arg i "$ISSUE" '.[] | "### Incident #\($i): \(.action)"' incident.json >> "$GITHUB_STEP_SUMMARY"
+
+  # ---------------------------------------------------------------------------------------------
+  propose:
+    if: github.event_name == 'workflow_dispatch' && inputs.action == 'promote'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write # push the branch
+      pull-requests: write # open the pull request
+      issues: write # create the labels if they are missing
+    env:
+      CLASS: ${{ inputs.class }}
+      TIER: ${{ inputs.tier }}
+      LEVEL: ${{ inputs.level }}
+      REASON: ${{ inputs.reason }}
+      ACTOR: ${{ github.actor }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # autonomy.py refuses an unknown class or tier, a level that is not higher, a reason that is
+      # short or would break the file, and a login that is not one (a bot's name is not).
+      - name: Write the promotion
+        run: |
+          set -eu
+          before=$(python3 -I factory/autonomy.py level --class "$CLASS" --tier "$TIER" | jq -r .granted)
+          at=$(date -u +%Y-%m-%dT%H:%MZ)
+          python3 -I factory/autonomy.py promote --class "$CLASS" --tier "$TIER" --level "$LEVEL" \
+            --reason "$REASON" --by "$ACTOR" --at "$at"
+          python3 -I factory/autonomy.py check
+          branch="autonomy/promote-$CLASS-$TIER-$(date -u +%Y%m%d%H%M)"
+          { echo "BRANCH=$branch"; echo "BEFORE=$before"; echo "AT=$at"; } >> "$GITHUB_ENV"
+          git switch -q -c "$branch"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add factory/autonomy.yaml
+          git commit -q -m "Promote $CLASS at tier $TIER from $before to $LEVEL" -m "Reason: $REASON"
+
+      - name: Push the branch
+        id: push
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh auth setup-git
+          git push origin "HEAD:refs/heads/$BRANCH"
+
+      - name: Open the pull request for a code owner
+        id: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE: ${{ github.event.repository.default_branch }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -eu
+          for label in autonomy:promotion factory:no-chain; do
+            gh label create "$label" --repo "$GITHUB_REPOSITORY" --force >/dev/null 2>&1 || true
+          done
+          {
+            echo "Promotes \`$CLASS\` at tier \`$TIER\` from \`$BEFORE\` to \`$LEVEL\` in \`factory/autonomy.yaml\`."
+            echo
+            echo "Reason: $REASON"
+            echo
+            echo "Asked for by @$ACTOR, who is named as \`approved_by\`, at $AT. It counts only after a code owner of \`factory/autonomy.yaml\` approves this pull request at its final commit and it is merged; the factory checks that on every decision, and \`approved_by\` must name a code owner."
+            echo
+            echo "Before you approve: how many changes of this class merged in the last weeks, how many were reverted, what the sampling audits found, and what one bad change would cost. Run: $RUN_URL"
+          } > body.md
+          url=$(gh pr create --repo "$GITHUB_REPOSITORY" --base "$BASE" --head "$BRANCH" \
+            --title "Promote $CLASS at tier $TIER to $LEVEL" --body-file body.md \
+            --label autonomy:promotion --label factory:no-chain)
+          echo "pr=${url##*/}" >> "$GITHUB_OUTPUT"
+          echo "### Promotion pull request: $url (a code owner approves it)" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Remove the branch if no pull request came of it
+        if: ${{ (failure() || cancelled()) && steps.push.outcome == 'success' && steps.pr.outputs.pr == '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh auth setup-git
+          git push origin --delete "$BRANCH"

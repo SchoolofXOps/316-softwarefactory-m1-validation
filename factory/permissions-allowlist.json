@@ -343,6 +343,54 @@
         "pull-requests"
       ],
       "reason": "Module 12. Pushes one new branch factory/retro-<number> (never a force push) and opens one draft pull request labelled factory:retro and factory:no-chain with a description written by retro_gate.py pr-body from fixed words. The patch is judged again (AGENTS.md only, the line limit, the tree the build job made) before it is applied to a separate checkout where nothing is run. issues: write only creates the two labels. Dispatches nothing; never merges. Security fixes: the description is fixed words and the numbers that were read, with none of the agent's sentences (they stay in the scanned artifact); the text check runs again on the patch that crossed the job boundary. The pull request is a draft. A short payload in plain prose inside the 15 lines is a known limit, written in the lab README."
+    },
+    {
+      "workflow": "dependency-update.yml",
+      "job": "open",
+      "sha256": "fb4a1ed800fe98742c8f365eb53bfbea5afff6b5f5f6dfa9fa73b669c5007f80",
+      "secrets": [],
+      "write": [
+        "contents",
+        "issues",
+        "pull-requests"
+      ],
+      "reason": "Module 13. Takes the new uv.lock that the read-only make job produced, commits it on a new branch deps/<package>-<version>, recognises that commit again with the default branch's dep_update.py (exactly one existing package to that version, or the step fails), pushes the branch (never a force push) and opens one pull request labelled class:dependency-update. It runs no package code: no uv, no install, no tests. issues: write only creates the label. Dispatches nothing; a pull request opened with this token starts no workflow."
+    },
+    {
+      "workflow": "dependency-update.yml",
+      "job": "decide",
+      "sha256": "ffba7fdbd3e008d44b4169155708be3939d232cf3dfacc87e2c9ef74bc9532b5",
+      "secrets": [],
+      "write": [
+        "contents",
+        "issues",
+        "pull-requests",
+        "statuses"
+      ],
+      "reason": "Module 13. Checks out only the default branch and runs only its scripts; it never checks out or runs the pull request's code. Posts factory/checks from the read-only check job's record, reads provenance and demotion records live, and runs merge_policy.py with the default branch's merge-policy.json and autonomy.yaml. contents: write is used by exactly one step, which runs only on merge_without_human_review and merges with --match-head-commit (the commit that was checked); a merge with this token starts no workflow. issues: write records the merge (label, marker comment) and opens the sampling audit ticket. Dispatches nothing."
+    },
+    {
+      "workflow": "autonomy.yml",
+      "job": "demote",
+      "sha256": "64129346186a83b766d4fc6826cdab5b54264cd9c75d66a6cc01d107484859d2",
+      "secrets": [],
+      "write": [
+        "pull-requests",
+        "statuses"
+      ],
+      "reason": "Module 13. Runs the default branch's autonomy_events.py after a push to the default branch (or for one incident ticket, by hand). It reads the pushed commits' messages and the history of factory/autonomy.yaml, and for a revert of an autonomous merge inside the window posts one commit status (factory/autonomy-demotion) on the grant's commit and one comment on that pull request. A status can only lower a level. No contents: write, no checkout of a pull request, nothing executed from the push but the default branch's own scripts. Dispatches nothing."
+    },
+    {
+      "workflow": "autonomy.yml",
+      "job": "propose",
+      "sha256": "9e33e1f52a87af84b12a0d95a96fdc34c0e1062eb90d6daf109ea07015badf87",
+      "secrets": [],
+      "write": [
+        "contents",
+        "issues",
+        "pull-requests"
+      ],
+      "reason": "Module 13. Started by hand. autonomy.py promote rewrites exactly one grant in factory/autonomy.yaml (class and tier must exist, the level must be higher, the reason is one line, approved_by is the login that started the run) and the file is checked; then one new branch autonomy/promote-* is pushed (never forced) and one pull request is opened for a code owner. It never approves or merges; merge only counts after a code owner approves at the final commit (checked on every decision). issues: write only creates two labels. Dispatches nothing."
     }
   ]
 }

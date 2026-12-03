@@ -18,3 +18,6 @@
 /docs/lessons-learned.md @initcron
 /docs/architecture.md   @initcron
 /docs/decisions/        @initcron
+# Module 13: what the factory may do on its own. A promotion counts only when one of these owners
+# approves the pull request at its final commit (factory/autonomy_events.py checks it).
+/factory/autonomy.yaml  @initcron

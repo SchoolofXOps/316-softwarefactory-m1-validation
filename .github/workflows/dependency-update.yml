@@ -1,0 +1,420 @@
+name: dependency-update
+
+# Module 13. One narrow task class, dependency updates, may merge without a person's review when
+# factory/autonomy.yaml grants it `merge` for the change's tier. No model runs in this workflow and
+# no secret is named in it.
+#
+#   make     (when started with a package and a version) trusted code runs
+#            `uv lock --upgrade-package NAME==VERSION` on a copy of the default branch and checks
+#            that the result is a dependency update (factory/dep_update.py). Read-only token.
+#   open     checks the new lock file again, commits it on deps/NAME-VERSION, pushes the branch and
+#            opens the pull request. This is the class's "known source": the Actions bot, from this
+#            repository, on a branch named for the change. Runs no package code.
+#   check    read-only. Recognises the change again from git (exactly uv.lock, one existing
+#            package, a newer plain release, the same dependencies, files from the index with
+#            sha256 and a wheel), runs the policy checks with the default branch's code, then
+#            builds the gate image with the NEW lock file and runs every standing gate on a clean
+#            export, in a container with no network. The hidden scenarios do not run: they run
+#            only when app/ or migrations/ change (Module 8's rule), and a lock-file bump changes
+#            neither path. That gap is what the sampling audit and the revert rule are for.
+#   decide   runs no pull-request code. Posts factory/checks, reads provenance and every demotion
+#            record (autonomy_events.py collect), builds the facts, and runs the merge policy with
+#            the default branch's merge-policy.json and autonomy.yaml. Only on
+#            `merge_without_human_review` does it merge, with its own token, the exact commit that
+#            was checked. Then it records the merge and samples one in N for a person to read.
+#
+# Why the merge is done here, with the job's token: branch protection and auto-merge are
+# repository settings, and this factory does not change them. The policy is the gate.
+# Why nothing else runs after the merge: a push made with the default token starts no workflow.
+# This file dispatches nothing.
+#
+# Time-bound values:
+#   FACTORY_AUDIT_EVERY  one autonomous merge in N gets an audit ticket. Real value: 5. Lab: 2.
+#
+# Start it:  gh workflow run dependency-update.yml -f package=NAME -f version=X.Y.Z
+# Re-check an open update:  gh workflow run dependency-update.yml -f pr=N
+run-name: "dependency update ${{ inputs.package }} ${{ inputs.version }}${{ inputs.pr && format(' pr #{0}', inputs.pr) || '' }}"
+
+on:
+  workflow_dispatch:
+    inputs:
+      package:
+        description: The package to update (its name as it appears in uv.lock)
+        required: false
+        type: string
+        default: ""
+      version:
+        description: The version to update it to (a plain release, X.Y.Z)
+        required: false
+        type: string
+        default: ""
+      pr:
+        description: Re-check this open dependency pull request instead of opening one
+        required: false
+        type: string
+        default: ""
+
+concurrency:
+  group: dependency-update
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  # ---------------------------------------------------------------------------------------------
+  make:
+    if: inputs.package != '' && inputs.version != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      PACKAGE: ${{ inputs.package }}
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: trusted
+          persist-credentials: false
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: work
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: "0.6.12"
+
+      # dep_update.py refuses a name or version that is not plain, runs uv in the copy, and exits 1
+      # if what uv wrote is not exactly one dependency update of that package to that version.
+      - name: Make the change with trusted code
+        run: |
+          set -eu
+          mkdir -p .factory-run
+          python3 -I trusted/factory/dep_update.py make --repo work --package "$PACKAGE" \
+            --version "$VERSION" --out .factory-run/change.json
+          cp work/uv.lock .factory-run/uv.lock
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dep-change
+          path: .factory-run
+          include-hidden-files: true
+          retention-days: 7
+
+  # ---------------------------------------------------------------------------------------------
+  open:
+    needs: make
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # push the branch
+      pull-requests: write # open the pull request
+      issues: write # create the class label if it is missing
+    outputs:
+      pr: ${{ steps.pr.outputs.pr }}
+    env:
+      PACKAGE: ${{ inputs.package }}
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: trusted
+          persist-credentials: false
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: work
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dep-change
+          path: .factory-run
+
+      # The lock file crossed a job boundary: commit it, then recognise the commit again.
+      - name: Commit the new lock file and recognise it again
+        run: |
+          set -eu
+          echo "BRANCH=deps/$PACKAGE-$VERSION" >> "$GITHUB_ENV"
+          git -C work switch -q -c "deps/$PACKAGE-$VERSION"
+          cp .factory-run/uv.lock work/uv.lock
+          git -C work config user.name "github-actions[bot]"
+          git -C work config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git -C work add uv.lock
+          git -C work commit -q -m "Update $PACKAGE to $VERSION" \
+            -m "Made by the dependency-update workflow (its make job), for $PACKAGE==$VERSION only."
+          python3 -I trusted/factory/dep_update.py classify --repo work --base HEAD~1 --head HEAD \
+            --out .factory-run/recheck.json
+          test "$(jq -r '.package + " " + .to' .factory-run/recheck.json)" = "$PACKAGE $VERSION"
+
+      - name: Push the branch
+        id: push
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh auth setup-git
+          git -C work push origin "HEAD:refs/heads/$BRANCH"
+
+      - name: Open the pull request
+        id: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE: ${{ github.event.repository.default_branch }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -eu
+          gh label create class:dependency-update --repo "$GITHUB_REPOSITORY" --force >/dev/null 2>&1 || true
+          from=$(jq -r .from .factory-run/recheck.json)
+          tier=$(jq -r .tier .factory-run/recheck.json)
+          {
+            echo "Updates \`$PACKAGE\` from $from to $VERSION in \`uv.lock\`. Nothing else changes."
+            echo
+            echo "Recognised as a dependency update, tier **$tier**: one package we already use, from the default index, a newer plain release with the same dependencies, every file with a sha256 and a wheel. Read the release notes of $PACKAGE $VERSION before you merge it yourself."
+            echo
+            echo "Whether this merges without a person is decided by \`factory/autonomy.yaml\` and the merge policy after every gate has run with the new version installed. Run: $RUN_URL"
+          } > body.md
+          url=$(gh pr create --repo "$GITHUB_REPOSITORY" --base "$BASE" --head "$BRANCH" \
+            --title "Update $PACKAGE from $from to $VERSION" --body-file body.md \
+            --label class:dependency-update)
+          echo "pr=${url##*/}" >> "$GITHUB_OUTPUT"
+          echo "### Dependency pull request: $url" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Remove the branch if no pull request came of it
+        if: ${{ (failure() || cancelled()) && steps.push.outcome == 'success' && steps.pr.outputs.pr == '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh auth setup-git
+          git -C work push origin --delete "$BRANCH"
+
+  # ---------------------------------------------------------------------------------------------
+  check:
+    needs: open
+    if: ${{ always() && (needs.open.result == 'success' || (needs.open.result == 'skipped' && inputs.pr != '' && inputs.package == '')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      pr: ${{ steps.read.outputs.pr }}
+      head_sha: ${{ steps.read.outputs.head_sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: trusted
+          persist-credentials: false
+
+      - name: Read the pull request
+        id: read
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_IN: ${{ inputs.pr }}
+          PR_OPENED: ${{ needs.open.outputs.pr }}
+        run: |
+          set -eu
+          pr="${PR_OPENED:-$PR_IN}"
+          case "$pr" in ''|*[!0-9]*) echo "::error title=No pull request::give -f pr=N or a package and a version"; exit 1;; esac
+          mkdir -p .factory-run
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$pr" > .factory-run/pr.json
+          { echo "pr=$pr"; echo "head_sha=$(jq -r .head.sha .factory-run/pr.json)"; } >> "$GITHUB_OUTPUT"
+
+      # The pull request's commit, so git can say what changed. Read as data until it is recognised.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ steps.read.outputs.head_sha }}
+          path: candidate
+          fetch-depth: 0 # the merge base must be in the history
+          persist-credentials: false
+
+      - name: Recognise the change
+        id: classify
+        env:
+          HEAD_SHA: ${{ steps.read.outputs.head_sha }}
+          DEFAULT: ${{ github.event.repository.default_branch }}
+        run: |
+          set -u
+          base=$(git -C candidate merge-base "$HEAD_SHA" "origin/$DEFAULT")
+          rc=0
+          python3 -I trusted/factory/dep_update.py classify --repo candidate --base "$base" \
+            --head "$HEAD_SHA" --out .factory-run/change.json || rc=$?
+          if [ "$rc" -gt 1 ]; then exit "$rc"; fi
+          {
+            echo "base=$base"
+            echo "tree=$(git -C candidate rev-parse "$HEAD_SHA^{tree}")"
+            echo "recognised=$([ "$rc" -eq 0 ] && echo true || echo false)"
+          } >> "$GITHUB_OUTPUT"
+
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: "0.6.12"
+
+      - name: Install the default branch's dependencies
+        working-directory: trusted
+        run: uv sync --frozen
+
+      # Permissions, pins, images and the lock-file rules, by the default branch's code.
+      - name: Policy checks
+        id: policy
+        env:
+          BASE_SHA: ${{ steps.classify.outputs.base }}
+        run: |
+          result=pass
+          trusted/.venv/bin/python -I trusted/factory/policy_check.py --candidate candidate --base "$BASE_SHA" || result=fail
+          echo "result=$result" >> "$GITHUB_OUTPUT"
+
+      # The image is built from the default branch's Dockerfile and pyproject.toml with the pull
+      # request's uv.lock, which was recognised above: one package, a wheel, hashes, the index.
+      - name: Build the gate image with the new lock file
+        if: steps.classify.outputs.recognised == 'true'
+        env:
+          HEAD_SHA: ${{ steps.read.outputs.head_sha }}
+        run: |
+          set -eu
+          ctx="$RUNNER_TEMP/deps-context"
+          mkdir -p "$ctx"
+          cp trusted/pyproject.toml "$ctx/pyproject.toml"
+          git -C candidate show "$HEAD_SHA:uv.lock" > "$ctx/uv.lock"
+          docker build -q -f trusted/factory/agent.Dockerfile -t factory-agent "$ctx"
+
+      - name: Run the standing gates with the new version installed
+        id: gates
+        if: steps.classify.outputs.recognised == 'true'
+        env:
+          FACTORY_SCAN_BASE_REF: ${{ steps.classify.outputs.base }}
+          TREE: ${{ steps.classify.outputs.tree }}
+        run: |
+          rc=0
+          python3 -I trusted/factory/run_gates.py --round 0 --out-dir "$RUNNER_TEMP/gates" \
+            --repo candidate --tree "$TREE" \
+            --sandbox trusted/sandbox/sandbox.sh --scan-config trusted/factory/scanners || rc=$?
+          echo "run_gates exit code: $rc"
+          if [ "$rc" -gt 1 ]; then exit "$rc"; fi
+          echo "result=$([ "$rc" -eq 0 ] && echo pass || echo fail)" >> "$GITHUB_OUTPUT"
+
+      - name: Record what was checked
+        if: ${{ always() && steps.read.outcome == 'success' }}
+        env:
+          HEAD_SHA: ${{ steps.read.outputs.head_sha }}
+          TREE: ${{ steps.classify.outputs.tree }}
+          GATES: ${{ steps.gates.outputs.result }}
+          POLICY: ${{ steps.policy.outputs.result }}
+        run: |
+          set -eu
+          [ -f .factory-run/change.json ] || echo '{"ok": false, "reasons": ["not checked"]}' > .factory-run/change.json
+          jq -n --arg head "$HEAD_SHA" --arg tree "${TREE:-}" --arg gates "${GATES:-}" \
+            --arg policy "${POLICY:-}" --slurpfile change .factory-run/change.json \
+            '{head_sha: $head, tree: $tree, gates: $gates, policy: $policy,
+              change: ($change[0] | del(.paths)), paths: ($change[0].paths // null)}' \
+            > .factory-run/check.json
+          jq -c '{gates, policy, recognised: .change.ok, package: .change.package, to: .change.to, tier: .change.tier}' .factory-run/check.json
+          if [ -d "$RUNNER_TEMP/gates" ]; then
+            python3 -I trusted/factory/outbox.py --from "$RUNNER_TEMP/gates" --to .factory-run/gates \
+              --config-dir trusted/factory/scanners 'gates-*.json' || true
+          fi
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ always() && steps.read.outcome == 'success' }}
+        with:
+          name: dep-check
+          path: |
+            .factory-run/check.json
+            .factory-run/gates
+          include-hidden-files: true
+          retention-days: 7
+
+  # ---------------------------------------------------------------------------------------------
+  decide:
+    needs: check
+    if: ${{ always() && needs.check.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # merge the pull request, only on merge_without_human_review
+      pull-requests: write # the policy comment and the labels
+      issues: write # the audit ticket and the labels
+      statuses: write # factory/checks and factory/merge-policy
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PR: ${{ needs.check.outputs.pr }}
+      HEAD_SHA: ${{ needs.check.outputs.head_sha }}
+      DEFAULT: ${{ github.event.repository.default_branch }}
+      AUDIT_EVERY: ${{ vars.FACTORY_AUDIT_EVERY || '5' }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      # The default branch: merge-policy.json, autonomy.yaml, CODEOWNERS and the scripts are its own.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dep-check
+          path: .factory-run
+
+      - name: The evidence status
+        run: |
+          set -eu
+          tree=$(jq -r .tree .factory-run/check.json)
+          if [ "$(jq -r .gates .factory-run/check.json)" = pass ] && [ "$(jq -r .policy .factory-run/check.json)" = pass ]; then
+            state=success word=pass
+          else
+            state=failure word=fail
+          fi
+          python3 -I factory/review_post.py status --repo "$GITHUB_REPOSITORY" --sha "$HEAD_SHA" \
+            --context factory/checks --state "$state" --description "$word tree=$tree" --url "$RUN_URL"
+
+      - name: The policy
+        id: policy
+        run: |
+          set -eu
+          python3 -I factory/autonomy_events.py collect --repo "$GITHUB_REPOSITORY" --branch "$DEFAULT" \
+            --codeowners .github/CODEOWNERS --out .factory-run/live.json
+          jq -c '{provenance_ok, provenance, owners, demotions}' .factory-run/live.json
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" > .factory-run/pr-now.json
+          python3 -I factory/dep_update.py facts --pr-json .factory-run/pr-now.json \
+            --check-json .factory-run/check.json --live-json .factory-run/live.json \
+            --default-branch "$DEFAULT" --out .factory-run/facts.json
+          python3 -I factory/merge_policy.py decide --facts .factory-run/facts.json \
+            --settings factory/merge-policy.json --autonomy factory/autonomy.yaml > .factory-run/policy.json
+          jq -c '{outcome, tier, reasons, notes}' .factory-run/policy.json
+          python3 -I factory/review_post.py policy --repo "$GITHUB_REPOSITORY" --pr "$PR" \
+            --head "$HEAD_SHA" --result .factory-run/policy.json --run-url "$RUN_URL"
+          tier=$(jq -r .tier .factory-run/policy.json)
+          python3 -I factory/autonomy.py level --class dependency-update --tier "$tier" \
+            --live .factory-run/live.json > .factory-run/level.json
+          {
+            echo "outcome=$(jq -r .outcome .factory-run/policy.json)"
+            echo "tier=$tier"
+            echo "grant=$(jq -r '.approved_at // ""' .factory-run/level.json)"
+          } >> "$GITHUB_OUTPUT"
+          {
+            echo "### Merge policy: $(jq -r .outcome .factory-run/policy.json)"
+            jq -r '(.reasons + (.notes | map("note: " + .)))[] | "- " + .' .factory-run/policy.json
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # The head was read again just now (pr-now.json) and must still be the commit that was checked.
+      - name: Merge the checked commit
+        if: steps.policy.outputs.outcome == 'merge_without_human_review'
+        run: |
+          gh pr merge "$PR" --repo "$GITHUB_REPOSITORY" --squash --match-head-commit "$HEAD_SHA" --delete-branch
+          echo "### Merged #$PR without human review" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Record the merge, and sample one in N for a person
+        if: steps.policy.outputs.outcome == 'merge_without_human_review'
+        env:
+          TIER: ${{ steps.policy.outputs.tier }}
+          GRANT: ${{ steps.policy.outputs.grant }}
+        run: |
+          set -eu
+          for label in autonomy:merged autonomy:audit; do
+            gh label create "$label" --repo "$GITHUB_REPOSITORY" --force >/dev/null 2>&1 || true
+          done
+          python3 -I factory/autonomy_events.py record-merge --repo "$GITHUB_REPOSITORY" --pr "$PR" \
+            --class dependency-update --tier "$TIER" --level merge --grant "$GRANT" --run-url "$RUN_URL"
+          python3 -I factory/autonomy_events.py sample --repo "$GITHUB_REPOSITORY" --pr "$PR" \
+            --class dependency-update --every "$AUDIT_EVERY" --run-url "$RUN_URL" | tee .factory-run/sample.json
+          jq -r '"- sampling: merge \(.k) of the class, 1 in \(.every): " + (if .sampled then "audit ticket #\(.issue)" else "not sampled" end)' \
+            .factory-run/sample.json >> "$GITHUB_STEP_SUMMARY"
