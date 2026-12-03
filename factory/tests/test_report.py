@@ -202,6 +202,14 @@ def raw_bundle():
                 {"context": "factory/review", "state": "success", "description": "pass"},
             ],
             "statuses_for": HEAD,
+            "holdout_head": {
+                "verdict": "pass",
+                "candidate": {"tree": TREE},
+                "categories": {
+                    "waitlist": {"passed": 5, "failed": 0, "errored": 0, "not_applicable": 0},
+                    "concurrency": {"passed": 4, "failed": 0, "errored": 0, "not_applicable": 1},
+                },
+            },
         },
         "regression": {
             "number": 143,
@@ -245,6 +253,7 @@ def raw_bundle():
         "scorecard": SCORECARD,
         "autonomy": {"ok": True, "grants": AUTONOMY_GRANTS},
         "report_text": REPORT_FILLED,
+        "expect_category": "waitlist",
     }
 
 
@@ -585,3 +594,40 @@ def test_the_command_line_scores_an_evidence_file(tmp_path):
     )
     assert done.returncode == 1
     assert "not passed" in done.stdout
+
+
+def test_a_holdout_pass_where_the_features_own_scenarios_did_not_apply_is_missing():
+    # Found live: the agent named a route its own way, every waiting-list scenario was "not
+    # applicable", and the gate said pass on the strength of the older scenarios alone.
+    raw = raw_bundle()
+    raw["pr"]["holdout_head"]["categories"]["waitlist"] = {
+        "passed": 0, "failed": 0, "errored": 0, "not_applicable": 5}  # fmt: skip
+    lines = {x["key"]: x for x in report.score(evidence(raw))["lines"]}
+    assert lines["verification"]["found"] is False
+    item = {i["key"]: i for i in lines["verification"]["items"]}["feature-scenarios-ran"]
+    assert item["found"] is False and "5 not applicable" in item["detail"]
+
+
+def test_the_holdout_of_another_tree_does_not_count_for_the_feature_category():
+    raw = raw_bundle()
+    raw["pr"]["holdout_head"]["candidate"]["tree"] = "9" * 40
+    lines = {x["key"]: x for x in report.score(evidence(raw))["lines"]}
+    assert lines["verification"]["found"] is False
+
+
+def test_the_review_run_is_read_from_the_review_comment_for_the_head():
+    comments = [comment(f"<!-- factory-review head={HEAD} -->\n## Automated review: pass\n\n"
+                        f"Commit `aaaa`. Risk tier from the paths: **medium**. Run: {RUN}/333\n")]
+    assert report.review_run_for(comments, HEAD) == "333"
+    assert report.review_run_for(comments, "1" * 40) is None
+
+
+def test_fetch_downloads_the_scenario_result_of_the_heads_review(tmp_path):
+    table = gh_table()
+    table["repos/o/r/issues/145/comments?per_page=100"] = [
+        comment(f"<!-- factory-review head={HEAD} -->\n## Automated review: pass\nRun: {RUN}/333\n")
+    ]
+    fake = FakeGh(table)
+    report.fetch("o/r", {"pr": 145}, run=fake, download_dir=tmp_path)
+    assert ["gh", "run", "download", "333", "--repo", "o/r", "-n", "scenarios", "-D",
+            str(tmp_path / "scenarios-333")] in fake.calls  # fmt: skip
