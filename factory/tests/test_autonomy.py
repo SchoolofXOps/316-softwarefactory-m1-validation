@@ -1,0 +1,429 @@
+"""Module 13: factory/autonomy.yaml and its loader (factory/autonomy.py).
+
+What these tests hold the loader to:
+  - the file is read strictly; anything it does not know (a class, a tier, a level, a key, a
+    YAML feature) fails closed to the lowest level, observe;
+  - a grant without a written reason, who approved it, or when, counts as observe;
+  - only a class the factory recognises from the change itself can reach merge;
+  - merge counts only with provenance (the file's last change was approved by a code owner);
+  - a demotion record lowers a level and never raises one, and only a new grant clears it;
+  - instruction files, factory policy and protected paths never merge, whatever the file says;
+  - the sampling audit and the demotion window are deterministic parameters.
+"""
+
+import sys
+from pathlib import Path
+
+import pytest
+import yaml
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+import autonomy as au  # noqa: E402
+
+SHIPPED = Path(__file__).resolve().parents[1] / "autonomy.yaml"
+
+GOOD = """\
+# a comment
+version: 1
+classes:
+  dependency-update:
+    low:
+      level: merge
+      reason: "Lock-file bumps of packages we already use; every gate runs with the new version."
+      approved_by: alice
+      approved_at: "2026-12-03T10:15Z"
+    medium:
+      level: patch   # an inline comment
+      reason: 'A major bump changes behaviour: a person reads it.'
+      approved_by: alice
+      approved_at: 2026-12-01
+  docs:
+    low:
+      level: merge
+      reason: "Documentation only, every gate green, sampled one in five."
+      approved_by: alice
+      approved_at: "2026-12-01"
+"""
+
+LIVE_OK = {"provenance_ok": True, "owners": ["alice"], "demotions": []}
+
+
+def with_records(*records):
+    return {**LIVE_OK, "demotions": list(records)}
+
+
+def load(text):
+    return au.loads(text)
+
+
+# --- the ladder ----------------------------------------------------------------------------------
+
+
+def test_the_ladder_is_observe_propose_patch_repair_merge():
+    assert au.LADDER == ("observe", "propose", "patch", "repair", "merge")
+
+
+def test_lower_and_one_below():
+    assert au.lower("merge", "patch") == "patch"
+    assert au.lower("observe", "merge") == "observe"
+    assert au.one_below("merge") == "repair"
+    assert au.one_below("observe") == "observe"
+    assert au.one_below("nonsense") == "observe"
+
+
+# --- strict loading ------------------------------------------------------------------------------
+
+
+def test_a_good_file_loads_every_grant_with_its_reason_who_and_when():
+    grants = load(GOOD)
+    assert grants.errors == []
+    g = grants.get("dependency-update", "low")
+    assert (g.level, g.approved_by, g.approved_at) == ("merge", "alice", "2026-12-03T10:15Z")
+    assert g.reason.startswith("Lock-file bumps")
+    assert grants.get("dependency-update", "medium").level == "patch"
+    assert grants.get("dependency-update", "medium").reason.startswith("A major bump")
+
+
+def test_the_strict_reader_agrees_with_pyyaml_on_the_shipped_file():
+    text = SHIPPED.read_text()
+    assert au.parse(text) == yaml.safe_load(text)
+
+
+def test_the_shipped_file_is_valid_and_grants_merge_to_nothing():
+    grants = au.load(SHIPPED)
+    assert grants.errors == []
+    assert all(g.level != "merge" for g in grants.all())
+    assert grants.get("dependency-update", "low").level == "patch"
+
+
+def test_the_shipped_file_names_no_real_person():
+    for g in au.load(SHIPPED).all():
+        assert g.approved_by == "OWNER"
+
+
+@pytest.mark.parametrize(
+    "klass,tier", [("nonsense", "low"), ("docs", "extreme"), (None, "low"), ("docs", None)]
+)
+def test_an_unknown_class_or_tier_is_observe(klass, tier):
+    assert au.granted(load(GOOD), klass, tier) == "observe"
+
+
+def test_a_class_or_tier_the_file_does_not_list_is_observe():
+    assert au.granted(load(GOOD), "docs", "medium") == "observe"
+    assert au.granted(load(GOOD), "feature", "low") == "observe"
+
+
+def _swap(old, new, text=GOOD):
+    assert old in text
+    return text.replace(old, new, 1)
+
+
+@pytest.mark.parametrize(
+    "old,new,why",
+    [
+        ("level: merge", "level: autopilot", "level"),
+        ("level: merge", "level: Merge", "level"),
+        ("level: merge", 'level: ""', "level"),
+        ('      reason: "Lock-file bumps of packages we already use; every gate runs with the new '
+         'version."\n', "", "reason"),
+        ('reason: "Lock-file bumps of packages we already use; every gate runs with the new '
+         'version."', 'reason: "ok"', "reason"),
+        ("      approved_by: alice\n", "", "approved_by"),
+        ("approved_by: alice", "approved_by: not a login!", "approved_by"),
+        ('      approved_at: "2026-12-03T10:15Z"\n', "", "approved_at"),
+        ('approved_at: "2026-12-03T10:15Z"', 'approved_at: "yesterday"', "approved_at"),
+        ('approved_at: "2026-12-03T10:15Z"', 'approved_at: "2026-13-45"', "approved_at"),
+        ("      approved_by: alice\n", "      approved_by: alice\n      expires: never\n", "key"),
+    ],
+)
+def test_a_grant_that_is_not_complete_and_exact_is_observe_and_reported(old, new, why):
+    grants = load(_swap(old, new))
+    assert au.granted(grants, "dependency-update", "low") == "observe"
+    assert any(why in e for e in grants.errors), grants.errors
+    # The other grants in the same file are not affected.
+    assert au.granted(grants, "docs", "low") == "merge"
+
+
+def test_an_unknown_class_in_the_file_is_reported_and_ignored():
+    text = GOOD + "  everything:\n    low:\n      level: merge\n"
+    grants = load(text)
+    assert any("everything" in e for e in grants.errors)
+    assert au.granted(grants, "everything", "low") == "observe"
+    assert au.granted(grants, "docs", "low") == "merge"
+
+
+def test_an_unknown_tier_in_the_file_is_reported_and_ignored():
+    text = _swap("    medium:", "    urgent:")
+    grants = load(text)
+    assert any("urgent" in e for e in grants.errors)
+
+
+@pytest.mark.parametrize(
+    "text,why",
+    [
+        ("", "empty"),
+        ("version: 2\nclasses:\n", "version"),
+        ("classes:\n", "version"),
+        (GOOD.replace("version: 1\n", "version: 1\nextra: yes\n"), "extra"),
+        (GOOD.replace("  docs:", "\tdocs:"), "tab"),
+        (GOOD.replace("level: patch", "level: &a patch"), "anchor"),
+        (GOOD.replace("level: patch", "level: !!str patch"), "tag"),
+        (GOOD.replace("level: patch", "level: {x: 1}"), "flow"),
+        (GOOD.replace("level: patch", "level: [patch]"), "flow"),
+        (GOOD.replace("level: patch", "level: |"), "block"),
+        (GOOD + "  docs:\n    low:\n      level: patch\n", "duplicate"),
+        (GOOD.replace("    medium:", "   medium:"), "indent"),
+        ("---\n" + GOOD, "document"),
+        ('version: 1\nclasses:\n  docs:\n    low:\n      reason: "unclosed\n', "quote"),
+        ("- version: 1\n", "list"),
+    ],
+)
+def test_a_file_outside_the_strict_subset_fails_closed_for_every_grant(text, why):
+    grants = load(text)
+    assert grants.errors, why
+    assert au.granted(grants, "docs", "low") == "observe"
+    assert au.granted(grants, "dependency-update", "low") == "observe"
+
+
+def test_a_missing_or_unreadable_file_fails_closed(tmp_path):
+    grants = au.load(tmp_path / "missing.yaml")
+    assert grants.errors and au.granted(grants, "docs", "low") == "observe"
+
+
+# --- effective level: recognised classes, provenance, demotions -----------------------------------
+
+
+def test_merge_with_provenance_and_no_demotion_stays_merge():
+    level, _ = au.effective(load(GOOD), "dependency-update", "low", LIVE_OK)
+    assert level == "merge"
+
+
+def test_a_class_the_factory_cannot_recognise_from_the_change_stops_at_repair():
+    level, notes = au.effective(load(GOOD), "docs", "low", LIVE_OK)
+    assert level == "repair"
+    assert any("recognise" in n for n in notes)
+
+
+@pytest.mark.parametrize("live", [None, {}, {"provenance_ok": False}, {"provenance_ok": "yes"}])
+def test_merge_without_provenance_counts_one_level_lower(live):
+    level, notes = au.effective(load(GOOD), "dependency-update", "low", live)
+    assert level == "repair"
+    assert any("code owner" in n for n in notes)
+
+
+def test_merge_counts_only_when_the_grant_names_a_code_owner():
+    for owners in (["bob"], [], None, "alice"):
+        live = {"provenance_ok": True, "owners": owners, "demotions": []}
+        level, notes = au.effective(load(GOOD), "dependency-update", "low", live)
+        assert level == "repair", owners
+        assert any("code owner" in n for n in notes)
+    live = {"provenance_ok": True, "owners": ["ALICE"], "demotions": []}
+    assert au.effective(load(GOOD), "dependency-update", "low", live)[0] == "merge"
+
+
+def demotion(**kw):
+    record = {
+        "class": "dependency-update",
+        "tier": "low",
+        "from": "merge",
+        "to": "repair",
+        "grant": "2026-12-03T10:15Z",
+        "pr": 41,
+    }
+    record.update(kw)
+    return record
+
+
+def test_a_demotion_for_this_grant_lowers_the_level():
+    live = {"provenance_ok": True, "owners": ["alice"], "demotions": [demotion()]}
+    level, notes = au.effective(load(GOOD), "dependency-update", "low", live)
+    assert level == "repair"
+    assert any("#41" in n for n in notes)
+
+
+def test_a_demotion_never_raises_a_level():
+    # The medium grant is patch; a record that says "to repair" cannot lift it to repair.
+    live = with_records(demotion(tier="medium", grant="2026-12-01"))
+    level, _ = au.effective(load(GOOD), "dependency-update", "medium", live)
+    assert level == "patch"
+
+
+def test_two_demotions_take_the_lowest():
+    live = with_records(demotion(), demotion(to="propose", pr=42))
+    assert au.effective(load(GOOD), "dependency-update", "low", live)[0] == "propose"
+
+
+def test_a_demotion_of_another_class_tier_or_grant_does_not_apply():
+    others = (demotion(**{"class": "docs"}), demotion(tier="medium"), demotion(grant="2026-11-01"))
+    for other in others:
+        live = {"provenance_ok": True, "owners": ["alice"], "demotions": [other]}
+        assert au.effective(load(GOOD), "dependency-update", "low", live)[0] == "merge"
+
+
+def test_only_a_new_reviewed_grant_clears_a_demotion():
+    regrant = GOOD.replace('approved_at: "2026-12-03T10:15Z"', 'approved_at: "2026-12-10T09:00Z"')
+    live = {"provenance_ok": True, "owners": ["alice"], "demotions": [demotion()]}
+    assert au.effective(load(regrant), "dependency-update", "low", live)[0] == "merge"
+
+
+def test_an_unreadable_demotion_record_fails_closed_to_observe():
+    live = with_records({"class": "dependency-update", "tier": "low"})
+    level, _ = au.effective(load(GOOD), "dependency-update", "low", live)
+    assert level == "observe"
+
+
+# --- the demotion record (a commit status description) -------------------------------------------
+
+
+def test_a_demotion_record_round_trips_and_fits_a_status_description():
+    text = au.format_demotion(demotion())
+    assert len(text) <= 140
+    assert au.parse_demotion(text) == demotion()
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "",
+        "promote dependency-update low repair->merge grant=2026-12-03T10:15Z pr=#41",
+        "demote dependency-update low repair->merge grant=2026-12-03T10:15Z pr=#41",
+        "demote dependency-update low merge->merge grant=2026-12-03T10:15Z pr=#41",
+        "demote nonsense low merge->repair grant=2026-12-03T10:15Z pr=#41",
+        "demote dependency-update low merge->repair grant=2026-12-03T10:15Z pr=#41 extra",
+        "demote dependency-update low merge->repair grant=x pr=#41",
+    ],
+)
+def test_anything_but_a_well_formed_lowering_record_is_unreadable(text):
+    assert au.parse_demotion(text) is None
+
+
+# --- the floor: what never merges, whatever the file says -----------------------------------------
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "AGENTS.md",
+        "CLAUDE.md",
+        "REVIEW.md",
+        ".claude/settings.json",
+        "factory/prompts/reviewer.md",
+        "docs/lessons-learned.md",
+        "factory/autonomy.yaml",
+        "factory/merge-policy.json",
+        "factory/merge_policy.py",
+        ".github/workflows/dependency-update.yml",
+        ".github/CODEOWNERS",
+        "sandbox/sandbox.sh",
+        "pyproject.toml",
+        "Dockerfile",
+        "app/metrics.py",
+        "tests/conftest.py",
+    ],
+)
+def test_instructions_policy_and_protected_paths_never_merge(path):
+    for klass in ("dependency-update", "docs"):
+        assert au.never_merge([path], klass, "low"), (path, klass)
+        assert au.never_merge(["uv.lock", path], klass, "low"), (path, klass)
+
+
+def test_the_lock_file_is_the_one_protected_path_a_recognised_dependency_update_may_touch():
+    assert au.never_merge(["uv.lock"], "dependency-update", "low") == []
+    assert au.never_merge(["uv.lock"], "docs", "low")
+    assert au.never_merge(["sub/uv.lock"], "dependency-update", "low")
+    assert au.never_merge(["UV.LOCK"], "dependency-update", "low")
+
+
+def test_high_tier_or_unknown_paths_never_merge():
+    assert au.never_merge(["uv.lock"], "dependency-update", "high")
+    assert au.never_merge([], "dependency-update", "low")
+    assert au.never_merge(None, "dependency-update", "low")
+    assert au.never_merge([""], "docs", "low")
+
+
+def test_an_ordinary_low_change_is_not_floored():
+    assert au.never_merge(["docs/guide.md"], "docs", "low") == []
+
+
+# --- parameters: sampling and the window ----------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "value,expected",
+    [("", 5), (None, 5), ("5", 5), ("2", 2), ("1", 1), ("0", 1), ("-3", 1), ("x", 1), ("1000", 1)],
+)
+def test_audit_every_defaults_to_five_and_an_invalid_value_samples_everything(value, expected):
+    assert au.audit_every(value) == expected
+
+
+@pytest.mark.parametrize("n", [1, 2, 5])
+def test_exactly_one_merge_in_n_is_sampled_and_it_is_always_the_same_one(n):
+    picked = [k for k in range(1, 21) if au.sample_due(k, n)]
+    assert len(picked) == 20 // n
+    assert picked == [k for k in range(1, 21) if k % n == 0]
+    assert not au.sample_due(0, n)
+
+
+@pytest.mark.parametrize(
+    "value,seconds",
+    [
+        ("", 7 * 86400),
+        (None, 7 * 86400),
+        ("7d", 7 * 86400),
+        ("15m", 900),
+        ("2h", 7200),
+        ("0m", 7 * 86400),
+        ("15", 7 * 86400),
+        ("-5m", 7 * 86400),
+        ("1y", 7 * 86400),
+    ],
+)
+def test_the_window_defaults_to_seven_days_and_an_invalid_value_uses_the_default(value, seconds):
+    assert au.window_seconds(value) == seconds
+
+
+# --- promotion: a reviewed pull request edits exactly one grant -----------------------------------
+
+
+def test_promote_raises_one_grant_and_rewrites_only_its_lines():
+    text = GOOD.replace("level: merge\n      reason: \"Lock", "level: patch\n      reason: \"Lock")
+    new = au.promote_text(
+        text, "dependency-update", "low", "merge", "Patch bumps passed every gate for a month.",
+        "bob", "2026-12-04T08:00Z",
+    )
+    grants = load(new)
+    assert grants.errors == []
+    g = grants.get("dependency-update", "low")
+    assert (g.level, g.approved_by, g.approved_at) == ("merge", "bob", "2026-12-04T08:00Z")
+    assert g.reason == "Patch bumps passed every gate for a month."
+    old_lines, new_lines = text.splitlines(), new.splitlines()
+    assert len(old_lines) == len(new_lines)
+    changed = [i for i, (a, b) in enumerate(zip(old_lines, new_lines, strict=True)) if a != b]
+    # Lines 6 to 9 (index 5 to 8) are the dependency-update/low grant; nothing else moved.
+    assert changed and set(changed) <= {5, 6, 7, 8}
+    assert "# a comment" in new
+
+
+@pytest.mark.parametrize(
+    "klass,tier,level,why",
+    [
+        ("dependency-update", "low", "merge", "not higher"),  # already merge in GOOD
+        ("dependency-update", "medium", "propose", "not higher"),
+        ("nonsense", "low", "merge", "class"),
+        ("docs", "medium", "merge", "no grant"),
+        ("dependency-update", "medium", "autopilot", "level"),
+    ],
+)
+def test_promote_refuses_what_is_not_a_promotion(klass, tier, level, why):
+    with pytest.raises(ValueError, match=why):
+        au.promote_text(
+            GOOD, klass, tier, level, "A reason that is long enough.", "bob", "2026-12-04"
+        )
+
+
+def test_promote_refuses_a_reason_that_would_break_the_file():
+    with pytest.raises(ValueError, match="reason"):
+        au.promote_text(
+            GOOD, "dependency-update", "medium", "merge", 'say "hi"\nx', "bob", "2026-12-04"
+        )

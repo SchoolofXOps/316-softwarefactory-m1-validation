@@ -1,0 +1,84 @@
+# factory/autonomy.yaml: what the factory may do on its own, by task class and risk tier.
+#
+# The ladder, lowest first (factory/autonomy.py holds it):
+#   observe  read and report: a label, a comment, a ticket. No change is proposed.
+#   propose  open a draft pull request for a person to finish.
+#   patch    open a pull request that is ready for review. A person merges it.
+#   repair   also fix its own pull request when a gate or the review says no. A person merges it.
+#   merge    merge without a person's review, when every gate is green and the merge policy agrees.
+#
+# Every grant has a written reason, the GitHub login of the code owner who approved it, and when.
+# The starting grants below came with the course template: OWNER stands for you. Your first
+# promotion pull request writes your own login.
+#
+# Rules this file cannot change (factory/autonomy.py and factory/merge_policy.py enforce them):
+#   - A class, tier, level or key this file does not know counts as observe. So does a grant
+#     without a reason, an approver or a date, and so does every grant if the file cannot be read.
+#   - Only a class the factory recognises from the change itself can reach merge. Today that is
+#     dependency-update (factory/dep_update.py). Every other class stops at repair.
+#   - merge counts only if the last change to this file came through a pull request that a code
+#     owner approved at its final commit.
+#   - A revert of an autonomous merge, or an incident linked to one, within the window
+#     (FACTORY_DEMOTION_WINDOW, 7 days) demotes that class and tier one level. The demotion is a
+#     record outside this file that can only lower a level. Only a new grant (a new approved_at,
+#     in a new reviewed pull request) clears it.
+#   - Instruction files, factory policy, protected paths and high-tier changes never merge without
+#     a person, whatever this file says.
+#
+# Promotion is a pull request to this file that a code owner approves. To have the factory open
+# one for you to review:
+#   gh workflow run autonomy.yml -f action=promote -f class=dependency-update -f tier=low \
+#     -f level=merge -f reason="..."
+#
+# The reader is strict: two-space indentation, `key: value` lines, quoted or plain one-line values,
+# and comments. Quote dates.
+
+version: 1
+classes:
+  dependency-update:
+    low:
+      level: patch
+      reason: "The dependency workflow opens a lock-file bump of a package we already use and runs every gate with the new version installed. A person merges it."
+      approved_by: OWNER
+      approved_at: "2026-12-03"
+    medium:
+      level: patch
+      reason: "A major version bump can change behaviour our tests do not cover. The workflow opens it; a person reads the release notes and merges."
+      approved_by: OWNER
+      approved_at: "2026-12-03"
+  docs:
+    low:
+      level: patch
+      reason: "Documentation changes are low risk, but nothing recognises a docs change except its paths, so a person merges."
+      approved_by: OWNER
+      approved_at: "2026-12-03"
+  bug-fix:
+    medium:
+      level: repair
+      reason: "The implementer and the rework loop (Modules 6 and 8) may fix their own pull request twice. A person merges."
+      approved_by: OWNER
+      approved_at: "2026-12-03"
+  feature:
+    medium:
+      level: repair
+      reason: "Small features from a bounded spec go through the same loop as a bug fix. A person merges."
+      approved_by: OWNER
+      approved_at: "2026-12-03"
+  ratchet:
+    medium:
+      level: propose
+      reason: "The ratchet (Module 12) opens one draft pull request per file. A person finishes and merges it."
+      approved_by: OWNER
+      approved_at: "2026-12-03"
+  retro:
+    high:
+      level: propose
+      reason: "The retro proposes edits to the factory's own instructions. A code owner reviews every one."
+      approved_by: OWNER
+      approved_at: "2026-12-03"
+  explore:
+    low:
+      level: observe
+      reason: "Explore reads a ticket and the code and adds one label with evidence. It changes nothing."
+      approved_by: OWNER
+      approved_at: "2026-12-03"
