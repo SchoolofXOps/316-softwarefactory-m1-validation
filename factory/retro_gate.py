@@ -163,8 +163,8 @@ def main(argv=None):
         print("retro_gate: --every must be 1 or more", file=sys.stderr)
         return 2
     try:
-        pr = json.loads(Path(args.pr_json).read_text() or "null")
-        merged = json.loads(Path(args.merged_json).read_text() or "[]")
+        pr = json.loads(Path(args.pr_json).read_text().strip() or "null")
+        merged = json.loads(Path(args.merged_json).read_text().strip() or "[]")
     except (OSError, ValueError) as error:
         print(f"retro_gate: {error}", file=sys.stderr)
         return 2

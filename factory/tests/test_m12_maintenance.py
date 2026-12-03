@@ -415,3 +415,16 @@ def test_the_pull_request_body_says_a_person_decides_and_that_merging_starts_not
     assert "Say X." in body and "#3" in body and "https://example.invalid/r/1" in body
     assert "a person" in body and "never merges" in body.lower()
     assert "starts no retro" in body
+
+
+def test_an_empty_answer_from_gh_means_no_merged_pull_request(tmp_path):
+    """Found live: gh api --jq prints an empty line for null, not the word null."""
+    (tmp_path / "pr.json").write_text("\n")
+    (tmp_path / "merged.json").write_text("[]\n")
+    done = subprocess.run(
+        [sys.executable, "-I", str(ROOT / "factory/retro_gate.py"), "decide",
+         "--pr-json", str(tmp_path / "pr.json"), "--merged-json", str(tmp_path / "merged.json")],
+        capture_output=True, text=True, check=False,
+    )  # fmt: skip
+    assert done.returncode == 0, done.stderr
+    assert json.loads(done.stdout)["go"] is False
