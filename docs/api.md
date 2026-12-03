@@ -7,6 +7,8 @@
 - `GET /api/workshops/seats-left`: the number of seats left across all workshops, as `{"seats_left": N}`
 - `GET /api/workshops/{workshop_id}`: one workshop, or 404
 - `POST /api/workshops/{workshop_id}/bookings`: book a seat for the user in `X-User`
+- `POST /api/workshops/{workshop_id}/waitlist`: join the waiting list of a full workshop
+- `DELETE /api/workshops/{workshop_id}/bookings`: cancel your booking; a freed seat goes to the next learner waiting
 - `GET /api/bookings`: the bookings of the user in the `user` query parameter
 - `GET /`: the workshop list page
 - `GET /bookings`: the bookings page
