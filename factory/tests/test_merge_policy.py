@@ -1,7 +1,9 @@
 """merge_policy.py: four outcomes, decided by code from facts, failing closed.
 
 Outcomes: ready_for_human_merge, needs_code_owner, blocked, merge_without_human_review.
-The fourth is implemented and switched off by a setting; Module 13 turns it on for one task class.
+The fourth was implemented and switched off in Module 8. Module 13 switches it on for one task
+class, and the class now comes from trusted code (`task_class`) and factory/autonomy.yaml, never
+from a `class:` label (test_m13_merge_policy.py has the Module 13 rules).
 """
 
 import itertools
@@ -13,6 +15,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+import autonomy  # noqa: E402
 import merge_policy as mp  # noqa: E402
 
 HEAD = "a" * 40
@@ -20,6 +23,18 @@ OLD = "b" * 40
 TREE = "t" * 40
 OFF = {"merge_without_human_review": {"enabled": False, "task_classes": []}}
 ON = {"merge_without_human_review": {"enabled": True, "task_classes": ["docs"]}}
+# Module 13: the class that may merge on its own, its grant, and the live facts it needs.
+DEP_ON = {"merge_without_human_review": {"enabled": True, "task_classes": ["dependency-update"]}}
+GRANTS = autonomy.loads(
+    "version: 1\nclasses:\n  dependency-update:\n    low:\n      level: merge\n"
+    '      reason: "Lock-file bumps of packages we already use."\n'
+    '      approved_by: alice\n      approved_at: "2026-12-03"\n'
+)
+DEP = {
+    "task_class": "dependency-update",
+    "paths": ["uv.lock"],
+    "autonomy": {"provenance_ok": True, "owners": ["alice"], "demotions": []},
+}
 
 
 def green(**kw):
@@ -77,8 +92,14 @@ def test_blocked_comes_before_needs_a_code_owner():
 
 
 def test_switched_on_a_green_low_change_of_an_allowed_class_merges_without_a_human():
+    # Module 13: the class is recognised by trusted code and granted merge in autonomy.yaml.
+    facts = green(tier="low", behavior_changed=False, **DEP)
+    assert mp.decide(facts, DEP_ON, GRANTS)["outcome"] == "merge_without_human_review"
+
+
+def test_a_class_label_alone_no_longer_merges_anything_module_13():
     facts = green(tier="low", behavior_changed=False, labels=["class:docs"])
-    assert outcome(facts, ON) == "merge_without_human_review"
+    assert outcome(facts, ON) == "ready_for_human_merge"
 
 
 # --- fail closed: evidence --------------------------------------------------------------------
@@ -184,10 +205,10 @@ def test_switched_on_still_never_merges_medium_or_high():
         assert outcome(facts, ON) == "ready_for_human_merge"
 
 
-def test_the_shipped_setting_file_has_the_switch_off():
+def test_the_shipped_setting_file_switches_it_on_for_dependency_updates_only_module_13():
     path = Path(__file__).resolve().parents[1] / "merge-policy.json"
     data = json.loads(path.read_text())
-    assert data["merge_without_human_review"]["enabled"] is False
+    assert data == DEP_ON
 
 
 def test_load_settings_falls_back_to_off_on_a_broken_file(tmp_path):
@@ -207,7 +228,7 @@ STATES = ("open", "closed")
 TIERS = ("low", "medium", "high", "weird")
 EVIDENCE = ("good", "missing", "failed", "stale")
 OWNER = (False, True)
-CLASSES = ([], ["class:docs"])
+CLASSES = ({}, DEP)  # Module 13: no class, or a recognised dependency update with live facts
 BEHAVIOUR = (False, True)
 
 
@@ -235,8 +256,8 @@ def all_cases():
                 review=evidence(rev, "review"),
                 description=evidence(desc, "description"),
                 code_owner_approved=own,
-                labels=cls,
                 behavior_changed=beh,
+                **cls,
             ),
             "all_good": st == "open"
             and tier != "weird"
@@ -245,14 +266,14 @@ def all_cases():
         }
 
 
-@pytest.mark.parametrize("settings", [OFF, ON], ids=["off", "on"])
+@pytest.mark.parametrize("settings", [OFF, DEP_ON], ids=["off", "on"])
 def test_over_every_combination_the_outcome_is_one_of_four_and_fails_closed(settings):
     seen = set()
     n = 0
     for case in all_cases():
         n += 1
         facts = case["facts"]
-        got = mp.decide(facts, settings)["outcome"]
+        got = mp.decide(facts, settings, GRANTS)["outcome"]
         seen.add(got)
         assert got in mp.OUTCOMES
         if not case["all_good"]:
@@ -262,12 +283,15 @@ def test_over_every_combination_the_outcome_is_one_of_four_and_fails_closed(sett
         if facts["tier"] == "high" and not facts["code_owner_approved"]:
             assert got == "needs_code_owner"
         if got == "merge_without_human_review":
-            assert settings is ON and facts["tier"] == "low" and facts["labels"] == ["class:docs"]
+            assert settings is DEP_ON and facts["tier"] == "low"
+            assert facts.get("task_class") == "dependency-update"
         if settings is OFF:
             assert got != "merge_without_human_review"
     assert n == 2 * 4 * 4**4 * 2 * 2 * 2
     assert seen == (
-        set(mp.OUTCOMES) if settings is ON else set(mp.OUTCOMES) - {"merge_without_human_review"}
+        set(mp.OUTCOMES)
+        if settings is DEP_ON
+        else set(mp.OUTCOMES) - {"merge_without_human_review"}
     )
 
 

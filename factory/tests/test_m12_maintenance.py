@@ -321,7 +321,21 @@ def green(**overrides):
 
 
 def test_low_tier_and_an_allowed_class_may_merge_alone_when_no_instruction_changed():
-    assert merge_policy.decide(green(), ON)["outcome"] == "merge_without_human_review"
+    # Module 13: the class comes from trusted code and its level from factory/autonomy.yaml.
+    import autonomy
+
+    grants = autonomy.loads(
+        "version: 1\nclasses:\n  dependency-update:\n    low:\n      level: merge\n"
+        '      reason: "Lock-file bumps of packages we already use."\n'
+        '      approved_by: alice\n      approved_at: "2026-12-03"\n'
+    )
+    facts = green(task_class="dependency-update", paths=["uv.lock"],
+                  autonomy={"provenance_ok": True, "owners": ["alice"],
+                            "demotions": []})  # fmt: skip
+    dep_on = {
+        "merge_without_human_review": {"enabled": True, "task_classes": ["dependency-update"]}
+    }
+    assert merge_policy.decide(facts, dep_on, grants)["outcome"] == "merge_without_human_review"
 
 
 def test_an_instruction_change_never_merges_alone_whatever_the_tier_says():

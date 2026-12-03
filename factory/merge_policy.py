@@ -5,9 +5,15 @@
   needs_code_owner            every piece of evidence is good and the change is high tier: a code
                               owner of those files has to approve this commit.
   ready_for_human_merge       every piece of evidence is good: a person may merge.
-  merge_without_human_review  implemented, tested and SWITCHED OFF. Module 13 turns it on for one
-                              task class. Even then it needs tier low, exactly one `class:<name>`
-                              label that the setting lists, and every piece of evidence good.
+  merge_without_human_review  Module 13 (it was switched off in Module 8). Needs ALL of: the switch
+                              in the setting on, with the class listed; a task class that trusted
+                              code recognised from the change itself (fact `task_class`; a
+                              `class:` label is not enough); that class at `merge` for this tier
+                              in factory/autonomy.yaml, after provenance and demotions (fact
+                              `autonomy`, factory/autonomy.py); no instruction file, factory policy
+                              or protected path in the change, and not high tier
+                              (autonomy.never_merge, whatever the file says); and every piece of
+                              evidence good.
 
 Fail closed. Evidence that is absent, unreadable, failed, bound to an older commit or to another
 tree is the same as evidence that says no. Every reason is listed, not only the first.
@@ -28,11 +34,11 @@ tier the paths or a label give it, and it can never be `merge_without_human_revi
 workflow proposes exactly such changes. `instructions_changed` that is missing or not a plain false
 counts as true.
 
-The setting is read from the default branch, never from the pull request: a change to
-factory/merge-policy.json is a high-tier change and does not take effect until it is merged.
+The setting and autonomy.yaml are read from the default branch, never from the pull request: a
+change to either is a high-tier change and does not take effect until it is merged.
 
 Usage:
-  merge_policy.py decide --facts FILE [--settings FILE]     prints JSON, exit 0
+  merge_policy.py decide --facts FILE [--settings FILE] [--autonomy FILE]   prints JSON, exit 0
 Standard library only.
 """
 
@@ -40,6 +46,9 @@ import argparse
 import json
 import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import autonomy  # noqa: E402
 
 OUTCOMES = ("ready_for_human_merge", "needs_code_owner", "blocked", "merge_without_human_review")
 TIERS = ("low", "medium", "high")
@@ -93,7 +102,7 @@ def _bound(name, item, head, tree, need_tree, reasons):
         reasons.append(f"{name} ran on a different tree than this commit's tree")
 
 
-def decide(facts, settings):
+def decide(facts, settings, grants=None):
     facts = facts if isinstance(facts, dict) else {}
     reasons, notes = [], []
     head, tree = facts.get("head_sha"), facts.get("head_tree")
@@ -135,12 +144,22 @@ def decide(facts, settings):
         ]
         return {**result, "outcome": "needs_code_owner", "reasons": reasons_owner}
     enabled, classes = switch(settings)
-    task = [x[6:] for x in labels if isinstance(x, str) and x.startswith("class:")]
+    klass = facts.get("task_class")
+    klass = klass if isinstance(klass, str) and klass in autonomy.TASK_CLASSES else None
     if facts.get("instructions_changed") is not False:
         notes.append("the factory's own instructions changed: a person merges this")
-    elif enabled and tier == "low" and len(task) == 1 and task[0] in classes:
-        notes.append(f"task class {task[0]} is allowed to merge without human review")
-        return {**result, "outcome": "merge_without_human_review"}
+    elif enabled and klass in classes:
+        grants = grants if isinstance(grants, autonomy.Grants) else autonomy.Grants()
+        level, why = autonomy.effective(grants, klass, tier, facts.get("autonomy"))
+        floor = autonomy.never_merge(facts.get("paths"), klass, tier)
+        if level == "merge" and not floor:
+            notes.append(
+                f"task class {klass} is at merge for tier {tier} in factory/autonomy.yaml: "
+                "it merges without human review"
+            )
+            return {**result, "outcome": "merge_without_human_review"}
+        notes.append(f"task class {klass}, tier {tier}: {level} in factory/autonomy.yaml")
+        notes += why + [f"a person merges: {reason}" for reason in floor]
     return {**result, "outcome": "ready_for_human_merge"}
 
 
@@ -161,13 +180,15 @@ def main(argv=None):
     d = sub.add_parser("decide")
     d.add_argument("--facts", required=True)
     d.add_argument("--settings", default=str(SETTINGS_FILE))
+    d.add_argument("--autonomy", default=str(autonomy.FILE))
     args = parser.parse_args(argv)
     try:
         facts = json.loads(Path(args.facts).read_text())
     except (OSError, ValueError) as error:
         print(f"merge_policy: cannot read the facts: {error}", file=sys.stderr)
         return 2
-    print(json.dumps(decide(facts, load_settings(args.settings)), indent=2))
+    grants = autonomy.load(args.autonomy)
+    print(json.dumps(decide(facts, load_settings(args.settings), grants), indent=2))
     return 0
 
 

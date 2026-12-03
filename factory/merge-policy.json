@@ -1,6 +1,6 @@
 {
   "merge_without_human_review": {
-    "enabled": false,
-    "task_classes": []
+    "enabled": true,
+    "task_classes": ["dependency-update"]
   }
 }
