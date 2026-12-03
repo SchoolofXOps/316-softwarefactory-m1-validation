@@ -12,9 +12,10 @@
                 from when the ticket was opened.
   record-merge  after an autonomous merge: the label and the marker comment (class, tier, level,
                 grant) that a later revert is matched against.
-  sample        after an autonomous merge: count the class's autonomous merges; the k-th is
-                sampled when k is a multiple of N (FACTORY_AUDIT_EVERY, 5). A sampled merge gets
-                an `autonomy:audit` ticket for a person to read.
+  sample        after an autonomous merge: count the class's autonomous merges (the list of
+                labelled pull requests, plus the one just merged, which the list can lag); the
+                k-th is sampled when k is a multiple of N (FACTORY_AUDIT_EVERY, 5). A sampled
+                merge gets an `autonomy:audit` ticket for a person to read.
 
 Where a demotion lives, and why: a commit status (context factory/autonomy-demotion) on the commit
 that holds the grant. GitHub keeps every status ever posted and has no way to delete one, and this
@@ -249,7 +250,10 @@ def audit_body(pr, klass, k, every):
 
 def sample(api, repo, pr, klass, every, run_url):
     items = _list(api(f"repos/{repo}/issues?labels={MERGED_LABEL}&state=all&per_page=100"))
-    k = sum(1 for i in items if i.get("pull_request") and f"class:{klass}" in _labels(i))
+    numbers = {i.get("number") for i in items
+               if i.get("pull_request") and f"class:{klass}" in _labels(i)}  # fmt: skip
+    # The list can lag a label added a second ago (seen live): the merge just made always counts.
+    k = len(numbers | {pr})
     result = {"pr": pr, "class": klass, "k": k, "every": every,
               "sampled": autonomy.sample_due(k, every), "issue": None}  # fmt: skip
     if result["sampled"]:

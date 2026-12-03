@@ -343,3 +343,13 @@ def test_the_command_line_reads_the_pushed_commits_and_demotes(capsys):
     code = ev.main(argv, api=api, now=NOW)
     assert code == 0
     assert '"action": "demoted"' in capsys.readouterr().out
+
+
+def test_the_merge_just_made_counts_even_when_the_label_list_has_not_caught_up():
+    # Found live (run 47075568735): the issues list filtered by label did not yet show the pull
+    # request labelled a second earlier, and the first autonomous merge counted as k=0.
+    api = FakeAPI({f"repos/{REPO}/issues": merged_list(1)})  # lists #1 only, not #2
+    result = ev.sample(api, REPO, 2, "dependency-update", 2, "u")
+    assert (result["k"], result["sampled"]) == (2, True)
+    api = FakeAPI({f"repos/{REPO}/issues": []})
+    assert ev.sample(api, REPO, 7, "dependency-update", 5, "u")["k"] == 1
