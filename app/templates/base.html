@@ -36,6 +36,7 @@
     <label for="feedback-text" class="muted">Something wrong or missing on this page? Tell us.</label>
     <textarea id="feedback-text" maxlength="2000" required></textarea>
     <button type="submit" id="feedback-button">Send feedback</button>
+    <p class="muted">Feedback may be published as a public ticket. Do not include personal details.</p>
   </form>
   <script>
     const picker = document.getElementById("user");
@@ -55,6 +56,7 @@
         body: JSON.stringify({ text: box.value, page: location.pathname }),
       });
       if (res.ok) { box.value = ""; show("Thank you. Your feedback was sent.", "ok"); }
+      else if (res.status === 429) { show("Too much feedback just now. Try again later.", "error"); }
       else { show("Your feedback could not be sent. Try again.", "error"); }
     });
   </script>

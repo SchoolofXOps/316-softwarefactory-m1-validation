@@ -81,3 +81,85 @@ def test_the_schema_change_is_a_new_migration_and_the_same_table_in_schema():
 
     conn.executescript(SCHEMA)
     assert conn.execute("PRAGMA table_info(feedback)").fetchall() == from_migrations
+
+
+# --- security: size and rate limits on the one endpoint anyone can write to ---------------------
+
+
+async def test_h2_a_megabyte_body_is_refused_with_413_before_it_is_parsed(client):
+    body = '{"text": "' + "x" * (1024 * 1024) + '", "page": "/"}'
+    r = await client.post(
+        "/api/feedback", content=body, headers={"Content-Type": "application/json"}
+    )
+    assert r.status_code == 413
+    assert (await client.get("/api/feedback", headers={"X-User": "olivia"})).json() == []
+
+
+async def test_h2_a_body_without_a_length_is_counted_as_it_arrives(client):
+    async def chunks():
+        for _ in range(64):
+            yield b'{"text": "' + b"x" * 1000 + b'"}'
+
+    r = await client.post(
+        "/api/feedback", content=chunks(), headers={"Content-Type": "application/json"}
+    )
+    assert r.status_code == 413
+
+
+async def test_h2_a_normal_report_is_well_under_the_limit(client):
+    r = await client.post("/api/feedback", json={"text": "x" * 2000, "page": "/" + "p" * 190})
+    assert r.status_code == 201
+
+
+async def test_h2_one_client_may_send_a_few_reports_an_hour_and_then_gets_429(client):
+    from app import feedback
+
+    codes = [
+        (await client.post("/api/feedback", json={"text": f"report {i}"})).status_code
+        for i in range(feedback.PER_CLIENT_PER_HOUR + 3)
+    ]
+    assert codes[: feedback.PER_CLIENT_PER_HOUR] == [201] * feedback.PER_CLIENT_PER_HOUR
+    assert codes[feedback.PER_CLIENT_PER_HOUR :] == [429] * 3
+    r = await client.post("/api/feedback", json={"text": "once more"})
+    assert r.status_code == 429 and int(r.headers["Retry-After"]) > 0
+    rows = (await client.get("/api/feedback", headers={"X-User": "olivia"})).json()
+    assert len(rows) == feedback.PER_CLIENT_PER_HOUR  # refused reports are not stored
+
+
+def test_h2_the_limiter_is_per_client_and_forgets_after_the_window():
+    from app.feedback import RateLimiter
+
+    clock = [1000.0]
+    limiter = RateLimiter(limit=2, window=3600, now=lambda: clock[0])
+    assert [limiter.allow("a"), limiter.allow("a"), limiter.allow("a")] == [True, True, False]
+    assert limiter.allow("b") is True  # another client has its own allowance
+    assert limiter.retry_after("a") > 0
+    clock[0] += 3601
+    assert limiter.allow("a") is True
+
+
+def test_h2_the_limiter_does_not_grow_without_bound():
+    from app.feedback import RateLimiter
+
+    limiter = RateLimiter(limit=1, window=3600, now=lambda: 0.0, max_clients=100)
+    for n in range(1000):
+        limiter.allow(f"client-{n}")
+    assert len(limiter.seen) <= 100
+
+
+async def test_h2_all_clients_together_have_an_hourly_cap_too(app, client):
+    from app import feedback
+
+    limiter = app.state.feedback_total
+    assert limiter.limit == feedback.TOTAL_PER_HOUR
+    limiter.limit = 2
+    codes = [
+        (await client.post("/api/feedback", json={"text": f"r{i}"})).status_code for i in range(4)
+    ]
+    assert codes == [201, 201, 429, 429]
+
+
+async def test_l6_the_page_says_that_feedback_may_be_published(client):
+    r = await client.get("/")
+    assert "Feedback may be published as a public ticket" in r.text
+    assert "Do not include personal details" in r.text

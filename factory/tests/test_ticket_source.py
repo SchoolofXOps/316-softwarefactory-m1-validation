@@ -287,7 +287,7 @@ def test_feedback_text_reaches_the_ticket_quoted():
 
 
 def test_the_time_bound_values_are_parameters_with_real_defaults():
-    assert ts.DEFAULTS == {"threshold": 5, "window": 600, "interval": 60}
+    assert ts.DEFAULTS == {"threshold": 5, "window": 600, "interval": 60, "max_new": 3}
     parser = ts.build_parser()
     args = parser.parse_args(["monitor", "--log", "x", "--repo", "o/r"])
     assert (args.threshold, args.window) == (5, 600)
@@ -388,3 +388,62 @@ def test_a_gh_failure_is_exit_1_and_files_nothing(tmp_path):
                    "--threshold", "3", "--window", "120")  # fmt: skip
     assert done.returncode == 1
     assert "gh" in done.stderr
+
+
+# --- security: how many tickets one run may file, and what goes into them ------------------------
+
+
+def spam(n):
+    return [item(i, f"spam number {i}") for i in range(1, n + 1)]
+
+
+def test_h2_one_feedback_run_files_at_most_max_new_tickets_and_the_next_run_files_the_rest():
+    gh = FakeGitHub()
+    rows = spam(200)
+    out = ts.run_feedback(gh, rows, max_new=3)
+    assert len(gh.issues) == 3
+    assert [o["action"] for o in out].count("filed") == 3
+    assert out[-1] == {"action": "deferred", "count": 197}
+    ts.run_feedback(gh, rows, max_new=3)
+    assert len(gh.issues) == 6  # the next batch, in id order, none twice
+    assert len({ts.read_marker(i["body"])["fingerprint"] for i in gh.issues}) == 6
+
+
+def test_h2_the_default_is_small_and_a_parameter():
+    assert ts.DEFAULTS["max_new"] == 3
+    parser = ts.build_parser()
+    assert parser.parse_args(["feedback", "--app", "x", "--repo", "o/r"]).max_new == 3
+    assert (
+        parser.parse_args(["feedback", "--app", "x", "--repo", "o/r", "--max-new", "7"]).max_new
+        == 7
+    )
+    gh = FakeGitHub()
+    ts.run_feedback(gh, spam(50))  # no argument: the default applies
+    assert len(gh.issues) == ts.DEFAULTS["max_new"]
+
+
+def test_h2_repeats_of_a_known_problem_are_comments_and_do_not_use_the_allowance():
+    gh = FakeGitHub()
+    ts.run_feedback(gh, [item(1, "spam number 1")], max_new=1)
+    out = ts.run_feedback(gh, [item(1, "spam number 1"), item(2, "spam number 1"),
+                               item(3, "another one")], max_new=1)  # fmt: skip
+    assert [o["action"] for o in out][:1] == ["commented"]
+    assert len(gh.issues) == 2
+
+
+def test_h2_a_max_new_below_one_is_a_usage_error():
+    assert ts.main(["feedback", "--app", "http://x", "--repo", "o/r", "--max-new", "0"]) == 2
+
+
+def test_l6_an_email_address_or_a_phone_number_in_feedback_does_not_reach_the_ticket():
+    shown = ts.quote_untrusted("mail me at jo.smith+x@mail.example or call +91 98765 43210 now")
+    assert "mail.example" not in shown and "jo.smith" not in shown
+    assert "98765" not in shown and "43210" not in shown
+    assert "mail me at" in shown and "now" in shown
+    assert "room 12" in ts.quote_untrusted("room 12 on 2026-12-03 is wrong")  # short numbers stay
+
+
+def test_i3_the_docstring_does_not_promise_that_a_factory_ticket_starts_no_fix_run():
+    doc = " ".join(ts.__doc__.split())
+    assert "never starts a fix run" not in doc and "never start a fix run" not in doc
+    assert "a person decides" in doc

@@ -10,8 +10,8 @@ Two sources, one rule.
                                       answered with a 5xx. A 409 (full, already booked) is the app
                                       saying no correctly and does not count.
               rule factory-run-failed the factory's own ledger (Module 11): a call that did not
-                                      exit 0. Tickets get `source:factory`, which explore skips and
-                                      which never starts a fix run.
+                                      exit 0. Tickets get `source:factory`, which explore skips: a
+                                      person decides what to do about them.
   feedback  reads GET /api/feedback from the app (as an organizer) and files one ticket per kind
             of feedback. Another person saying the same thing becomes a comment on that ticket.
 
@@ -34,11 +34,15 @@ Every time-bound value is a parameter. Defaults are the real values; the lab pas
   --threshold  5 errors        (lab: 3)
   --window     600 seconds     (lab: 120)
   --watch      off; with --watch, check again every --interval seconds (real 60)
+  --max-new    3 tickets       at most this many NEW feedback tickets in one run. Anyone who can
+                               reach the app can write feedback, and every ticket starts an
+                               explore run, so the rest is reported as deferred and the next run
+                               files the next batch. Comments on a known ticket do not count.
 
 Usage:
   ticket_source.py monitor  --log FILE --repo OWNER/REPO [--rule booking-5xx|factory-run-failed]
                             [--threshold N] [--window SECONDS] [--watch] [--interval SECONDS]
-  ticket_source.py feedback --app URL --repo OWNER/REPO [--as USER]
+  ticket_source.py feedback --app URL --repo OWNER/REPO [--as USER] [--max-new N]
 Output: one JSON object per check (monitor) or a JSON list (feedback): what was done.
 Exit:   0 done (filed, commented or quiet), 1 gh or the app failed, 2 usage error.
 Standard library only; it calls the `gh` command line tool.
@@ -55,10 +59,12 @@ import time
 import urllib.request
 from datetime import UTC, datetime, timedelta
 
-DEFAULTS = {"threshold": 5, "window": 600, "interval": 60}
+DEFAULTS = {"threshold": 5, "window": 600, "interval": 60, "max_new": 3}
 MARKER_PREFIX = "<!-- factory-ticket "
 MARKER_RE = re.compile(r"^<!-- factory-ticket ((?:[a-z_]+=[A-Za-z0-9:,._+-]*\s?)*)-->$")
 MAX_QUOTE = 2000
+EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+PHONE = re.compile(r"\+?\d(?:[ .()-]?\d){7,}")  # eight or more digits, with the usual separators
 BOOKING_PATH = re.compile(r"^/api/workshops/\d+/bookings/?$")
 
 RULES = {
@@ -115,8 +121,12 @@ def read_marker(text):
 
 def quote_untrusted(text):
     """Text someone else wrote, made inert for a ticket: no HTML comment (so no marker), no
-    @mention, no way out of the code block it is shown in, and a bounded length."""
+    @mention, no way out of the code block it is shown in, and a bounded length. E-mail addresses
+    and long numbers are removed: the ticket is public. (Names and other personal details typed
+    in words are not found; the button tells people not to write them.)"""
     text = str(text)[:MAX_QUOTE]
+    text = EMAIL.sub("[e-mail removed]", text)
+    text = PHONE.sub("[number removed]", text)
     text = text.replace("<", "&lt;").replace(">", "&gt;").replace("@", "@​")
     text = text.replace("`", "'")
     return "```text\n" + text + "\n```"
@@ -321,7 +331,7 @@ def run_monitor(gh, rule, records, now, window, threshold):
 # --- feedback ------------------------------------------------------------------------------------
 
 
-def run_feedback(gh, items):
+def run_feedback(gh, items, max_new=DEFAULTS["max_new"]):
     groups = {}
     for row in sorted(items, key=lambda r: int(r["id"])):
         fp = feedback_fingerprint(str(row.get("page") or "/"), str(row.get("text") or ""))
@@ -330,6 +340,7 @@ def run_feedback(gh, items):
         return []
     gh.ensure_labels([FEEDBACK_LABEL])
     results = []
+    filed, deferred = 0, 0
     for fp, rows in groups.items():
         number, markers = _trusted_entries(gh, FEEDBACK_LABEL, fp)
         known = set()
@@ -338,6 +349,9 @@ def run_feedback(gh, items):
         new = [r for r in rows if str(r["id"]) not in known]
         if not new:
             results.append({"action": "quiet", "issue": number, "fingerprint": fp})
+            continue
+        if number is None and filed >= max_new:
+            deferred += 1  # the next run files it: nothing was written about these rows
             continue
         ids = ",".join(str(r["id"]) for r in new)
         fields = {"fingerprint": fp, "source": "feedback", "ids": ids}
@@ -359,11 +373,14 @@ def run_feedback(gh, items):
                 ]
             )
             number = gh.create_issue(title[:120], body, [FEEDBACK_LABEL])
+            filed += 1
             results.append({"action": "filed", "issue": number, "ids": ids, "fingerprint": fp})
         else:
             gh.comment(number, f"{marker(fields)}\n{len(new)} more report(s) of the same "
                                f"feedback (ids {ids}).")  # fmt: skip
             results.append({"action": "commented", "issue": number, "ids": ids, "fingerprint": fp})
+    if deferred:
+        results.append({"action": "deferred", "count": deferred})
     return results
 
 
@@ -391,6 +408,8 @@ def build_parser():
     f.add_argument("--app", required=True)
     f.add_argument("--repo", required=True)
     f.add_argument("--as", dest="user", default="olivia", help="an organizer of the app")
+    f.add_argument("--max-new", type=int, default=DEFAULTS["max_new"],
+                   help="most new tickets filed in one run")  # fmt: skip
     return parser
 
 
@@ -407,10 +426,14 @@ def main(argv=None):
             "ticket_source: --threshold, --window and --interval must be 1 or more", file=sys.stderr
         )
         return 2
+    if args.cmd == "feedback" and args.max_new < 1:
+        print("ticket_source: --max-new must be 1 or more", file=sys.stderr)
+        return 2
     gh = GitHub(args.repo)
     try:
         if args.cmd == "feedback":
-            print(json.dumps(run_feedback(gh, fetch_feedback(args.app, args.user))))
+            items = fetch_feedback(args.app, args.user)
+            print(json.dumps(run_feedback(gh, items, args.max_new)))
             return 0
         while True:
             print(json.dumps(_monitor_once(gh, args)), flush=True)

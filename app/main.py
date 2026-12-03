@@ -7,7 +7,15 @@ from fastapi.templating import Jinja2Templates
 from app import metrics as request_metrics
 from app.bookings import BookingError, book_seat
 from app.db import Database
-from app.feedback import FeedbackIn, add_feedback, list_feedback
+from app.feedback import (
+    PER_CLIENT_PER_HOUR,
+    TOTAL_PER_HOUR,
+    BodyLimit,
+    FeedbackIn,
+    RateLimiter,
+    add_feedback,
+    list_feedback,
+)
 from app.logs import log_event
 from app.notifications import send_booking_confirmation
 
@@ -28,6 +36,9 @@ def create_app(db_path: str = "courseflow.db") -> FastAPI:
     app.state.db = db
 
     counter = request_metrics.install(app)  # counts and logs every request (a policy file)
+    app.add_middleware(BodyLimit)  # a feedback body over a few kilobytes is refused with 413
+    app.state.feedback_client = RateLimiter(PER_CLIENT_PER_HOUR)
+    app.state.feedback_total = RateLimiter(TOTAL_PER_HOUR)
 
     @app.exception_handler(BookingError)
     async def booking_error(request: Request, exc: BookingError):
@@ -103,8 +114,23 @@ def create_app(db_path: str = "courseflow.db") -> FastAPI:
 
     # Module 12: the feedback button. Anyone may write; only an organizer may read. The app never
     # files a ticket itself: factory/ticket_source.py reads this list with its own credentials.
+    # What one request and one client may send is bounded (BodyLimit, RateLimiter): the text
+    # becomes a public ticket, so a flood here is a flood of tickets.
+    # X-User says who is asking; it is not a login. The app has no login by design, so anyone
+    # who can reach it can send that header, and "only an organizer" is a convention, not a lock.
     @app.post("/api/feedback", status_code=201)
-    async def create_feedback(item: FeedbackIn, x_user: str | None = Header(default=None)):
+    async def create_feedback(
+        item: FeedbackIn, request: Request, x_user: str | None = Header(default=None)
+    ):
+        client = request.client.host if request.client else "unknown"
+        for limiter, key in ((app.state.feedback_client, client), (app.state.feedback_total, "*")):
+            if not limiter.allow(key):
+                wait = str(limiter.retry_after(key) or 1)
+                return JSONResponse(
+                    {"detail": "Too much feedback just now. Try again later."},
+                    status_code=429,
+                    headers={"Retry-After": wait},
+                )
         known = await db.fetch_one("SELECT id FROM users WHERE id = ?", x_user) if x_user else None
         return {"id": await add_feedback(db, item, known["id"] if known else None)}
 
