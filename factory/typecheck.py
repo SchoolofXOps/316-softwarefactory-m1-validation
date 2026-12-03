@@ -24,7 +24,9 @@ being checked, and runs with -I, so a file named mypy.py in that folder is not i
 Usage:
   typecheck.py check [--root DIR] [--list FILE ...]   default lists: ROOT's and this script's own
   typecheck.py shrink-only --base FILE --head FILE
-  typecheck.py next   [--list FILE]      the next file the ratchet may fix (JSON; null when none)
+  typecheck.py next   [--list FILE]      the first name the ratchet may fix (JSON; null when
+                                         none). The list is in dependency order: a file before
+                                         the files that call it.
   typecheck.py remove --file PATH [--list FILE]
 Exit: 0 ok, 1 findings (or the list grew), 2 usage error.
 """

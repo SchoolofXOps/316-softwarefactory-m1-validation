@@ -2,11 +2,15 @@
 # Every other file, and every new file, must pass. The ratchet workflow (ratchet.yml) takes one
 # name off per run, fixes that file and opens one pull request. Never add a name: the list can only
 # shrink (typecheck.py shrink-only), and a name on only one side of a change exempts nothing.
+#
+# Order matters: the ratchet takes the first name it may change. A file can pass --strict only once
+# the functions it calls are typed (calling an untyped function is an error under --strict), so a
+# file comes before the files that call it: db.py before bookings.py, both before main.py.
 # app/logs.py and app/metrics.py are policy files (Module 10): the ratchet skips them, a person
 # fixes those two.
-app/bookings.py
 app/notifications.py
 app/db.py
+app/bookings.py
 app/main.py
 app/logs.py
 app/metrics.py
