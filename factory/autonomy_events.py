@@ -133,7 +133,7 @@ _ROLES = {"admin", "maintain", "write", "triage", "read", "none"}
 
 
 def _status(error):
-    """The text HTTP 403 for a failed `gh api` call that says so, else "error". Never the error text."""
+    """HTTP and three digits for a failed `gh api` call that says so, else "error". Never the text."""
     found = re.search(r"HTTP (\d{3})", str(error))
     return f"HTTP {found[1]}" if found else "error"
 
