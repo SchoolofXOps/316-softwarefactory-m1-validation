@@ -271,7 +271,7 @@
     {
       "workflow": "explore.yml",
       "job": "label",
-      "sha256": "225c0f274f5eff80ad1a19ed70987198d67ec222c5cd71cc560187d2316e807f",
+      "sha256": "0bdf183e4d9c467468504b59b5d29b8a15c0556802aec08b26010cb9f31ef660",
       "secrets": [],
       "write": [
         "issues"

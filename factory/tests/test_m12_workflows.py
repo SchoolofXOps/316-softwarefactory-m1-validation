@@ -216,3 +216,29 @@ def test_every_job_that_holds_a_secret_or_writes_is_a_reviewed_entry():
             perms = job.get("permissions") or {}
             if "write" in perms.values() or "secrets." in yaml.safe_dump(job):
                 assert (name, job_id) in reviewed, (name, job_id)
+
+
+def test_the_label_step_still_writes_needs_human_when_the_explore_job_left_nothing(tmp_path):
+    """Found live: a cancelled explore run uploads no result, and the folder does not exist."""
+    import shutil
+    import subprocess
+
+    script = next(
+        s for s in jobs("explore.yml")["label"]["steps"] if s.get("name") == "Label and comment"
+    )["run"]
+    work = tmp_path / "work"
+    shutil.copytree(ROOT / "factory", work / "factory", ignore=shutil.ignore_patterns("tests"))
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    log = tmp_path / "gh.log"
+    (bin_dir / "gh").write_text(f'#!/bin/sh\necho "$@" >> "{log}"\n')
+    (bin_dir / "gh").chmod(0o755)
+    env = {"PATH": f"{bin_dir}:{os.environ['PATH']}", "ISSUE": "97", "STOPPED": "false",
+           "STOP_TEXT": "", "RUN_URL": "u", "GITHUB_REPOSITORY": "o/r",
+           "GITHUB_STEP_SUMMARY": str(tmp_path / "summary")}  # fmt: skip
+    done = subprocess.run(["bash", "-e", "-c", script], cwd=work, env=env,
+                          capture_output=True, text=True, check=False)  # fmt: skip
+    assert done.returncode == 0, done.stderr[-500:]
+    calls = log.read_text()
+    assert "--add-label needs-human,explored" in calls
+    assert "factory:build" not in calls

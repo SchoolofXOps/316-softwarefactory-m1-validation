@@ -237,6 +237,8 @@ jobs:
             exit 0
           fi
           if [ ! -f .factory-run/result.json ]; then
+            # A cancelled or failed explore job uploads no result: that is needs-human.
+            mkdir -p .factory-run
             : > empty.txt
             python3 -I factory/explore_result.py parse --reply empty.txt --repo-root . --out .factory-run/result.json
           fi
@@ -244,7 +246,7 @@ jobs:
           for label in $labels; do
             gh label create "$label" --repo "$GITHUB_REPOSITORY" --force >/dev/null 2>&1 || true
           done
-          gh issue edit "$ISSUE" --repo "$GITHUB_REPOSITORY" --add-label "$(paste -sd, <<<"$labels")"
+          gh issue edit "$ISSUE" --repo "$GITHUB_REPOSITORY" --add-label "$(paste -sd, - <<<"$labels")"
           python3 -I factory/explore_result.py render --result .factory-run/result.json --run-url "$RUN_URL" > comment.md
           gh issue comment "$ISSUE" --repo "$GITHUB_REPOSITORY" --body-file comment.md
           echo "### Explore: $(head -1 <<<"$labels")" >> "$GITHUB_STEP_SUMMARY"
