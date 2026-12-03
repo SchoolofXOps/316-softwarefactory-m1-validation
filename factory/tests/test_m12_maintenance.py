@@ -408,11 +408,14 @@ def test_an_unusable_retro_reply_is_said_so(text):
 
 
 def test_the_pull_request_body_says_a_person_decides_and_that_merging_starts_nothing():
+    # Changed with the security fixes: the body no longer carries the agent's rationale or
+    # evidence (test_m12_secfix.py checks that none of it appears); it is fixed words and the
+    # numbers that were read.
     out = retro_gate.proposal(
         json.dumps({"changed": True, "rationale": "Say X.", "evidence": ["#3"]})
     )
     body = retro_gate.pr_body(out, read=[3, 4], run_url="https://example.invalid/r/1")
-    assert "Say X." in body and "#3" in body and "https://example.invalid/r/1" in body
+    assert "Say X." not in body and "#3" in body and "https://example.invalid/r/1" in body
     assert "a person" in body and "never merges" in body.lower()
     assert "starts no retro" in body
 
