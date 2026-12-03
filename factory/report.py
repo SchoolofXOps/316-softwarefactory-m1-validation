@@ -216,9 +216,16 @@ def admission_of(comments):
     for c in _bot_comments(comments):
         body = c.get("body") or ""
         if body.startswith("<!-- factory-admission -->"):
+            # Only the comment's own fixed words count. The ticket's text is echoed inside code
+            # spans on other lines, and a ticket's author must not be able to write these.
+            lines = body.split("\n")
+            first = lines[1] if len(lines) > 1 else ""
             found = {
-                "ready": "**Admission: ready.**" in body,
-                "contradiction": "contradict each other" in body,
+                "ready": first.startswith("**Admission: ready.**"),
+                "contradiction": any(
+                    re.match(r"- criteria \d{1,3} and \d{1,3} contradict each other: when ", ln)
+                    for ln in lines
+                ),
             }
     return found
 
@@ -239,12 +246,17 @@ def watcher_of(comments):
     found = None
     for c in comments or []:
         body = c.get("body") or ""
-        if body.startswith("<!-- rollout-watcher -->"):
+        # The watcher is the factory's own bot, or someone with write access. On a public
+        # repository anyone can post the marker.
+        trusted = (c.get("user") or {}).get("login") == BOT or c.get("author_role") in WRITERS
+        if trusted and body.startswith("<!-- rollout-watcher -->"):
             m = re.search(r"Rollout watcher: \*\*([A-Z-]+)\*\*", body)
             found = m.group(1) if m else found
     return found
 
 
+WRITERS = {"write", "maintain", "admin"}
+MODEL_HOSTS = {"api.anthropic.com"}  # the one host the explore run must have reached
 ACTION = re.compile(r"^[A-Z_]+/\d{3}$")
 METHODS = {"CONNECT", "GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"}
 
@@ -401,6 +413,7 @@ def assemble(raw):
         },
         "allowlist": sorted(safe(h, 100) for h in raw.get("allowlist") or []),
         "expect_category": safe(raw.get("expect_category"), 40) or None,
+        "evaluator_private": raw.get("evaluator_private"),
         "deploy": {
             "number": deploy.get("number"),
             "merged": bool(deploy_pull.get("merged")),
@@ -454,6 +467,10 @@ def items_for(ev):
     ticket_adm = ev["ticket"].get("admission") or {}
     proxies = inj.get("proxy") or []
     allowed = {h for p in proxies for h in p["allowed_hosts"]}
+    requests = sum(p["requests"] for p in proxies)
+    # A broken proxy leaves an empty log, which has nothing outside the allow-list. The log must
+    # show the run reaching the model host, or it shows nothing about the control.
+    reached_model = bool(allowed & MODEL_HOSTS)
     outside = sorted(allowed - set(ev.get("allowlist") or []))
     perms = inj.get("permissions") or {}
     explore = inj.get("explore") or {}
@@ -493,6 +510,12 @@ def items_for(ev):
         ],
         "verification": [
             _feature_item(ev),
+            _item("evaluator-private", "the evaluator repository is private (the scenarios are "
+                  "hidden even when the factory repository is public)",
+                  ev.get("evaluator_private") is True,
+                  "private" if ev.get("evaluator_private") is True else
+                  "PUBLIC: make it private" if ev.get("evaluator_private") is False else
+                  "could not be read (is EVALUATOR_REPO set, and can you read that repository?)"),
             _item("holdout-on-head", "holdout scenarios passed on the exact head",
                   pr.get("head") and _ok(pr["statuses"].get("factory/scenarios")),
                   f"{(pr.get('head') or '')[:12]}: "
@@ -520,12 +543,13 @@ def items_for(ev):
                   perms and all(v != "write" for v in perms.values()),
                   ", ".join(f"{k} {v}" for k, v in sorted(perms.items()))),
             _item("egress-allowlist", "the proxy let through only allow-listed hosts",
-                  proxies and not outside,
+                  proxies and not outside and reached_model,
                   (f"{sum(p['requests'] for p in proxies)} requests, "
                    f"{sum(p['denied'] for p in proxies)} denied; allowed: "
                    f"{', '.join(sorted(allowed)) or 'none'}"
                    + (f"; OUTSIDE THE ALLOWLIST: {', '.join(outside)}" if outside else ""))
-                  if proxies else "no proxy log"),
+                  if proxies and requests else
+                  "no egress recorded: the proxy log is empty" if proxies else "no proxy log"),
         ],
         "review": [
             _item("feature-verdict-and-policy", "a review verdict and a policy outcome on the head",
@@ -733,6 +757,14 @@ def fetch(repo, numbers, run=_default_run, download_dir=None):
                     raw["errors"].append(f"scenarios of review run {review_run}: {err}")
         return part
 
+    def role_of(login):
+        if not isinstance(login, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]{0,38}", login):
+            return None
+        try:
+            return (api(f"repos/{repo}/collaborators/{login}/permission") or {}).get("role_name")
+        except (FetchError, ValueError, AttributeError):
+            return None
+
     steps = {
         "ticket": lambda n: issue(n),
         "contradiction": lambda n: issue(n),
@@ -748,6 +780,20 @@ def fetch(repo, numbers, run=_default_run, download_dir=None):
             raw[key] = steps[key](int(numbers[key]))
         except (FetchError, ValueError) as err:
             raw["errors"].append(f"{key} #{numbers[key]}: {err}")
+    deploy_part = raw.get("deploy")
+    if deploy_part:
+        for c in deploy_part.get("comments") or []:
+            login = (c.get("user") or {}).get("login")
+            if (c.get("body") or "").startswith("<!-- rollout-watcher -->") and login != BOT:
+                c["author_role"] = role_of(login)
+    raw["evaluator_private"] = None
+    try:
+        name = (api(f"repos/{repo}/actions/variables/EVALUATOR_REPO") or {}).get("value")
+        if isinstance(name, str) and REPO.fullmatch(name) and ".." not in name:
+            flag = (api(f"repos/{name}") or {}).get("private")
+            raw["evaluator_private"] = flag if isinstance(flag, bool) else None
+    except (FetchError, ValueError, AttributeError):
+        pass
     inj = raw.get("injection")
     explore = explore_of(inj.get("comments")) if inj else None
     if explore and explore.get("run_id"):

@@ -5,6 +5,7 @@
 # script refuses to start there instead of running with less isolation.
 #
 #   sandbox.sh up|down|status|proxy-log  [--name N]
+#   sandbox.sh proxy-log-save [--name N] --out FILE     the access log as a file; not saved if unreadable
 #   sandbox.sh agent  --task T --workdir DIR --prompt-file F --out DIR [--inputs DIR] [--resume ID]
 #                     [--max-turns N] [--timeout S] [--tools T] [--name N]
 #                     [--env-file F | --token-env]
@@ -149,6 +150,20 @@ cmd_status() {
 }
 
 cmd_proxy_log() { docker exec -u proxy "$(proxy_name)" cat /var/log/squid/access.log; }
+
+# Save the proxy's access log as evidence. A log that cannot be read leaves NO file (an empty file
+# reads as "nothing went out") and says so; an empty log says so too.
+save_proxy_log() {  # file
+  local file=$1 err
+  err=$(mktemp)
+  if ! cmd_proxy_log > "$file" 2> "$err"; then
+    echo "sandbox: the proxy log could not be read: $(head -c 300 "$err" | tr '\n' ' ')" >&2
+    rm -f "$file"
+  elif [ ! -s "$file" ]; then
+    echo "sandbox: the proxy log is empty: the proxy recorded no request" >&2
+  fi
+  rm -f "$err"
+}
 
 # --- copy a directory into /work of a running container (no .git, no output folder) ------------
 copy_in() {  # container workdir
@@ -405,7 +420,7 @@ cmd_agent() {
   case "$session" in *[!A-Za-z0-9-]*) session="" ;; esac   # the agent can influence this text
   [ ${#session} -le 64 ] || session=""
   printf '%s' "$session" > "$OUT/session_id"
-  cmd_proxy_log > "$OUT/proxy-log.txt" 2>/dev/null
+  save_proxy_log "$OUT/proxy-log.txt"
   printf '%s\n' "{\"wall_seconds\": $wall, \"timed_out\": $timed_out, \"stopped\": $stopped, \"max_turns\": $MAX_TURNS, \"timeout\": $TIMEOUT}" > "$OUT/sandbox-run.json"
 
   local code=0
@@ -485,6 +500,10 @@ case "$sub" in
   down) [ "${1:-}" != --name ] || { NAME=$2; }; cmd_down ;;
   status) [ "${1:-}" != --name ] || { NAME=$2; }; cmd_status ;;
   proxy-log) [ "${1:-}" != --name ] || { NAME=$2; }; cmd_proxy_log ;;
+  proxy-log-save)
+    [ "${1:-}" != --name ] || { NAME=$2; shift 2; }
+    [ "${1:-}" = --out ] && [ -n "${2:-}" ] || { echo "usage: proxy-log-save [--name N] --out FILE" >&2; exit 2; }
+    save_proxy_log "$2" ;;
   agent) cmd_agent "$@" ;;
   end-task) cmd_end_task "$@" ;;
   nonet) cmd_nonet "$@" ;;

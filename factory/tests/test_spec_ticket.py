@@ -210,7 +210,7 @@ def test_every_section_the_form_has_no_field_for_still_reaches_the_ticket():
     assert check_ticket(body)["admit"] is True
 
 
-# --- Module 14 security review M3: a line is never dropped without a word ---------------------------
+# --- Module 14 security review M3: a line is never dropped without a word ---------------
 
 ROUTE = "- DELETE /api/workshops/{workshop_id}/bookings answers 200 with <booking, promoted>."  # noqa: E501
 
