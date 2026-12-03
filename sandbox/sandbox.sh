@@ -192,7 +192,7 @@ parse_common() {  # sets WORKDIR PROMPT OUT RESUME MAX_TURNS TIMEOUT TOOLS ENVMO
 # --allowedTools only auto-approves; --tools decides which built-in tools exist at all.
 # Fails (prints nothing) for an empty list, an empty item or a name with any unusual character.
 tool_names() {
-  local stripped item names=() out="" n
+  local stripped item names=() out=""
   case "$1" in *$'\n'*) return 1 ;; esac
   stripped=$(printf '%s' "$1" | sed 's/([^)]*)//g')
   IFS=, read -ra names <<<"$stripped"
