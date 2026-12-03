@@ -250,15 +250,15 @@
     {
       "workflow": "explore.yml",
       "job": "gate",
-      "sha256": "11cdec3cfb31c15962541f16116162ce41cb416176f1a1acaf9119c221b0a53e",
+      "sha256": "4aec63aebc99ea5b5ae970d854fb26dbba1290305df33d48035e667cf2daa513",
       "secrets": [],
       "write": [],
-      "reason": "Holds nothing and writes nothing, but it is the control: it decides which tickets an agent may read (explore_result.py gate: a ticket source, not source:factory, not explored, an author with write access) and runs the kill switch before any image is built. Reads the ticket and the author's permission with a read-only token."
+      "reason": "Holds nothing and writes nothing, but it is the control: it decides which tickets an agent may read (explore_result.py gate: a ticket source, not source:factory, not explored, an author with write access) and runs the kill switch before any image is built. Reads the ticket and the author's permission with a read-only token. Security fixes: it also caps explore runs that reach the model at FACTORY_EXPLORE_PER_DAY in 24 hours, counted from this workflow's own run history with a read-only actions token. An error reading the history fails the job, so an unknown count never passes. Over the cap the ticket is not explored."
     },
     {
       "workflow": "explore.yml",
       "job": "explore",
-      "sha256": "330c39faac2c859cf3b492e719f5dcb080a5d2b273518bc58b476d4461fa8ca4",
+      "sha256": "fd7fd52600ced2611220f95b3b66d748c2255cd98b7e2d85d0f69de37435f0c2",
       "secrets": [
         "CLAUDE_CODE_OAUTH_TOKEN"
       ],
@@ -266,30 +266,30 @@
       "secret_steps": [
         "agent0"
       ],
-      "reason": "Module 12. The agent reads one ticket and the code in the Module 9 sandbox, with the credential inside the container in the one agent step, as in the implementer's build job. The token is read-only. Its copy of the code and the patch are deleted on the runner, never applied, committed or uploaded. Only the final answer is taken from the execution file and parsed by trusted code into fixed fields; that result, the ledger and the telemetry leave only through the outbox scan. Same stop controls and telemetry as the implementer. No new secret and no new permission."
+      "reason": "Module 12. The agent reads one ticket and the code in the Module 9 sandbox, with the credential inside the container in the one agent step, as in the implementer's build job. The token is read-only. Its copy of the code and the patch are deleted on the runner, never applied, committed or uploaded. Only the final answer is taken from the execution file and parsed by trusted code into fixed fields; that result, the ledger and the telemetry leave only through the outbox scan. Same stop controls and telemetry as the implementer. No new secret and no new permission. Security fixes: the ticket file is written by trusted code (explore_result.py ticket): only comments from the repository's own people (OWNER, MEMBER, COLLABORATOR, the Actions bot) are passed on, fenced as untrusted text; the others are counted and left out. The agent's own sentences leave only in the scanned artifact. The agent can still read its own credential here, as in every agent job."
     },
     {
       "workflow": "explore.yml",
       "job": "label",
-      "sha256": "0bdf183e4d9c467468504b59b5d29b8a15c0556802aec08b26010cb9f31ef660",
+      "sha256": "2604e5e101a46c1060350561fa484f2e1fb6430920bca6f2f839a32a8eda86c5",
       "secrets": [],
       "write": [
         "issues"
       ],
-      "reason": "Module 12. Adds one label from a fixed set (easy, needs-human, not-a-bug) plus explored, and one comment, with the default branch's explore_result.py from a result that already passed the outbox scan. Never adds factory:build. Runs no agent and no candidate code. Labels and comments written with this token start no workflow."
+      "reason": "Module 12. Adds one label from a fixed set (easy, needs-human, not-a-bug) plus explored, and one comment, with the default branch's explore_result.py from a result that already passed the outbox scan. Never adds factory:build. Runs no agent and no candidate code. Labels and comments written with this token start no workflow. Security fixes: the comment is built from fixed words, the label, a reason from a fixed list and file:line references that exist in the repository, never from a sentence the agent wrote. Over the daily cap it adds needs-human and a fixed comment, with no model run."
     },
     {
       "workflow": "ratchet.yml",
       "job": "pick",
-      "sha256": "8410927e4e2a45fd974a7fec1c56199014c59e2877c62e461bdc39d3acaeb3a0",
+      "sha256": "9747de21a8e02c2a8c2a610143ce66ad3b74fa8c17c6292cac91826b92f8ef75",
       "secrets": [],
       "write": [],
-      "reason": "Holds nothing and writes nothing, but it is the control: it picks the one file (typecheck.py next skips policy files), refuses while a ratchet pull request is open, and runs the kill switch before any image is built."
+      "reason": "Holds nothing and writes nothing, but it is the control: it picks the one file (typecheck.py next skips policy files), refuses while a ratchet pull request is open, and runs the kill switch before any image is built. Security fixes: reads this workflow's run history (actions: read) and skips a file that failed three times; counts only a ratchet pull request that this repository's bot opened (a fork's branch name does not count). An error reading history fails the job."
     },
     {
       "workflow": "ratchet.yml",
       "job": "build",
-      "sha256": "95b23b9dc9d04705bdf7ca4ae0dec84b37699329f801ddd888ca01913a4e54fa",
+      "sha256": "17a640c5e1685352ec3029edd26342c4bbd598e681bf117855160cfcf23bb0fa",
       "secrets": [
         "CLAUDE_CODE_OAUTH_TOKEN"
       ],
@@ -297,32 +297,32 @@
       "secret_steps": [
         "agent0"
       ],
-      "reason": "Module 12. Same shape as the implementer's build job with one agent step: sandbox, trusted copy outside the workspace, the patch judged by changed_paths.py --only (exactly the one file, edited in place, bounded size) before it is applied, the list edited by trusted code and checked to shrink only, every standing gate (strict types included) on a clean export with no network or credential, outbox scan. The agent can read its own credential here too. No new secret and no new permission."
+      "reason": "Module 12. Same shape as the implementer's build job with one agent step: sandbox, trusted copy outside the workspace, the patch judged by changed_paths.py --only (exactly the one file, edited in place, bounded size) before it is applied, the list edited by trusted code and checked to shrink only, every standing gate (strict types included) on a clean export with no network or credential, outbox scan. The agent can read its own credential here too. No new secret and no new permission. Security fixes: the job is named for its file so the history can say which file failed."
     },
     {
       "workflow": "ratchet.yml",
       "job": "publish",
-      "sha256": "5333e67a128992aae3f5c670fed625d62fb59150f5008cd7106b73f11204e707",
+      "sha256": "2d0318a8ef28daa9413c3e00ed6eeff07ba3875fabc3255c180cbd7b98725a3f",
       "secrets": [],
       "write": [
         "contents",
         "issues",
         "pull-requests"
       ],
-      "reason": "Module 12. Pushes one new branch factory/ratchet-<file> (never a force push) and opens one draft pull request labelled factory:ratchet and factory:no-chain. Scripts from the trusted checkout; the patch is judged again (that file and the list only, the list losing exactly that name, the tree the build job checked) before it is applied to a separate checkout where nothing is run. issues: write only creates the two labels. Dispatches nothing."
+      "reason": "Module 12. Pushes one new branch factory/ratchet-<file> (never a force push) and opens one draft pull request labelled factory:ratchet and factory:no-chain. Scripts from the trusted checkout; the patch is judged again (that file and the list only, the list losing exactly that name, the tree the build job checked) before it is applied to a separate checkout where nothing is run. issues: write only creates the two labels. Dispatches nothing. Security fixes: the pull request description is a template with each gate's name and exit code, not lines of the gates' output."
     },
     {
       "workflow": "retro.yml",
       "job": "gate",
-      "sha256": "9085e999f3056cfe3737e3c51be2c0a062bb26894556e843852508ecd80e7ec7",
+      "sha256": "6130704a1ca363531d4b3fa605c31cc84d517e52eb47c3e00f7479ff0a19bee7",
       "secrets": [],
       "write": [],
-      "reason": "Holds nothing and writes nothing, but it is the control: the throttle (FACTORY_RETRO_EVERY), the rule that a maintenance pull request starts no retro, one proposal at a time (retro_gate.py), and the kill switch, all before any image is built."
+      "reason": "Holds nothing and writes nothing, but it is the control: the throttle (FACTORY_RETRO_EVERY), the rule that a maintenance pull request starts no retro, one proposal at a time (retro_gate.py), and the kill switch, all before any image is built. Security fixes: only a proposal pull request from this repository's bot counts (not a fork's branch name); the count restarts after any earlier run whose agent step started, whatever the job's result; an error reading the run history fails the job instead of reading as no earlier run."
     },
     {
       "workflow": "retro.yml",
       "job": "build",
-      "sha256": "cb24f6c5d8e41b7564f1e1689be2d8a8aa41a135949559af6e067e413842f9fe",
+      "sha256": "d96257f19745f01483a679531febcfdeac549822ebf120f07df91126210ae677",
       "secrets": [
         "CLAUDE_CODE_OAUTH_TOKEN"
       ],
@@ -330,19 +330,19 @@
       "secret_steps": [
         "agent0"
       ],
-      "reason": "Module 12. The agent reads merged pull requests as data and may edit AGENTS.md only, in the Module 9 sandbox with the credential in the one agent step. The patch is judged by changed_paths.py --only AGENTS.md with a line limit before it is applied; its reply is parsed by trusted code. Read-only token. Everything leaves only through the outbox scan. Same stop controls and telemetry as the implementer. No new secret and no new permission."
+      "reason": "Module 12. The agent reads merged pull requests as data and may edit AGENTS.md only, in the Module 9 sandbox with the credential in the one agent step. The patch is judged by changed_paths.py --only AGENTS.md with a line limit before it is applied; its reply is parsed by trusted code. Read-only token. Everything leaves only through the outbox scan. Same stop controls and telemetry as the implementer. No new secret and no new permission. Security fixes: the merged pull requests are written by trusted code that leaves out descriptions, comments and reviews from accounts outside the repository and fences the rest as untrusted text; the text the agent adds to AGENTS.md is refused if it holds a link, an image, an @mention or a long encoded run (a short payload in plain prose is a known limit, written in the lab README)."
     },
     {
       "workflow": "retro.yml",
       "job": "publish",
-      "sha256": "712109f8320d3cae9bc315270141ad0806709d3fa48f452212f0e5c84f7ba3a5",
+      "sha256": "e2fe48c5a4e7e00a4654d8bc260756204798baa948b53a48e108f6d0bb2dd95b",
       "secrets": [],
       "write": [
         "contents",
         "issues",
         "pull-requests"
       ],
-      "reason": "Module 12. Pushes one new branch factory/retro-<number> (never a force push) and opens one draft pull request labelled factory:retro and factory:no-chain, with a description written by retro_gate.py pr-body from a scanned proposal. The patch is judged again (AGENTS.md only, the line limit, the tree the build job made) before it is applied to a separate checkout where nothing is run. issues: write only creates the two labels. Dispatches nothing; never merges."
+      "reason": "Module 12. Pushes one new branch factory/retro-<number> (never a force push) and opens one draft pull request labelled factory:retro and factory:no-chain with a description written by retro_gate.py pr-body from fixed words. The patch is judged again (AGENTS.md only, the line limit, the tree the build job made) before it is applied to a separate checkout where nothing is run. issues: write only creates the two labels. Dispatches nothing; never merges. Security fixes: the description is fixed words and the numbers that were read, with none of the agent's sentences (they stay in the scanned artifact); the text check runs again on the patch that crossed the job boundary. The pull request is a draft. A short payload in plain prose inside the 15 lines is a known limit, written in the lab README."
     }
   ]
 }

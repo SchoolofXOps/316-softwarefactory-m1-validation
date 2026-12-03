@@ -5,8 +5,9 @@ name: ratchet
 # not pass yet are on factory/strict-exceptions.txt. Each run:
 #
 #   pick     the next file on the list that an unattended run may change (typecheck.py next skips
-#            policy files such as app/logs.py), unless a ratchet pull request is still open. Then
-#            the kill switch (Module 11).
+#            policy files such as app/logs.py, and a file that failed three times in the last
+#            twenty runs: a person looks at that one), unless a ratchet pull request of this
+#            repository is still open. Then the kill switch (Module 11).
 #   build    the agent fixes that ONE file in the Module 9 sandbox, with the same stop controls and
 #            telemetry as the implementer. Trusted code then judges the patch (changed_paths.py
 #            --only: that file, edited in place, nothing else), takes the file off the list itself,
@@ -47,6 +48,7 @@ jobs:
     permissions:
       contents: read
       pull-requests: read # is a ratchet pull request still open?
+      actions: read # this workflow's earlier runs (a file that keeps failing)
     outputs:
       file: ${{ steps.next.outputs.file }}
       busy: ${{ steps.next.outputs.busy }}
@@ -61,14 +63,29 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          set -eu
-          python3 -I factory/typecheck.py next > next.json
+          set -euo pipefail
+          # The last twenty finished runs: which file each tried, and whether it opened a pull
+          # request. A file that failed three times is skipped, so one stuck file cannot spend a
+          # model run every day for ever. An error reading the history stops this job.
+          ids=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ratchet.yml/runs?status=completed&per_page=20" --jq '.workflow_runs[].id')
+          : > history.ndjson
+          for id in $ids; do
+            [ "$id" = "$GITHUB_RUN_ID" ] && continue
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs?per_page=100" --jq '[.jobs[] | {name, conclusion}]' >> history.ndjson
+          done
+          python3 -I factory/typecheck.py next --history history.ndjson --limit 3 > next.json
           cat next.json
           file=$(jq -r '.file // ""' next.json)
           case "$file" in ''|app/*.py) ;; *) echo "::error::unexpected name on the list"; exit 1 ;; esac
           case "$file" in *[!A-Za-z0-9_./]*|*..*) echo "::error::unexpected name on the list"; exit 1 ;; esac
-          open=$(gh pr list --repo "$GITHUB_REPOSITORY" --state open --json headRefName \
-            --jq '[.[] | select(.headRefName | startswith("factory/ratchet-"))] | length')
+          if [ "$(jq '.stuck | length' next.json)" != "0" ]; then
+            echo "::warning title=Ratchet skipped a file::$(jq -r '.stuck | join(", ")' next.json) failed three times: a person should look at it"
+          fi
+          # Only a pull request that this repository's bot opened counts. A pull request from a
+          # fork reports the fork's branch name, which anyone can choose.
+          gh api "repos/$GITHUB_REPOSITORY/pulls?state=open&per_page=100" > pulls.json
+          open=$(python3 -I factory/retro_gate.py own-pulls --pulls-json pulls.json --repo "$GITHUB_REPOSITORY" \
+            --prefix factory/ratchet- | jq -r .open)
           busy=$([ "$open" != "0" ] && echo true || echo false)
           {
             echo "file=$file"
@@ -77,6 +94,7 @@ jobs:
           {
             echo "### Ratchet: ${file:-nothing left that a run may change}"
             echo "$(jq -r .remaining next.json) file(s) on the list. Open ratchet pull requests: $open."
+            echo "Skipped after repeated failures: $(jq -r '.stuck | join(", ")' next.json)"
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Kill switch
@@ -89,6 +107,7 @@ jobs:
 
   # ---------------------------------------------------------------------------------------------
   build:
+    name: build ${{ needs.pick.outputs.file }}
     needs: pick
     if: needs.pick.outputs.file != '' && needs.pick.outputs.busy == 'false' && needs.pick.outputs.stopped == 'false'
     runs-on: ubuntu-latest
@@ -329,9 +348,9 @@ jobs:
             echo
             echo "A person reviews and merges it. The factory never merges, dispatches no review for it, and does not rework it. Run: $RUN_URL"
             echo
-            echo '```text'
-            tail -n 12 .factory-run/gates-0.txt 2>/dev/null || true
-            echo '```'
+            echo "Gates, by name and exit code:"
+            echo
+            jq -r '.gates[]? | select((.name | type) == "string" and (.name | test("^[a-z][a-z ]{0,30}$")) and (.exit_code | type) == "number") | "- \(.name): exit \(.exit_code)"' .factory-run/gates-0.json 2>/dev/null || true
           } > body.md
           url=$(gh pr create --repo "$GITHUB_REPOSITORY" --draft --base "$BASE" --head "$BRANCH" \
             --title "Ratchet: $FILE passes mypy --strict" --body-file body.md \

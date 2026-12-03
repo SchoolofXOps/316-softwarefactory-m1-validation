@@ -5,15 +5,21 @@ name: explore
 #
 #   gate     may this ticket be explored? Open, from a ticket source, not about the factory's own
 #            runs (source:factory), not explored already, filed by someone with write access
-#            (factory/explore_result.py gate). Then the kill switch (Module 11).
+#            (factory/explore_result.py gate). Then a daily cap: at most FACTORY_EXPLORE_PER_DAY
+#            explore runs that reached the model in the last 24 hours, counted from this
+#            workflow's own earlier runs. Over the cap the ticket gets `needs-human` and no model
+#            runs. Then the kill switch (Module 11).
 #   explore  the agent reads the code in the Module 9 sandbox and checks the ticket's claim. It may
 #            write a throw-away test and run it; its copy of the code, and the patch, are thrown
 #            away. It answers with ONE JSON object. The job's token is read-only. The same stop
 #            controls and telemetry as the implementer's agent steps.
 #   label    a trusted step reads that answer (explore_result.py parse), and adds exactly one of
-#            easy, needs-human, not-a-bug, plus `explored`, and one comment with the evidence.
-#            The agent never writes a label. Nothing here adds `factory:build`: whether to build is
-#            a person's decision.
+#            easy, needs-human, not-a-bug, plus `explored`, and one comment built from fixed words,
+#            the label, a reason from a fixed list and file:line references that were checked
+#            against the repository. No sentence the agent wrote is posted: the ticket can be
+#            written by anyone, so the comment must not be a way to publish text. The agent's own
+#            notes stay in this run's artifact (scanned, 7 days). The agent never writes a label.
+#            Nothing here adds `factory:build`: whether to build is a person's decision.
 #
 # Why this starts no other run: labels and comments written with the job's own GITHUB_TOKEN start
 # no workflow (docs.github.com, "Triggering a workflow from a workflow"), and this file listens to
@@ -47,8 +53,10 @@ jobs:
     permissions:
       contents: read # the default branch's scripts
       issues: read # the ticket, live; the author's permission
+      actions: read # this workflow's earlier runs (the daily cap)
     outputs:
       go: ${{ steps.decide.outputs.go }}
+      capped: ${{ steps.decide.outputs.capped }}
       issue: ${{ steps.decide.outputs.issue }}
       stopped: ${{ steps.controls.outputs.stopped }}
       stop_text: ${{ steps.controls.outputs.text }}
@@ -63,16 +71,30 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           ISSUE: ${{ github.event.issue.number || inputs.issue }}
+          # Time-bound value, real value 10: explore runs that reached the model in 24 hours.
+          PER_DAY: ${{ vars.FACTORY_EXPLORE_PER_DAY || '10' }}
         run: |
-          set -eu
+          set -euo pipefail
           case "$ISSUE" in ''|*[!0-9]*) echo "::error::not a ticket number"; exit 1 ;; esac
+          case "$PER_DAY" in ''|*[!0-9]*) echo "::error::FACTORY_EXPLORE_PER_DAY is not a number"; exit 1 ;; esac
           gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE" > issue.json
           author=$(jq -r .user.login issue.json)
           role=$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$author/permission" --jq .role_name 2>/dev/null || true)
-          python3 -I factory/explore_result.py gate --issue-json issue.json --role "$role" > gate.json
+          # The explore runs of the last 24 hours that reached the model. An error reading the run
+          # history stops this job (set -e): an unknown count is not a count below the cap.
+          since=$(python3 -c 'import datetime as d; print((d.datetime.now(d.timezone.utc) - d.timedelta(hours=24)).strftime("%Y-%m-%dT%H:%M:%SZ"))')
+          ids=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/explore.yml/runs?created=%3E%3D$since&per_page=100" --jq '.workflow_runs[].id')
+          : > jobs.ndjson
+          for id in $ids; do
+            [ "$id" = "$GITHUB_RUN_ID" ] && continue
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs?per_page=100" --jq '[.jobs[] | {name, conclusion, started_at}]' >> jobs.ndjson
+          done
+          python3 -I factory/explore_result.py gate --issue-json issue.json --role "$role" \
+            --jobs-ndjson jobs.ndjson --per-day "$PER_DAY" > gate.json
           cat gate.json
           {
             echo "go=$(jq -r .go gate.json)"
+            echo "capped=$(jq -r '.capped // false' gate.json)"
             echo "issue=$ISSUE"
           } >> "$GITHUB_OUTPUT"
           echo "### Explore gate: $(jq -r '.reason' gate.json)" >> "$GITHUB_STEP_SUMMARY"
@@ -122,7 +144,10 @@ jobs:
       - name: Build the agent image
         run: docker build -q -f "$RUNNER_TEMP/trusted/factory/agent.Dockerfile" -t factory-agent "$RUNNER_TEMP/trusted"
 
-      # The ticket and its comments (the monitor's repeats) become a file the agent reads as data.
+      # The ticket and the comments of the repository's own people become a file the agent reads as
+      # data. Anyone with an account can comment on a public ticket, so the filter is trusted code
+      # (explore_result.py ticket): comments from other accounts are counted, not passed on, and
+      # everything that is passed on is fenced and marked as untrusted text.
       - name: Write the ticket to a file
         env:
           GH_TOKEN: ${{ github.token }}
@@ -130,10 +155,9 @@ jobs:
           set -eu
           gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE" > "$RUNNER_TEMP/run/issue.json"
           gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE/comments?per_page=50" > "$RUNNER_TEMP/run/comments.json"
-          {
-            printf '# %s\n\n%s\n' "$(jq -r .title "$RUNNER_TEMP/run/issue.json")" "$(jq -r '.body // ""' "$RUNNER_TEMP/run/issue.json")"
-            jq -r '.[] | "\n## Comment\n\n" + (.body // "")' "$RUNNER_TEMP/run/comments.json"
-          } | head -c 30000 > "$RUNNER_TEMP/inputs/ticket.md"
+          python3 -I "$RUNNER_TEMP/trusted/factory/explore_result.py" ticket \
+            --issue-json "$RUNNER_TEMP/run/issue.json" --comments-json "$RUNNER_TEMP/run/comments.json" \
+            --out "$RUNNER_TEMP/inputs/ticket.md"
           rm -f "$RUNNER_TEMP/run/issue.json" "$RUNNER_TEMP/run/comments.json"
 
       - name: Agent
@@ -204,7 +228,7 @@ jobs:
   # The trusted step that writes to the ticket. No agent. Scripts from the default branch.
   label:
     needs: [gate, explore]
-    if: always() && needs.gate.outputs.go == 'true'
+    if: always() && (needs.gate.outputs.go == 'true' || needs.gate.outputs.capped == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -214,6 +238,8 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       ISSUE: ${{ needs.gate.outputs.issue }}
       STOPPED: ${{ needs.gate.outputs.stopped }}
+      CAPPED: ${{ needs.gate.outputs.capped }}
+      PER_DAY: ${{ vars.FACTORY_EXPLORE_PER_DAY || '10' }}
       STOP_TEXT: ${{ needs.gate.outputs.stop_text }}
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
     steps:
@@ -236,6 +262,15 @@ jobs:
             gh issue comment "$ISSUE" --repo "$GITHUB_REPOSITORY" --body-file comment.md
             exit 0
           fi
+          if [ "${CAPPED:-}" = "true" ]; then
+            # The day's explore runs are used: no model ran. A person reads the ticket.
+            gh label create needs-human --repo "$GITHUB_REPOSITORY" --force >/dev/null 2>&1 || true
+            gh issue edit "$ISSUE" --repo "$GITHUB_REPOSITORY" --add-label "$(python3 -I factory/explore_result.py labels --capped)"
+            python3 -I factory/explore_result.py render --capped --per-day "$PER_DAY" --run-url "$RUN_URL" > comment.md
+            gh issue comment "$ISSUE" --repo "$GITHUB_REPOSITORY" --body-file comment.md
+            echo "### Explore: capped (needs-human, no model run)" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           if [ ! -f .factory-run/result.json ]; then
             # A cancelled or failed explore job uploads no result: that is needs-human.
             mkdir -p .factory-run
@@ -247,6 +282,6 @@ jobs:
             gh label create "$label" --repo "$GITHUB_REPOSITORY" --force >/dev/null 2>&1 || true
           done
           gh issue edit "$ISSUE" --repo "$GITHUB_REPOSITORY" --add-label "$(paste -sd, - <<<"$labels")"
-          python3 -I factory/explore_result.py render --result .factory-run/result.json --run-url "$RUN_URL" > comment.md
+          python3 -I factory/explore_result.py render --result .factory-run/result.json --run-url "$RUN_URL" --repo-root . > comment.md
           gh issue comment "$ISSUE" --repo "$GITHUB_REPOSITORY" --body-file comment.md
           echo "### Explore: $(head -1 <<<"$labels")" >> "$GITHUB_STEP_SUMMARY"
