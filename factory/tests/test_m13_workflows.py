@@ -205,7 +205,7 @@ def test_a_promotion_names_the_person_who_asked_for_it_as_the_approver():
     assert env.get("ACTOR") == "${{ github.actor }}"
 
 
-# --- parameters and review -------------------------------------------------------------------------
+# --- parameters and review ---------------------------------------------------------------------
 
 
 @pytest.mark.parametrize(
@@ -215,8 +215,9 @@ def test_a_promotion_names_the_person_who_asked_for_it_as_the_approver():
         ("autonomy.yml", "FACTORY_DEMOTION_WINDOW", "7d"),
     ],
 )
-def test_every_time_bound_value_is_a_variable_with_the_real_value_as_default(name, variable,
-                                                                               default):  # fmt: skip
+def test_every_time_bound_value_is_a_variable_with_the_real_value_as_default(
+    name, variable, default
+):
     assert f"${{{{ vars.{variable} || '{default}' }}}}" in text(name)
 
 
@@ -229,3 +230,8 @@ def test_every_job_that_writes_is_a_reviewed_entry():
         for job_id, job in jobs(name).items():
             if writes(job):
                 assert (name, job_id) in reviewed, (name, job_id)
+
+
+def test_dependency_pull_requests_are_marked_so_the_retro_neither_runs_for_nor_counts_them():
+    body = runs(jobs("dependency-update.yml")["open"])
+    assert "--label factory:no-chain" in body

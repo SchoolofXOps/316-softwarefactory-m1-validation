@@ -347,14 +347,14 @@
     {
       "workflow": "dependency-update.yml",
       "job": "open",
-      "sha256": "fb4a1ed800fe98742c8f365eb53bfbea5afff6b5f5f6dfa9fa73b669c5007f80",
+      "sha256": "b469756cc70b8a4caf89596200240f4ca85e9fbe42deadf2420e3aa512592a44",
       "secrets": [],
       "write": [
         "contents",
         "issues",
         "pull-requests"
       ],
-      "reason": "Module 13. Takes the new uv.lock that the read-only make job produced, commits it on a new branch deps/<package>-<version>, recognises that commit again with the default branch's dep_update.py (exactly one existing package to that version, or the step fails), pushes the branch (never a force push) and opens one pull request labelled class:dependency-update. It runs no package code: no uv, no install, no tests. issues: write only creates the label. Dispatches nothing; a pull request opened with this token starts no workflow."
+      "reason": "Module 13. Takes the new uv.lock that the read-only make job produced, commits it on a new branch deps/<package>-<version>, recognises that commit again with the default branch's dep_update.py (exactly one existing package to that version, or the step fails), pushes the branch (never a force push) and opens one pull request labelled class:dependency-update and factory:no-chain (the retro skips it). It runs no package code: no uv, no install, no tests. issues: write only creates the two labels. Dispatches nothing; a pull request opened with this token starts no workflow."
     },
     {
       "workflow": "dependency-update.yml",

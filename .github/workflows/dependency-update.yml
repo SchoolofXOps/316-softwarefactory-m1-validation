@@ -9,7 +9,8 @@ name: dependency-update
 #            that the result is a dependency update (factory/dep_update.py). Read-only token.
 #   open     checks the new lock file again, commits it on deps/NAME-VERSION, pushes the branch and
 #            opens the pull request. This is the class's "known source": the Actions bot, from this
-#            repository, on a branch named for the change. Runs no package code.
+#            repository, on a branch named for the change. Runs no package code. The pull request
+#            is labelled factory:no-chain, so the retro (Module 12) neither runs for it nor counts it.
 #   check    read-only. Recognises the change again from git (exactly uv.lock, one existing
 #            package, a newer plain release, the same dependencies, files from the index with
 #            sha256 and a wheel), runs the policy checks with the default branch's code, then
@@ -165,7 +166,9 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -eu
-          gh label create class:dependency-update --repo "$GITHUB_REPOSITORY" --force >/dev/null 2>&1 || true
+          for label in class:dependency-update factory:no-chain; do
+            gh label create "$label" --repo "$GITHUB_REPOSITORY" --force >/dev/null 2>&1 || true
+          done
           from=$(jq -r .from .factory-run/recheck.json)
           tier=$(jq -r .tier .factory-run/recheck.json)
           {
@@ -177,7 +180,7 @@ jobs:
           } > body.md
           url=$(gh pr create --repo "$GITHUB_REPOSITORY" --base "$BASE" --head "$BRANCH" \
             --title "Update $PACKAGE from $from to $VERSION" --body-file body.md \
-            --label class:dependency-update)
+            --label class:dependency-update --label factory:no-chain)
           echo "pr=${url##*/}" >> "$GITHUB_OUTPUT"
           echo "### Dependency pull request: $url" >> "$GITHUB_STEP_SUMMARY"
 
