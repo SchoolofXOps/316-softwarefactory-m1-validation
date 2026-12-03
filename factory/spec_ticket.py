@@ -4,8 +4,8 @@
 A spec written from specs/TEMPLATE.md has "## " headings and keeps "Files that may change" as a
 line under Constraints. The ticket form prints every field as "### Label". This script maps one to
 the other, so the ticket admission reads says exactly what the reviewed spec says, and nothing is
-retyped by hand. Lines that are still template placeholders ("<...>") are left out, so an unfilled
-section reaches admission empty and is named as missing.
+retyped by hand. A line that still holds a template placeholder ("<...>" outside `code`) is left
+out, so an unfilled section reaches admission empty and is named as missing.
 
 Usage:
   spec_ticket.py render --spec specs/NAME.md [--out body.md] [--title-out title.txt]
@@ -39,7 +39,9 @@ EMPTY = "_No response_"
 TITLE = re.compile(r"^#[ \t]+Spec:[ \t]*(.+?)[ \t]*$", re.M)
 SECTION = re.compile(r"^##[ \t]+(.+?)[ \t]*$")
 FILES_LINE = re.compile(r"^\s*[-*]\s*Files that may change:\s*(.+?)\s*$", re.I)
-PLACEHOLDER = re.compile(r"^\s*(?:[-*+]|\d+[.)])?\s*(?:\|\s*)?<[^>]*>")
+# A template placeholder is text in angle brackets outside `code`, anywhere on the line.
+PLACEHOLDER = re.compile(r"<[^<>`]*>")
+CODE = re.compile(r"`[^`]*`")
 
 
 class SpecError(Exception):
@@ -61,7 +63,7 @@ def sections(spec: str) -> dict[str, str]:
         if m:
             current = m.group(1).strip().lower()
             found.setdefault(current, [])
-        elif current is not None and not PLACEHOLDER.match(line):
+        elif current is not None and not PLACEHOLDER.search(CODE.sub("", line)):
             found[current].append(line.rstrip())
     return {k: "\n".join(v).strip() for k, v in found.items()}
 

@@ -165,3 +165,26 @@ def test_render_writes_the_title_and_body_files(tmp_path):
     assert done.returncode == 0, done.stderr
     assert (tmp_path / "title.txt").read_text() == title(SPEC) + "\n"
     assert (tmp_path / "body.md").read_text() == render(SPEC)
+
+
+def test_a_line_with_a_placeholder_anywhere_in_it_is_not_an_answer():
+    spec = SPEC.replace(
+        "- Users: learners who can no longer attend, and learners waiting for a full workshop.\n"
+        "- Today: a learner cannot cancel, so the seat stays taken.",
+        "- Users: <who has the problem>\n- Today: <what happens now>",
+    ).replace(
+        "1. Given alice holds the seat and bob waits, when alice cancels, then bob is confirmed. "
+        "Check: test.",
+        "1. Given <starting state>, when <action>, then <observable result>. Check: <test>.",
+    )
+    sections = parse_sections(render(spec))
+    assert sections["problem and users"] == "_No response_"
+    assert "<starting state>" not in sections["acceptance criteria"]
+
+
+def test_angle_brackets_inside_code_are_kept():
+    spec = SPEC.replace(
+        "2. The earliest waiting learner is promoted first.",
+        "2. The message key is `booking-<id>`, as a booking's is.",
+    )
+    assert "`booking-<id>`" in parse_sections(render(spec))["business rules"]
