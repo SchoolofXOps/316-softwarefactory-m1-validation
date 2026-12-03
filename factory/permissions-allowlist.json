@@ -37,7 +37,7 @@
     {
       "workflow": "implementer.yml",
       "job": "evaluate",
-      "sha256": "66090fc0d6d11af2b9d66a26140e64d4b59241b2975bbf2ad6ae15ace75bd23e",
+      "sha256": "c1fe7497ef8ba26ff9ce26f69b0f7a680417808d8bf88992a947f22359b127ae",
       "secrets": [
         "EVALUATOR_TOKEN"
       ],
@@ -45,7 +45,7 @@
       "secret_steps": [
         "Fetch the evaluator repository"
       ],
-      "reason": "The evaluator token is named only in the checkout step that fetches the scenarios and runs no command. Scripts come from the trusted checkout, and the patch is judged before it is applied. The candidate's code runs only in its own container, started after that step, with no scenario, evaluator checkout or secret."
+      "reason": "The evaluator token is named only in the checkout step that fetches the scenarios and runs no command. Scripts come from the trusted checkout, and the patch is judged before it is applied. The candidate's code runs only in its own container, started after that step, with no scenario, evaluator checkout or secret. Module 14 review H1: the decision step also passes --expect with the categories a writer asked for (from the authorise job's output, through env); it reads no new secret and runs no new code."
     },
     {
       "workflow": "implementer.yml",
@@ -81,10 +81,10 @@
     {
       "workflow": "reviewer.yml",
       "job": "prepare",
-      "sha256": "f6b66a82a06e53fc09ca3491decc8385e621f49052a0d89d40951840bcf47ea0",
+      "sha256": "924dc1ba5c2341bfdc98a0735355017a566c19045a9c4d9cd655969c7105237d",
       "secrets": [],
       "write": [],
-      "reason": "Holds a read-only token. Listed because its output decides the risk tier and whether an image may be built. Reads the pull request's commit with git and runs nothing from it."
+      "reason": "Holds a read-only token. Listed because its output decides the risk tier and whether an image may be built. Reads the pull request's commit with git and runs nothing from it. Module 14 review H1: one more step runs the default branch's holdout_expect.py with the read-only token (GET only) to read the holdout labels on the pull request and its ticket, and who applied them; nothing from the pull request is run."
     },
     {
       "workflow": "reviewer.yml",
@@ -105,7 +105,7 @@
     {
       "workflow": "reviewer.yml",
       "job": "scenarios",
-      "sha256": "99ee77b2a44b79fca3fb7908adb450e07ab870492fe274e9c73524ef65b77d93",
+      "sha256": "835b60ec7fb7afcf6aa4a41c3498fa36f61bb72c75f02ba6ccafd72aafe5483b",
       "secrets": [
         "EVALUATOR_TOKEN"
       ],
@@ -113,7 +113,7 @@
       "secret_steps": [
         "Fetch the evaluator repository"
       ],
-      "reason": "Same as the implementer's evaluate job: the token is in the fetch step only, and the pull request's code runs only in its own container. Skipped when a dependency file changed."
+      "reason": "Same as the implementer's evaluate job: the token is in the fetch step only, and the pull request's code runs only in its own container. Skipped when a dependency file changed. Module 14 review H1: the decision step passes --expect from the prepare job's output, and a gate that ran nothing for a category is reported as incomplete."
     },
     {
       "workflow": "reviewer.yml",
@@ -132,13 +132,13 @@
     {
       "workflow": "reviewer.yml",
       "job": "post",
-      "sha256": "aa2f994ac34ee9b1f23c2c8f498de7258e3b0feb59df1925730522d1e2fab9e0",
+      "sha256": "d42e4168763ab4c51ae064f7c14c4beca35c75c4b452908c6ed3b57a5ae7db6f",
       "secrets": [],
       "write": [
         "pull-requests",
         "statuses"
       ],
-      "reason": "Writes the verdict comment and the commit statuses. Runs no agent and no pull request code. The verdict is scanned again after it is read as JSON."
+      "reason": "Writes the verdict comment and the commit statuses. Runs no agent and no pull request code. The verdict is scanned again after it is read as JSON. Module 14 review H1: a scenario gate that ran nothing for a category is posted as an incomplete status (state failure), so the merge policy sends it to a person."
     },
     {
       "workflow": "reviewer.yml",
@@ -169,7 +169,7 @@
     {
       "workflow": "rework.yml",
       "job": "evaluate",
-      "sha256": "aaeb8d06479805120fd9fb351844653a8e3b8a04e57607678637e43d0021b83c",
+      "sha256": "131e7aecb2b7b6b8b0f38a6faaff3a674a987adb127381e3fbac93871e9b09ff",
       "secrets": [
         "EVALUATOR_TOKEN"
       ],
@@ -177,7 +177,7 @@
       "secret_steps": [
         "Fetch the evaluator repository"
       ],
-      "reason": "Same as the implementer's evaluate job: trusted checkout, token in the fetch step only, and the candidate always in its own container."
+      "reason": "Same as the implementer's evaluate job: trusted checkout, token in the fetch step only, and the candidate always in its own container. Module 14 review H1: the decision step passes --expect with the categories a writer asked for (from the prepare job's output, through env)."
     },
     {
       "workflow": "rework.yml",
