@@ -237,8 +237,8 @@ def record_merge(api, repo, pr, klass, tier, level, grant, run_url):
 
 def audit_body(pr, klass, k, every):
     return (
-        f"Sampling audit: one autonomous merge in {every} is read by a person. #{pr} is the "
-        f"{k}th `{klass}` change the factory merged on its own, so it is this one "
+        f"Sampling audit: one autonomous merge in {every} is read by a person. #{pr} is "
+        f"autonomous `{klass}` merge number {k}, so it is this one "
         f"(1 in {every}).\n\nRead it as if you were asked to approve it:\n\n"
         "- [ ] the change is what the title says, and nothing else\n"
         "- [ ] the release notes of the new version: anything that changes behaviour we rely on\n"
@@ -263,8 +263,8 @@ def sample(api, repo, pr, klass, every, run_url):
             "labels": [AUDIT_LABEL]})  # fmt: skip
         result["issue"] = (made or {}).get("number")
         api(f"repos/{repo}/issues/{pr}/comments", "POST", {"body": (
-            f"Sampled for a person to read: #{result['issue']} ({k}th autonomous `{klass}` merge, "
-            f"1 in {every}).\n")})  # fmt: skip
+            f"Sampled for a person to read: #{result['issue']} (autonomous `{klass}` merge "
+            f"number {k}, 1 in {every}).\n")})  # fmt: skip
     return result
 
 

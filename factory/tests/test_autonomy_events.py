@@ -10,6 +10,7 @@
   sample        one autonomous merge in N opens an audit ticket, always the same one
 """
 
+import re
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
@@ -353,3 +354,11 @@ def test_the_merge_just_made_counts_even_when_the_label_list_has_not_caught_up()
     assert (result["k"], result["sampled"]) == (2, True)
     api = FakeAPI({f"repos/{REPO}/issues": []})
     assert ev.sample(api, REPO, 7, "dependency-update", 5, "u")["k"] == 1
+
+
+@pytest.mark.parametrize("k", [1, 2, 3, 11, 22])
+def test_the_audit_text_uses_no_broken_ordinal(k):
+    # Found live (ticket #118): "the 2th change".
+    body = ev.audit_body(7, "dependency-update", k, 2)
+    assert not re.search(r"\b\d+(st|nd|rd|th)\b", body)
+    assert f"number {k}" in body
