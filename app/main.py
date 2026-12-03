@@ -7,6 +7,7 @@ from fastapi.templating import Jinja2Templates
 from app import metrics as request_metrics
 from app.bookings import BookingError, book_seat
 from app.db import Database
+from app.feedback import FeedbackIn, add_feedback, list_feedback
 from app.logs import log_event
 from app.notifications import send_booking_confirmation
 
@@ -99,6 +100,22 @@ def create_app(db_path: str = "courseflow.db") -> FastAPI:
             "WHERE b.user_id = ? ORDER BY b.id",
             user,
         )
+
+    # Module 12: the feedback button. Anyone may write; only an organizer may read. The app never
+    # files a ticket itself: factory/ticket_source.py reads this list with its own credentials.
+    @app.post("/api/feedback", status_code=201)
+    async def create_feedback(item: FeedbackIn, x_user: str | None = Header(default=None)):
+        known = await db.fetch_one("SELECT id FROM users WHERE id = ?", x_user) if x_user else None
+        return {"id": await add_feedback(db, item, known["id"] if known else None)}
+
+    @app.get("/api/feedback")
+    async def read_feedback(after: int = 0, x_user: str | None = Header(default=None)):
+        user = await db.fetch_one("SELECT id, role FROM users WHERE id = ?", x_user)
+        if user is None:
+            raise HTTPException(401, "Send a known user in the X-User header")
+        if user["role"] != "organizer":
+            raise HTTPException(403, "Only an organizer can read feedback")
+        return await list_feedback(db, after)
 
     async def page(request: Request, name: str, **context):
         users = await db.fetch_all("SELECT id, name, role FROM users ORDER BY rowid")

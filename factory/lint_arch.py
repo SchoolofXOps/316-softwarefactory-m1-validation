@@ -10,7 +10,8 @@ message below says what to do instead and why, in the words an agent needs to fi
 
 Rules
   write-outside-bookings  Writes to the database (INSERT, UPDATE, DELETE, and any call to
-                          .execute) belong in app/bookings.py. app/db.py holds the schema and the
+                          .execute) belong in app/bookings.py (app/feedback.py writes only the
+                          feedback table). app/db.py holds the schema and the
                           seed data. Route modules only read.
   sqlite-outside-db       Only app/db.py imports sqlite3. Everything else goes through Database.
 
@@ -24,7 +25,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 # Which module under app/ may do what. Keys are file names inside the app folder.
-MAY_WRITE = {"bookings.py", "db.py"}
+# Module 12: feedback.py writes the feedback table and nothing else.
+MAY_WRITE = {"bookings.py", "db.py", "feedback.py"}
 MAY_IMPORT_SQLITE = {"db.py"}
 
 EXECUTE_CALLS = {"execute", "executemany", "executescript"}

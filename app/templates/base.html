@@ -14,6 +14,8 @@
     #message { min-height: 1.5rem; margin: 1rem 0; }
     .error { color: #b00020; }
     .ok { color: #1a7f37; }
+    #feedback { border-top: 1px solid #ddd; margin-top: 2rem; padding-top: .75rem; }
+    #feedback textarea { width: 100%; box-sizing: border-box; min-height: 3rem; font: inherit; }
   </style>
 </head>
 <body>
@@ -30,6 +32,11 @@
   </nav>
   <div id="message"></div>
   {% block content %}{% endblock %}
+  <form id="feedback">
+    <label for="feedback-text" class="muted">Something wrong or missing on this page? Tell us.</label>
+    <textarea id="feedback-text" maxlength="2000" required></textarea>
+    <button type="submit" id="feedback-button">Send feedback</button>
+  </form>
   <script>
     const picker = document.getElementById("user");
     const message = document.getElementById("message");
@@ -39,6 +46,17 @@
       location.reload();
     });
     function show(text, cls) { message.textContent = text; message.className = cls; }
+    document.getElementById("feedback").addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const box = document.getElementById("feedback-text");
+      const res = await fetch("/api/feedback", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-User": picker.value },
+        body: JSON.stringify({ text: box.value, page: location.pathname }),
+      });
+      if (res.ok) { box.value = ""; show("Thank you. Your feedback was sent.", "ok"); }
+      else { show("Your feedback could not be sent. Try again.", "error"); }
+    });
   </script>
   {% block script %}{% endblock %}
 </body>
