@@ -9,6 +9,7 @@
 - `GET /api/bookings`: the bookings of the user in the `user` query parameter
 - `GET /`: the workshop list page
 - `GET /bookings`: the bookings page
+- `GET /metrics`: request counters in the Prometheus text format
 
 ## Feedback
 
