@@ -14,3 +14,8 @@
 
 - `POST /api/feedback` stores what a person wrote on a page. The body has `text` and `page`.
 - `GET /api/feedback` lists the stored feedback. Only an organizer may read it.
+
+## Feedback limits
+
+- `text` is at most 2000 characters and `page` at most 200.
+- One client address may send 10 reports an hour. The next one is refused with `429` and a `Retry-After` header.
