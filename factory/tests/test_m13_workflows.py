@@ -235,3 +235,8 @@ def test_every_job_that_writes_is_a_reviewed_entry():
 def test_dependency_pull_requests_are_marked_so_the_retro_neither_runs_for_nor_counts_them():
     body = runs(jobs("dependency-update.yml")["open"])
     assert "--label factory:no-chain" in body
+
+
+def test_the_promotion_body_names_the_asker_without_an_at_mention():
+    # Found live (PR #116): "@login" in a body written by a workflow notifies that person again.
+    assert "@$ACTOR" not in runs(jobs("autonomy.yml")["propose"])

@@ -383,7 +383,7 @@
     {
       "workflow": "autonomy.yml",
       "job": "propose",
-      "sha256": "9e33e1f52a87af84b12a0d95a96fdc34c0e1062eb90d6daf109ea07015badf87",
+      "sha256": "1dbfff5d229561bd85a7a19f88bd324d04d8afe7729dab7029cf31e3fd09c287",
       "secrets": [],
       "write": [
         "contents",

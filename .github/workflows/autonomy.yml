@@ -180,7 +180,7 @@ jobs:
             echo
             echo "Reason: $REASON"
             echo
-            echo "Asked for by @$ACTOR, who is named as \`approved_by\`, at $AT. It counts only after a code owner of \`factory/autonomy.yaml\` approves this pull request at its final commit and it is merged; the factory checks that on every decision, and \`approved_by\` must name a code owner."
+            echo "Asked for by \`$ACTOR\`, who is named as \`approved_by\`, at $AT. It counts only after a code owner of \`factory/autonomy.yaml\` approves this pull request at its final commit and it is merged; the factory checks that on every decision, and \`approved_by\` must name a code owner."
             echo
             echo "Before you approve: how many changes of this class merged in the last weeks, how many were reverted, what the sampling audits found, and what one bad change would cost. Run: $RUN_URL"
           } > body.md
