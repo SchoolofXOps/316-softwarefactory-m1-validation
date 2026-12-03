@@ -275,6 +275,45 @@ def test_an_unreadable_demotion_record_fails_closed_to_observe():
     assert level == "observe"
 
 
+# --- L1: an unreadable record is scoped to the class it names ------------------------------------
+
+
+def test_an_unreadable_record_that_names_no_class_changes_nothing():
+    live = with_records({"unreadable": "x"})
+    assert au.effective(load(GOOD), "dependency-update", "low", live)[0] == "merge"
+    assert au.effective(load(GOOD), "docs", "low", live)[0] == "repair"  # docs: never above repair
+
+
+def test_an_unreadable_record_that_names_a_class_and_tier_floors_only_those():
+    live = with_records({"unreadable": "demote ?", "class": "dependency-update", "tier": "low"})
+    assert au.effective(load(GOOD), "dependency-update", "low", live)[0] == "observe"
+    assert au.effective(load(GOOD), "dependency-update", "medium", live)[0] == "patch"
+    assert au.effective(load(GOOD), "docs", "low", live)[0] == "repair"
+
+
+def test_an_unreadable_record_that_names_only_a_class_floors_every_tier_of_that_class():
+    live = with_records({"unreadable": "demote ?", "class": "dependency-update", "tier": None})
+    assert au.effective(load(GOOD), "dependency-update", "low", live)[0] == "observe"
+    assert au.effective(load(GOOD), "dependency-update", "medium", live)[0] == "observe"
+    assert au.effective(load(GOOD), "docs", "low", live)[0] == "repair"
+
+
+def test_an_unreadable_record_does_not_hide_a_readable_one():
+    live = with_records({"unreadable": "x"}, demotion())
+    assert au.effective(load(GOOD), "dependency-update", "low", live)[0] == "repair"
+
+
+def test_the_lenient_reading_of_a_broken_record_names_a_class_only_when_it_is_known():
+    assert au.scope_of_unreadable("demote dependency-update low ???") == (
+        "dependency-update",
+        "low",
+    )
+    assert au.scope_of_unreadable("demote dependency-update ???") == ("dependency-update", None)
+    assert au.scope_of_unreadable("demote nonsense low merge->repair") == (None, None)
+    assert au.scope_of_unreadable("cleared") == (None, None)
+    assert au.scope_of_unreadable(None) == (None, None)
+
+
 # --- the demotion record (a commit status description) -------------------------------------------
 
 

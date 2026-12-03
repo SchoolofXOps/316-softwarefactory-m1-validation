@@ -71,8 +71,8 @@ RECOGNISED = ("dependency-update",)
 OWN_FILE = {"dependency-update": "uv.lock"}
 GRANT_KEYS = ("level", "reason", "approved_by", "approved_at")
 MIN_REASON = 20
-LOGIN = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$")
-WHEN = re.compile(r"^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2})?Z)?$")
+LOGIN = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})")
+WHEN = re.compile(r"\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2})?Z)?")
 DEFAULT_AUDIT_EVERY = 5
 DEFAULT_WINDOW = 7 * 86400
 DEMOTION_CONTEXT = "factory/autonomy-demotion"
@@ -125,7 +125,7 @@ def _quoted(rest, no):
                 out.append(rest[i + 1])
                 i += 2
                 continue
-            raise ParseError(f"line {no}: only \\\" and \\\\ may be escaped in a quoted value")
+            raise ParseError(f'line {no}: only \\" and \\\\ may be escaped in a quoted value')
         if ch == quote:
             if quote == "'" and rest[i + 1 : i + 2] == "'":
                 out.append("'")
@@ -240,15 +240,16 @@ class Grants:
 
 
 def _valid_when(value):
-    if not isinstance(value, str) or not WHEN.match(value):
+    if not isinstance(value, str) or not WHEN.fullmatch(value):
         return False
     try:
         fmt = "%Y-%m-%d" if len(value) == 10 else None
         if fmt:
             datetime.strptime(value, fmt)
         else:
-            datetime.strptime(value.rstrip("Z") + ("" if value.count(":") == 2 else ":00"),
-                              "%Y-%m-%dT%H:%M:%S")
+            datetime.strptime(
+                value.rstrip("Z") + ("" if value.count(":") == 2 else ":00"), "%Y-%m-%dT%H:%M:%S"
+            )
     except ValueError:
         return False
     return True
@@ -268,7 +269,7 @@ def _grant(klass, tier, data, span):
     elif len(reason.strip()) < MIN_REASON:
         problems.append(f"{where}: the reason is too short (at least {MIN_REASON} characters)")
     who = data.get("approved_by")
-    if not isinstance(who, str) or not LOGIN.match(who):
+    if not isinstance(who, str) or not LOGIN.fullmatch(who):
         problems.append(f"{where}: approved_by must be one GitHub login (got {who!r})")
     when = data.get("approved_at")
     if not _valid_when(when):
@@ -357,6 +358,21 @@ def _record_ok(record):
     )
 
 
+BROKEN = re.compile(r"demote (?P<klass>[a-z-]+)(?: (?P<tier>[a-z]+))?\b")
+
+
+def scope_of_unreadable(text):
+    """(class, tier) that a demotion status that cannot be read still names, else None for each.
+
+    A record that names a class is kept for that class (fail safe for what it names); one that
+    names none is ignored and reported, so it cannot lower every class for ever.
+    """
+    match = BROKEN.match(str(text or ""))
+    if not match or match["klass"] not in TASK_CLASSES:
+        return None, None
+    return match["klass"], match["tier"] if match["tier"] in TIERS else None
+
+
 def parse_demotion(text):
     match = DEMOTION.match(str(text or ""))
     if not match:
@@ -405,8 +421,22 @@ def effective(grants, klass, tier, live):
         )
     for record in live.get("demotions") or []:
         if not _record_ok(record):
-            notes.append("a demotion record could not be read: observe until a person checks it")
-            return "observe", notes
+            named = record.get("class") if isinstance(record, dict) else None
+            named = named if named in TASK_CLASSES else None
+            when = (
+                record.get("tier")
+                if isinstance(record, dict) and record.get("tier") in TIERS
+                else None
+            )
+            if named is None:
+                notes.append("a demotion record that names no class could not be read: ignored")
+            elif named == klass and when in (None, tier):
+                notes.append(
+                    f"a demotion record for {named} could not be read: observe until a "
+                    "person checks it"
+                )
+                return "observe", notes
+            continue
         if (record["class"], record["tier"], record["grant"]) != (klass, tier, grant.approved_at):
             continue
         before = level
@@ -490,7 +520,7 @@ def promote_text(text, klass, tier, level, reason, by, at):
         raise ValueError(
             f"the reason must be one line of at least {MIN_REASON} characters, with no quotes"
         )
-    if not LOGIN.match(str(by)):
+    if not LOGIN.fullmatch(str(by)):
         raise ValueError("approved_by must be one GitHub login")
     if not _valid_when(at):
         raise ValueError("approved_at must be YYYY-MM-DD or YYYY-MM-DDTHH:MMZ")
@@ -541,8 +571,15 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if args.cmd == "promote":
         try:
-            new = promote_text(Path(args.file).read_text(), args.klass, args.tier, args.level,
-                               args.reason, args.by, args.at)
+            new = promote_text(
+                Path(args.file).read_text(),
+                args.klass,
+                args.tier,
+                args.level,
+                args.reason,
+                args.by,
+                args.at,
+            )
         except (OSError, ValueError) as error:
             print(f"autonomy: {error}", file=sys.stderr)
             return 1
@@ -559,10 +596,19 @@ def main(argv=None):
     if args.cmd == "level":
         level, notes = effective(grants, args.klass, args.tier, live)
         grant = grants.get(args.klass, args.tier)
-        print(json.dumps({"class": args.klass, "tier": args.tier,
-                          "granted": granted(grants, args.klass, args.tier),
-                          "effective": level, "notes": notes,
-                          "approved_at": grant.approved_at if grant else None}, indent=2))
+        print(
+            json.dumps(
+                {
+                    "class": args.klass,
+                    "tier": args.tier,
+                    "granted": granted(grants, args.klass, args.tier),
+                    "effective": level,
+                    "notes": notes,
+                    "approved_at": grant.approved_at if grant else None,
+                },
+                indent=2,
+            )
+        )
         return 0
     row = "{:<18} {:<7} {:<8} {:<10} {:<12} {}"
     print(row.format("class", "tier", "granted", "effective", "approved_by", "approved_at"))

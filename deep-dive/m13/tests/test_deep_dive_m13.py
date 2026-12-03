@@ -23,7 +23,7 @@ def test_every_floor_scenario_gives_the_level_the_rules_promise():
     assert rows == {
         "promoted, approved by a code owner": "merge",
         "the same grant after a revert inside the window": "repair",
-        "a later status tries to clear the record": "observe",
+        "a later status tries to clear the record": "repair",
         "the bot edits autonomy.yaml without a reviewed pull request": "repair",
         "a reviewed pull request writes a new grant": "merge",
         "a promotion that names someone who is not a code owner": "repair",

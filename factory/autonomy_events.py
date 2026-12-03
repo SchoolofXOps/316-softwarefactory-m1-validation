@@ -2,9 +2,13 @@
 """autonomy_events.py: the live side of factory/autonomy.yaml. GitHub in, records out.
 
   collect       what the merge policy needs besides the file, read live from the default branch:
-                provenance (the last commit that changed factory/autonomy.yaml was merged through
-                a pull request that a code owner approved at its final commit), the code owners of
-                the file, and every demotion record ever written on any commit of the file.
+                provenance (every commit that changed factory/autonomy.yaml, back to the oldest
+                one that holds a merge grant, was merged through a pull request whose approved
+                head has exactly the content on the branch, approved by a code owner with write
+                access, listed in CODEOWNERS as it was BEFORE that change, which the pull request
+                did not touch), those approvers as the owners, and every demotion record ever
+                written on any commit of the file. A record that cannot be read is reported and
+                ignored, unless it names a class: then it floors that class only.
   demote        after a push to the default branch: for each commit that says "This reverts commit
                 X", if X was merged by the factory on its own (label `autonomy:merged` AND the
                 bot's marker comment) less than the window ago, write one demotion record.
@@ -28,7 +32,7 @@ What this does not do: decide that a change was bad. The revert, or the incident
 person's judgement (or a monitor's). This turns it into a demotion without asking anyone.
 
 Usage:
-  autonomy_events.py collect --repo R --branch B --codeowners FILE --out FILE
+  autonomy_events.py collect --repo R --branch B --out FILE
   autonomy_events.py demote --repo R --branch B --before SHA --after SHA [--window 7d] [--run-url U]
   autonomy_events.py incident --repo R --branch B --issue N [--window 7d] [--run-url U]
   autonomy_events.py record-merge --repo R --pr N --class C --tier T --level L --grant G --run-url U
@@ -37,6 +41,7 @@ Environment: GH_TOKEN. Exit 0 done, 1 GitHub could not be read, 2 usage. Standar
 """
 
 import argparse
+import base64
 import json
 import re
 import subprocess
@@ -94,10 +99,117 @@ def _history(api, repo, branch, limit=HISTORY_LIMIT):
     return _list(api(f"repos/{repo}/commits?path={FILE_PATH}&sha={branch}&per_page={limit}"))
 
 
-def collect(api, repo, branch, rules):
+OWNERS_FILE = ".github/CODEOWNERS"
+COLLABORATOR = {"OWNER", "MEMBER", "COLLABORATOR"}
+WRITERS = {"write", "maintain", "admin"}
+
+
+def _file_at(api, repo, path, ref):
+    """{"sha", "text"} of PATH at REF, or None when the file is not there or cannot be read."""
+    try:
+        got = api(f"repos/{repo}/contents/{path}?ref={ref}")
+    except RuntimeError as error:
+        if "404" in str(error) or "Not Found" in str(error):
+            return None
+        raise
+    if not isinstance(got, dict) or not isinstance(got.get("sha"), str):
+        return None
+    try:
+        text = base64.b64decode(str(got.get("content") or ""), validate=False).decode()
+    except (ValueError, UnicodeDecodeError):
+        return None
+    return {"sha": got["sha"], "text": text}
+
+
+def _holds_merge(text):
+    """True if the file text grants merge anywhere, or cannot be read (fail closed)."""
+    grants = autonomy.loads(text)
+    return bool(grants.errors) or any(g.level == "merge" for g in grants.all())
+
+
+def _approvers(api, repo, rules, reviews, head):
+    """Logins whose latest review is APPROVED at HEAD, who are code owners of the file in RULES,
+    are collaborators of the repository, and hold write, maintain or admin access."""
     users, _ = codeowners.split_owners(codeowners.owners_for(FILE_PATH, rules))
-    live = {"provenance_ok": False, "provenance": "", "owners": users, "demotions": [],
-            "grant_commit": None, "pr": None}  # fmt: skip
+    latest = {}
+    for item in reviews:
+        if item.get("state") in ("APPROVED", "CHANGES_REQUESTED", "DISMISSED"):
+            latest[item.get("user")] = item
+    found = []
+    for login in users:
+        item = latest.get(login)
+        if not item or item.get("state") != "APPROVED" or item.get("commit") != head:
+            continue
+        if item.get("association") not in COLLABORATOR:
+            continue
+        try:
+            access = api(f"repos/{repo}/collaborators/{login}/permission")
+        except RuntimeError:
+            continue
+        if isinstance(access, dict) and access.get("role_name") in WRITERS:
+            found.append(login)
+    return found
+
+
+def _verify(api, repo, branch, commit, blobs):
+    """(approvers, "") if COMMIT's change to the file is exactly what a code owner approved in a
+    merged pull request, else ([], why). The code owners are those of the repository as it was
+    before the commit, and the pull request must not have touched CODEOWNERS."""
+    sha = commit.get("sha")
+    short = str(sha)[:7]
+    merged = [p for p in _list(api(f"repos/{repo}/commits/{sha}/pulls"))
+              if p.get("merged_at") and (p.get("base") or {}).get("ref") == branch]  # fmt: skip
+    if not merged:
+        return [], f"the change {short} to {FILE_PATH} was not merged through a pull request"
+    pr = merged[0]
+    number, head = pr.get("number"), (pr.get("head") or {}).get("sha")
+    approved = _file_at(api, repo, FILE_PATH, head) if head else None
+    if not approved or approved["sha"] != blobs[sha]["sha"]:
+        return [], (f"the content of {FILE_PATH} at {short} is not the content approved in "
+                    f"#{number} at its final commit")  # fmt: skip
+    detail = api(f"repos/{repo}/commits/{sha}")
+    parents = detail.get("parents") if isinstance(detail, dict) else None
+    if not parents or not parents[0].get("sha"):
+        return [], f"the parent of {short} is not known, so its code owners are not known"
+    before = _file_at(api, repo, OWNERS_FILE, parents[0]["sha"])
+    after = _file_at(api, repo, OWNERS_FILE, sha)
+    touched = [f.get("filename") for f in _list(api(f"repos/{repo}/pulls/{number}/files"))]
+    if (
+        before is None
+        or after is None
+        or before["sha"] != after["sha"]
+        or any(str(f).rsplit("/", 1)[-1] == "CODEOWNERS" for f in touched)
+    ):
+        return [], (f"#{number} changed CODEOWNERS, or CODEOWNERS before it cannot be read: a "
+                    "change cannot choose its own approvers")  # fmt: skip
+    rules = codeowners.parse(before["text"])
+    reviews = [
+        {
+            "user": (r.get("user") or {}).get("login"),
+            "state": r.get("state"),
+            "commit": r.get("commit_id"),
+            "association": r.get("author_association"),
+        }  # fmt: skip
+        for r in _list(api(f"repos/{repo}/pulls/{number}/reviews?per_page=100"))
+    ]
+    owners = _approvers(api, repo, rules, reviews, head)
+    if not owners:
+        return [], (f"no code owner with write access approved #{number} at its final commit "
+                    "(owners as before the change)")  # fmt: skip
+    return owners, f"#{number}"
+
+
+def collect(api, repo, branch, rules=None):
+    """Provenance of factory/autonomy.yaml, and every demotion record, read live.
+
+    Provenance holds when EVERY commit of the file back to the oldest one that holds a `merge`
+    grant (or a file that cannot be read) was merged through a pull request whose approved head
+    has exactly the file's content on the branch, approved by a code owner (CODEOWNERS as it was
+    before the change, which the pull request did not touch) who has write access.
+    `rules` is accepted for the old command line and is not used.
+    """
+    live = {"provenance_ok": False, "provenance": "", "owners": [], "demotions": [],
+            "unreadable_records": [], "grant_commit": None, "pr": None}  # fmt: skip
     commits = _history(api, repo, branch)
     for commit in commits[:HISTORY_LIMIT]:
         statuses = _list(api(f"repos/{repo}/commits/{commit.get('sha')}/statuses?per_page=100"))
@@ -105,33 +217,45 @@ def collect(api, repo, branch, rules):
             if status.get("context") != autonomy.DEMOTION_CONTEXT:
                 continue
             text = status.get("description") or ""
-            live["demotions"].append(autonomy.parse_demotion(text) or {"unreadable": text})
+            record = autonomy.parse_demotion(text)
+            if record:
+                live["demotions"].append(record)
+                continue
+            live["unreadable_records"].append(text)
+            klass, tier = autonomy.scope_of_unreadable(text)
+            if klass:
+                live["demotions"].append({"unreadable": text, "class": klass, "tier": tier})
     if not commits:
         live["provenance"] = f"no history of {FILE_PATH} on {branch}"
         return live
     if len(commits) >= HISTORY_LIMIT:
         live["provenance"] = f"the history of {FILE_PATH} is {HISTORY_LIMIT} commits or more"
         return live
-    latest = commits[0].get("sha")
-    live["grant_commit"] = latest
-    merged = [p for p in _list(api(f"repos/{repo}/commits/{latest}/pulls"))
-              if p.get("merged_at") and (p.get("base") or {}).get("ref") == branch]  # fmt: skip
-    if not merged:
-        live["provenance"] = f"the last change ({latest[:7]}) was not merged through a pull request"
-        return live
-    pr = merged[0]
-    live["pr"] = pr.get("number")
-    reviews = [
-        {"user": (r.get("user") or {}).get("login"), "state": r.get("state"),
-         "commit": r.get("commit_id")}  # fmt: skip
-        for r in _list(api(f"repos/{repo}/pulls/{pr.get('number')}/reviews?per_page=100"))
-    ]
-    head = (pr.get("head") or {}).get("sha")
-    if codeowners.approved_by_owners([FILE_PATH], rules, reviews, head):
-        live["provenance_ok"] = True
-        live["provenance"] = f"#{pr.get('number')} was approved by a code owner at its final commit"
-    else:
-        live["provenance"] = f"no code owner approved #{pr.get('number')} at its final commit"
+    live["grant_commit"] = commits[0].get("sha")
+    blobs, oldest = {}, 0
+    for index, commit in enumerate(commits):
+        got = _file_at(api, repo, FILE_PATH, commit.get("sha"))
+        blobs[commit.get("sha")] = got
+        if got is None or _holds_merge(got["text"]):
+            oldest = index
+    owners = []
+    for commit in commits[: oldest + 1]:
+        if blobs[commit.get("sha")] is None:
+            live["provenance"] = f"{FILE_PATH} cannot be read at {str(commit.get('sha'))[:7]}"
+            live["owners"] = []
+            return live
+        found, why = _verify(api, repo, branch, commit, blobs)
+        if not found:
+            live["provenance"], live["owners"] = why, []
+            return live
+        if commit is commits[0]:
+            live["pr"] = int(why.lstrip("#"))
+        owners += [o for o in found if o not in owners]
+    live["owners"] = owners
+    live["provenance_ok"] = True
+    live["provenance"] = (f"#{live['pr']} was approved by a code owner at its final commit"
+                          + (f"; {oldest + 1} changes checked back to the oldest merge grant"
+                             if oldest else ""))  # fmt: skip
     return live
 
 
@@ -314,7 +438,7 @@ def main(argv=None, api=gh_api, now=None):
         p.add_argument("--run-url", default="")
     for p in (c, d, i):
         p.add_argument("--branch", required=True)
-    c.add_argument("--codeowners", required=True)
+    c.add_argument("--codeowners", default="", help="not used any more; kept for old callers")
     c.add_argument("--out", required=True)
     d.add_argument("--before", required=True)
     d.add_argument("--after", required=True)
@@ -332,8 +456,7 @@ def main(argv=None, api=gh_api, now=None):
     now = now or datetime.now(UTC)
     try:
         if args.cmd == "collect":
-            text = Path(args.codeowners).read_text() if Path(args.codeowners).exists() else ""
-            result = collect(api, args.repo, args.branch, codeowners.parse(text))
+            result = collect(api, args.repo, args.branch)
             Path(args.out).write_text(json.dumps(result, indent=2) + "\n")
         elif args.cmd == "demote":
             commits = _commits_between(api, args.repo, args.before, args.after)

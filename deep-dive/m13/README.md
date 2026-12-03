@@ -19,7 +19,7 @@ docs promoted to merge (not recognised from the change)        merge          0 
 
 What the rows show:
 
-- A demotion record is a commit status on the commit that holds the grant. GitHub keeps every status and cannot delete one, and the loader reads all of them, not the latest. So a later status that says "cleared" is not a way back: it cannot be read as a record, and an unreadable record drops the class to `observe` until a person looks.
+- A demotion record is a commit status on the commit that holds the grant. GitHub keeps every status and cannot delete one, and the loader reads all of them, not the latest. So a later status that says "cleared" is not a way back: the real record stays in force, and the status that cannot be read is reported and ignored. An unreadable status that still names a class (`demote dependency-update ...`) drops that class, and only that class, to `observe` until a person looks.
 - A record applies to one grant, matched by its `approved_at`. Writing the file again with a new date does not help the factory: without a pull request that a code owner approved at its final commit, `merge` counts as `repair`. Only a reviewed new grant is a way back up.
 - `approved_by` must name a code owner of `factory/autonomy.yaml`, and a class that is only known from its paths (docs) stops at `repair` whatever the file says.
 

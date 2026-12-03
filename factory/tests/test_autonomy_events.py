@@ -1,15 +1,17 @@
 """Module 13: the live side of autonomy (factory/autonomy_events.py), against a fake GitHub API.
 
-  collect       provenance (the last change to autonomy.yaml came through a pull request that a
-                code owner approved at its final commit) and every demotion record ever written
-  demote        a revert, pushed to the default branch, of an autonomous merge inside the window
-                writes ONE demotion record (a commit status) on the grant's commit; outside the
-                window, or for a change a person merged, nothing happens; running twice writes once
-  incident      the same, for an incident ticket that names the pull request
-  record_merge  the label and the marker comment that say what an autonomous merge was
-  sample        one autonomous merge in N opens an audit ticket, always the same one
+collect       provenance (the last change to autonomy.yaml came through a pull request that a
+              code owner approved at its final commit) and every demotion record ever written
+demote        a revert, pushed to the default branch, of an autonomous merge inside the window
+              writes ONE demotion record (a commit status) on the grant's commit; outside the
+              window, or for a change a person merged, nothing happens; running twice writes once
+incident      the same, for an incident ticket that names the pull request
+record_merge  the label and the marker comment that say what an autonomous merge was
+sample        one autonomous merge in N opens an audit ticket, always the same one
 """
 
+import base64
+import hashlib
 import re
 import sys
 from datetime import UTC, datetime
@@ -47,6 +49,8 @@ class FakeAPI:
         if method != "GET":
             self.writes.append((method, path, dict(fields or {})))
             return {"html_url": f"https://example.invalid/{path}", "number": 99}
+        if path in self.answers:
+            return self.answers[path]
         for prefix, value in self.answers.items():
             if path.split("?")[0] == prefix:
                 return value
@@ -63,17 +67,69 @@ def pr(number=41, merged_at="2026-12-03T10:20:00Z", labels=("autonomy:merged",),
     }
 
 
+SEED = """version: 1
+classes:
+  dependency-update:
+    low:
+      level: patch
+      reason: "Lock-file bumps of packages we already use."
+      approved_by: alice
+      approved_at: "2026-12-01"
+"""
+GRANT = """version: 1
+classes:
+  dependency-update:
+    low:
+      level: merge
+      reason: "Lock-file bumps of packages we already use."
+      approved_by: alice
+      approved_at: "2026-12-03T10:15Z"
+"""
+PUSHED = GRANT.replace("low:", "medium:").replace("2026-12-03T10:15Z", "2026-12-02T08:00Z")
+BASE_SHA = "b" * 40  # the tip of the default branch just before the grant commit landed
+CODEOWNERS = "* @alice\n/factory/ @alice\n"
+FILE = "factory/autonomy.yaml"
+OWNERS_FILE = ".github/CODEOWNERS"
+
+
+def blob(text):
+    """What the contents API answers: the blob id and the base64 text (with its line breaks)."""
+    return {"sha": hashlib.sha1(text.encode()).hexdigest(),
+            "content": base64.encodebytes(text.encode()).decode()}  # fmt: skip
+
+
+def at(path, ref, text):
+    return {f"repos/{REPO}/contents/{path}?ref={ref}": blob(text)}
+
+
+def review(login="alice", state="APPROVED", commit=PR_HEAD, association="MEMBER"):
+    return {"user": {"login": login}, "state": state, "commit_id": commit,
+            "author_association": association}  # fmt: skip
+
+
 def answers(**extra):
     data = {
         f"repos/{REPO}/commits": [{"sha": GRANT_COMMIT}, {"sha": OLD_GRANT_COMMIT}],
+        f"repos/{REPO}/commits/{GRANT_COMMIT}": {
+            "sha": GRANT_COMMIT,
+            "parents": [{"sha": BASE_SHA}],
+        },
         f"repos/{REPO}/commits/{GRANT_COMMIT}/pulls": [pr(number=7)],
-        f"repos/{REPO}/pulls/7/reviews": [
-            {"user": {"login": "alice"}, "state": "APPROVED", "commit_id": PR_HEAD}
-        ],
+        f"repos/{REPO}/pulls/7/files": [{"filename": FILE}],
+        f"repos/{REPO}/pulls/7/reviews": [review()],
+        f"repos/{REPO}/collaborators/alice/permission": {
+            "permission": "admin",
+            "role_name": "admin",
+        },
         f"repos/{REPO}/commits/{GRANT_COMMIT}/statuses": [],
         f"repos/{REPO}/commits/{OLD_GRANT_COMMIT}/statuses": [],
         f"repos/{REPO}/commits/{MERGED}/pulls": [pr()],
         f"repos/{REPO}/issues/41/comments": [{"user": {"login": BOT}, "body": MARKER}],
+        **at(FILE, GRANT_COMMIT, GRANT),
+        **at(FILE, PR_HEAD, GRANT),
+        **at(FILE, OLD_GRANT_COMMIT, SEED),
+        **at(OWNERS_FILE, BASE_SHA, CODEOWNERS),
+        **at(OWNERS_FILE, GRANT_COMMIT, CODEOWNERS),
     }
     data.update(extra)
     return data
@@ -93,21 +149,21 @@ def test_collect_shows_provenance_when_a_code_owner_approved_the_last_change():
     "change,why",
     [
         ({f"repos/{REPO}/commits/{GRANT_COMMIT}/pulls": []}, "pull request"),
-        ({f"repos/{REPO}/commits/{GRANT_COMMIT}/pulls": [pr(number=7, merged_at=None)]},
-         "pull request"),
-        ({f"repos/{REPO}/commits/{GRANT_COMMIT}/pulls": [pr(number=7, base="other")]},
-         "pull request"),
+        (
+            {f"repos/{REPO}/commits/{GRANT_COMMIT}/pulls": [pr(number=7, merged_at=None)]},
+            "pull request",
+        ),
+        (
+            {f"repos/{REPO}/commits/{GRANT_COMMIT}/pulls": [pr(number=7, base="other")]},
+            "pull request",
+        ),
         ({f"repos/{REPO}/pulls/7/reviews": []}, "code owner"),
-        ({f"repos/{REPO}/pulls/7/reviews": [
-            {"user": {"login": "mallory"}, "state": "APPROVED", "commit_id": PR_HEAD}]},
-         "code owner"),
-        ({f"repos/{REPO}/pulls/7/reviews": [
-            {"user": {"login": "alice"}, "state": "APPROVED", "commit_id": "x" * 40}]},
-         "code owner"),
-        ({f"repos/{REPO}/pulls/7/reviews": [
-            {"user": {"login": "alice"}, "state": "APPROVED", "commit_id": PR_HEAD},
-            {"user": {"login": "alice"}, "state": "CHANGES_REQUESTED", "commit_id": PR_HEAD}]},
-         "code owner"),
+        ({f"repos/{REPO}/pulls/7/reviews": [review("mallory")]}, "code owner"),
+        ({f"repos/{REPO}/pulls/7/reviews": [review(commit="x" * 40)]}, "code owner"),
+        (
+            {f"repos/{REPO}/pulls/7/reviews": [review(), review(state="CHANGES_REQUESTED")]},
+            "code owner",
+        ),
         ({f"repos/{REPO}/commits": []}, "history"),
         ({f"repos/{REPO}/commits": [{"sha": c * 40} for c in "0123456789abcdef" * 7]}, "history"),
     ],
@@ -128,21 +184,184 @@ def test_collect_reads_every_demotion_record_on_every_commit_of_the_file():
     api = FakeAPI(answers(**{f"repos/{REPO}/commits/{OLD_GRANT_COMMIT}/statuses": statuses}))
     live = ev.collect(api, REPO, "main", RULES)
     assert autonomy.parse_demotion(record) in live["demotions"]
-    # A later status cannot clear an earlier record; an unreadable one is kept as unreadable.
-    assert {"unreadable": "cleared!"} in live["demotions"]
+    # A later status cannot clear an earlier record. One that names no class is reported and
+    # ignored: the real record stays in force.
+    assert live["unreadable_records"] == ["cleared!"]
     level, _ = autonomy.effective(autonomy.loads(GRANT), "dependency-update", "low", live)
-    assert level == "observe"
+    assert level == "repair"
 
 
-GRANT = """version: 1
-classes:
-  dependency-update:
-    low:
-      level: merge
-      reason: "Lock-file bumps of packages we already use."
-      approved_by: alice
-      approved_at: "2026-12-03T10:15Z"
-"""
+# --- M1: every change since the oldest merge grant must be the approved content ------------------
+
+PUSHED_COMMIT = "9" * 40
+
+
+def history(*shas):
+    return {f"repos/{REPO}/commits": [{"sha": x} for x in shas]}
+
+
+def test_an_unreviewed_grant_pushed_earlier_does_not_ride_along_with_an_approved_change():
+    # newest first: C (approved pull request #7), B (a direct push that grants medium), A (seed)
+    api = FakeAPI(answers(**history(GRANT_COMMIT, PUSHED_COMMIT, OLD_GRANT_COMMIT),
+                          **at(FILE, PUSHED_COMMIT, PUSHED),
+                          **{f"repos/{REPO}/commits/{PUSHED_COMMIT}/pulls": []}))  # fmt: skip
+    live = ev.collect(api, REPO, "main", RULES)
+    assert live["provenance_ok"] is False
+    assert "pull request" in live["provenance"] and PUSHED_COMMIT[:7] in live["provenance"]
+
+
+def test_an_approved_pull_request_whose_content_is_not_what_main_holds_is_refused():
+    # an evil merge: the commit on main carries a file the approved head never had
+    api = FakeAPI(answers(**at(FILE, GRANT_COMMIT, PUSHED)))
+    live = ev.collect(api, REPO, "main", RULES)
+    assert live["provenance_ok"] is False
+    assert "content" in live["provenance"]
+
+
+def test_a_head_that_cannot_be_read_is_refused():
+    answered = answers()
+    del answered[f"repos/{REPO}/contents/{FILE}?ref={PR_HEAD}"]
+    live = ev.collect(FakeAPI(answered), REPO, "main", RULES)
+    assert live["provenance_ok"] is False
+
+
+def test_changes_older_than_the_oldest_merge_grant_need_no_pull_request():
+    # B is a direct push too, but it carries no merge grant and it is older than C's.
+    api = FakeAPI(answers(**history(GRANT_COMMIT, PUSHED_COMMIT, OLD_GRANT_COMMIT),
+                          **at(FILE, PUSHED_COMMIT, SEED),
+                          **{f"repos/{REPO}/commits/{PUSHED_COMMIT}/statuses": []}))  # fmt: skip
+    assert ev.collect(api, REPO, "main", RULES)["provenance_ok"] is True
+
+
+def test_every_change_back_to_the_oldest_merge_grant_must_be_approved_in_its_own_pull_request():
+    # B (older) is approved, and it holds the first merge grant; C is approved too.
+    answered = answers(**history(GRANT_COMMIT, PUSHED_COMMIT, OLD_GRANT_COMMIT),
+                       **at(FILE, PUSHED_COMMIT, PUSHED),
+                       **at(FILE, "p" * 40, PUSHED),
+                       **{f"repos/{REPO}/commits/{PUSHED_COMMIT}": {"sha": PUSHED_COMMIT,
+                                                                    "parents": [{"sha": BASE_SHA}]},
+                          f"repos/{REPO}/commits/{PUSHED_COMMIT}/pulls": [
+                              {**pr(number=6), "head": {"sha": "p" * 40}}],
+                          f"repos/{REPO}/pulls/6/files": [{"filename": FILE}],
+                          f"repos/{REPO}/pulls/6/reviews": [review(commit="p" * 40)],
+                          **at(OWNERS_FILE, PUSHED_COMMIT, CODEOWNERS)})  # fmt: skip
+    live = ev.collect(FakeAPI(answered), REPO, "main", RULES)
+    assert live["provenance_ok"] is True, live["provenance"]
+    # ... and one of the two unreviewed makes the whole answer no.
+    answered[f"repos/{REPO}/pulls/6/reviews"] = []
+    assert ev.collect(FakeAPI(answered), REPO, "main", RULES)["provenance_ok"] is False
+
+
+def test_a_file_that_cannot_be_read_at_some_commit_counts_as_holding_a_merge_grant():
+    api = FakeAPI(answers(**history(GRANT_COMMIT, PUSHED_COMMIT, OLD_GRANT_COMMIT),
+                          **at(FILE, PUSHED_COMMIT, "this: [is not\n"),
+                          **{f"repos/{REPO}/commits/{PUSHED_COMMIT}/pulls": []}))  # fmt: skip
+    assert ev.collect(api, REPO, "main", RULES)["provenance_ok"] is False
+
+
+# --- M2: who is a code owner is decided by the repository as it was before the change ------------
+
+
+def test_a_pull_request_that_changes_codeowners_is_not_provenance():
+    owners = CODEOWNERS + "/factory/autonomy.yaml @helper\n"
+    api = FakeAPI(answers(**at(OWNERS_FILE, GRANT_COMMIT, owners),
+                          **{f"repos/{REPO}/pulls/7/reviews": [review("helper")]}))  # fmt: skip
+    live = ev.collect(api, REPO, "main", RULES)
+    assert live["provenance_ok"] is False and "CODEOWNERS" in live["provenance"]
+
+
+def test_a_pull_request_that_lists_codeowners_among_its_files_is_not_provenance():
+    files = [{"filename": FILE}, {"filename": ".github/CODEOWNERS"}]
+    api = FakeAPI(answers(**{f"repos/{REPO}/pulls/7/files": files}))
+    live = ev.collect(api, REPO, "main", RULES)
+    assert live["provenance_ok"] is False and "CODEOWNERS" in live["provenance"]
+
+
+def test_an_owner_who_is_only_listed_in_codeowners_after_the_change_does_not_count():
+    # The base file lists alice only; helper approved. The current file on main is not consulted.
+    api = FakeAPI(answers(**{f"repos/{REPO}/pulls/7/reviews": [review("helper")]}))
+    live = ev.collect(api, REPO, "main", codeowners.parse("* @helper\n"))
+    assert live["provenance_ok"] is False
+
+
+def test_a_missing_codeowners_before_the_change_is_not_provenance():
+    answered = answers()
+    del answered[f"repos/{REPO}/contents/{OWNERS_FILE}?ref={BASE_SHA}"]
+    assert ev.collect(FakeAPI(answered), REPO, "main", RULES)["provenance_ok"] is False
+
+
+@pytest.mark.parametrize("association", ["NONE", "CONTRIBUTOR", "FIRST_TIME_CONTRIBUTOR", "", None])
+def test_an_approval_from_an_account_that_is_not_a_collaborator_does_not_count(association):
+    api = FakeAPI(answers(**{f"repos/{REPO}/pulls/7/reviews": [review(association=association)]}))
+    assert ev.collect(api, REPO, "main", RULES)["provenance_ok"] is False
+
+
+@pytest.mark.parametrize("role", ["read", "triage", "none", "", None])
+def test_an_approval_from_an_account_without_write_access_does_not_count(role):
+    perm = {f"repos/{REPO}/collaborators/alice/permission": {"role_name": role}}
+    assert ev.collect(FakeAPI(answers(**perm)), REPO, "main", RULES)["provenance_ok"] is False
+
+
+@pytest.mark.parametrize("role", ["write", "maintain", "admin"])
+def test_write_maintain_and_admin_count(role):
+    perm = {f"repos/{REPO}/collaborators/alice/permission": {"role_name": role}}
+    assert ev.collect(FakeAPI(answers(**perm)), REPO, "main", RULES)["provenance_ok"] is True
+
+
+def test_an_account_whose_access_cannot_be_looked_up_does_not_count():
+    answered = answers()
+    del answered[f"repos/{REPO}/collaborators/alice/permission"]  # the fake answers []
+    assert ev.collect(FakeAPI(answered), REPO, "main", RULES)["provenance_ok"] is False
+
+
+def test_the_owners_are_the_approvers_who_passed_both_checks():
+    live = ev.collect(FakeAPI(answers()), REPO, "main", RULES)
+    assert live["owners"] == ["alice"]
+    not_approved = FakeAPI(answers(**{f"repos/{REPO}/pulls/7/reviews": []}))
+    assert ev.collect(not_approved, REPO, "main", RULES)["owners"] == []
+
+
+# --- L1: one unreadable demotion record must not floor every class ----------------------------
+
+
+def _with_status(text, commit=OLD_GRANT_COMMIT):
+    status = {"context": autonomy.DEMOTION_CONTEXT, "state": "failure", "description": text}
+    return {f"repos/{REPO}/commits/{commit}/statuses": [status]}
+
+
+def test_an_unreadable_record_that_names_no_class_is_reported_and_ignored():
+    live = ev.collect(FakeAPI(answers(**_with_status("x"))), REPO, "main", RULES)
+    assert live["unreadable_records"] == ["x"] and live["demotions"] == []
+    level, _ = autonomy.effective(autonomy.loads(GRANT), "dependency-update", "low", live)
+    assert level == "merge"
+
+
+def test_an_unreadable_record_that_names_a_class_is_kept_for_that_class_only():
+    text = "demote dependency-update low merge->? grant=nope"
+    live = ev.collect(FakeAPI(answers(**_with_status(text))), REPO, "main", RULES)
+    assert live["unreadable_records"] == [text]
+    assert live["demotions"] == [{"unreadable": text, "class": "dependency-update", "tier": "low"}]
+    assert (
+        autonomy.effective(autonomy.loads(GRANT), "dependency-update", "low", live)[0] == "observe"
+    )
+    docs = GRANT.replace("dependency-update", "docs").replace("level: merge", "level: repair")
+    assert autonomy.effective(autonomy.loads(docs), "docs", "low", live)[0] == "repair"
+
+
+# --- I1: names and logins are plain, with no trailing newline ------------------------------------
+
+
+def test_a_trailing_newline_is_not_a_login():
+    with pytest.raises(ValueError):
+        autonomy.promote_text(
+            SEED.replace("patch", "repair"),
+            "dependency-update",
+            "low",
+            "merge",
+            "Lock-file bumps of packages we already use",
+            "alice\n",
+            "2026-12-03",
+        )
 
 
 # --- reverts --------------------------------------------------------------------------------------
@@ -197,8 +416,10 @@ def test_a_revert_outside_the_window_changes_nothing():
     [
         ({f"repos/{REPO}/commits/{MERGED}/pulls": [pr(labels=())]}, "not an autonomous merge"),
         ({f"repos/{REPO}/commits/{MERGED}/pulls": []}, "not an autonomous merge"),
-        ({f"repos/{REPO}/issues/41/comments": [{"user": {"login": "mallory"}, "body": MARKER}]},
-         "not an autonomous merge"),
+        (
+            {f"repos/{REPO}/issues/41/comments": [{"user": {"login": "mallory"}, "body": MARKER}]},
+            "not an autonomous merge",
+        ),
         ({f"repos/{REPO}/issues/41/comments": []}, "not an autonomous merge"),
     ],
 )
@@ -279,8 +500,9 @@ def merged_list(n, klass="dependency-update"):
             for i in range(1, n + 1)]  # fmt: skip
 
 
-@pytest.mark.parametrize("k,every,sampled", [(1, 2, False), (2, 2, True), (5, 5, True),
-                                              (4, 5, False), (3, 1, True)])
+@pytest.mark.parametrize(
+    "k,every,sampled", [(1, 2, False), (2, 2, True), (5, 5, True), (4, 5, False), (3, 1, True)]
+)
 def test_sampling_opens_one_audit_ticket_for_the_kth_merge(k, every, sampled):
     items = merged_list(k) + [{"number": 900, "labels": [{"name": "autonomy:merged"}]}]
     api = FakeAPI({f"repos/{REPO}/issues": items + merged_list(2, klass="docs")})
@@ -315,7 +537,7 @@ def fake_run(stdout="", returncode=0, seen=None):
 
 def test_gh_api_joins_the_pages_of_a_list(monkeypatch):
     seen = []
-    monkeypatch.setattr(ev.subprocess, "run", fake_run('[1, 2]\n[3]\n', seen=seen))
+    monkeypatch.setattr(ev.subprocess, "run", fake_run("[1, 2]\n[3]\n", seen=seen))
     assert ev.gh_api("repos/o/r/issues?state=all") == [1, 2, 3]
     assert seen[0][:3] == ["gh", "api", "--paginate"]
 
@@ -337,8 +559,17 @@ def test_gh_api_raises_when_gh_fails(monkeypatch):
 
 
 def test_the_command_line_reads_the_pushed_commits_and_demotes(capsys):
-    api = FakeAPI(answers(**{f"repos/{REPO}/compare/{'a' * 40}...{'b' * 40}": {
-        "commits": [{"sha": "r" * 40, "commit": {"message": revert_push()[0]["message"]}}]}}))
+    api = FakeAPI(
+        answers(
+            **{
+                f"repos/{REPO}/compare/{'a' * 40}...{'b' * 40}": {
+                    "commits": [
+                        {"sha": "r" * 40, "commit": {"message": revert_push()[0]["message"]}}
+                    ]
+                }
+            }
+        )
+    )
     argv = ["demote", "--repo", REPO, "--branch", "main", "--before", "a" * 40,
             "--after", "b" * 40, "--window", "15m", "--run-url", "u"]  # fmt: skip
     code = ev.main(argv, api=api, now=NOW)
