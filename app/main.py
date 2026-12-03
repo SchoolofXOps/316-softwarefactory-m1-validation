@@ -5,7 +5,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse
 from fastapi.templating import Jinja2Templates
 
 from app import metrics as request_metrics
-from app.bookings import BookingError, book_seat, cancel_booking, join_waitlist
+from app.bookings import BookingError, book_seat
 from app.db import Database
 from app.feedback import (
     PER_CLIENT_PER_HOUR,
@@ -100,27 +100,6 @@ def create_app(db_path: str = "courseflow.db") -> FastAPI:
         )
         await send_booking_confirmation(booking, workshop)
         return booking
-
-    @app.post("/api/workshops/{workshop_id}/waitlist", status_code=201)
-    async def join_waiting_list(workshop_id: int, user: str = Depends(current_user)):
-        booking = await join_waitlist(db, workshop_id, user)
-        log_event("waitlist_joined", workshop_id=workshop_id, booking_id=booking["id"])
-        return booking
-
-    @app.delete("/api/workshops/{workshop_id}/bookings")
-    async def cancel_my_booking(workshop_id: int, user: str = Depends(current_user)):
-        result = await cancel_booking(db, workshop_id, user)
-        log_event(
-            "booking_cancelled", workshop_id=workshop_id, booking_id=result["booking"]["id"]
-        )
-        promoted = result["promoted"]
-        if promoted is not None:
-            log_event("booking_promoted", workshop_id=workshop_id, booking_id=promoted["id"])
-            workshop = await db.fetch_one(
-                "SELECT title, starts_on FROM workshops WHERE id = ?", workshop_id
-            )
-            await send_booking_confirmation(promoted, workshop)
-        return result
 
     @app.get("/api/bookings")
     async def list_bookings(user: str):

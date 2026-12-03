@@ -7,9 +7,7 @@
 - `GET /api/workshops/seats-left`: the number of seats left across all workshops, as `{"seats_left": N}`
 - `GET /api/workshops/{workshop_id}`: one workshop, or 404
 - `POST /api/workshops/{workshop_id}/bookings`: book a seat for the user in `X-User`
-- `POST /api/workshops/{workshop_id}/waitlist`: join the waiting list of a full workshop as the user in `X-User`; `201` with the row (`"status": "waiting"`)
-- `DELETE /api/workshops/{workshop_id}/bookings`: cancel the booking of the user in `X-User`; answers `{"booking": ..., "promoted": ... or null}`. Cancelling a confirmed seat promotes the waiting learner with the lowest booking id, who gets the confirmation message
-- `GET /api/bookings`: the bookings of the user in the `user` query parameter, whatever their status (`confirmed`, `waiting`, `cancelled`)
+- `GET /api/bookings`: the bookings of the user in the `user` query parameter
 - `GET /`: the workshop list page
 - `GET /bookings`: the bookings page
 - `GET /metrics`: request counters in the Prometheus text format
@@ -27,8 +25,6 @@
 ## Errors
 
 - `POST /api/workshops/{workshop_id}/bookings` answers `401` for an unknown `X-User`, `404` for a workshop that does not exist, and `409` when the user already booked it or it is full.
-- `POST /api/workshops/{workshop_id}/waitlist` answers `401` for an unknown `X-User`, `404` for an unknown workshop, and `409` when the workshop has a free seat or the user already has a booking of any status for it.
-- `DELETE /api/workshops/{workshop_id}/bookings` answers `401` for an unknown `X-User`, and `404` for an unknown workshop or when the user has no booking for it. Cancelling an already cancelled booking answers `200` with `"promoted": null`.
 - `GET /api/bookings` answers `404` for a user that does not exist.
 - `GET /api/feedback` answers `401` for an unknown `X-User` and `403` when that user is not an organizer.
 - `POST /api/feedback` answers `413` when the body is too large.
