@@ -84,7 +84,8 @@ def test_a_gate_that_hangs_is_stopped_at_the_timeout(tmp_path):
 
 def test_default_gates_are_ruff_lint_and_tests_in_that_order():
     gates = run_gates.default_gates(acceptance=None)
-    assert [g["name"] for g in gates] == ["ruff", "architecture lint", "tests"]
+    # Module 12 adds a fourth standing gate after these three (test_typecheck_ratchet.py).
+    assert [g["name"] for g in gates][:3] == ["ruff", "architecture lint", "tests"]
     assert gates[0]["cmd"] == ["uv", "run", "ruff", "check"]
     assert gates[2]["cmd"] == ["uv", "run", "pytest", "-q"]
 
@@ -92,10 +93,11 @@ def test_default_gates_are_ruff_lint_and_tests_in_that_order():
 def test_a_named_acceptance_check_adds_its_commands_after_the_defaults():
     gates = run_gates.default_gates(acceptance="known-bug")
     names = [g["name"] for g in gates]
-    assert names[:3] == ["ruff", "architecture lint", "tests"]
-    assert names[3:] == ["acceptance known-bug 1/4", "acceptance known-bug 2/4",
+    # Module 12: the standing gates are four now; the acceptance commands follow them.
+    assert names[:4] == ["ruff", "architecture lint", "tests", "strict types"]
+    assert names[4:] == ["acceptance known-bug 1/4", "acceptance known-bug 2/4",
                          "acceptance known-bug 3/4", "acceptance known-bug 4/4"]
-    assert gates[3]["cmd"] == ["uv", "run", "pytest", "tests/known_bugs", "-q"]
+    assert gates[4]["cmd"] == ["uv", "run", "pytest", "tests/known_bugs", "-q"]
 
 
 def test_an_unknown_acceptance_name_is_refused(tmp_path):

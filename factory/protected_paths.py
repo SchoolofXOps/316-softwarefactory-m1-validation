@@ -54,6 +54,9 @@ CHECK_CONFIG_NAMES = {
     ".ruff.toml",
     "uv.toml",
     ".python-version",
+    # Module 12: the type checker's own settings files.
+    "mypy.ini",
+    ".mypy.ini",
 }
 # A file with this name anywhere in the path.
 PROTECTED_FILE_NAMES = {
@@ -81,6 +84,27 @@ PROTECTED_FILE_NAMES = {
 # watcher read the release's own /metrics and its own request log, so the files that count and log
 # requests decide whether the release can report its own failure. A change to them is a person's.
 PROTECTED_FILES = {"app/metrics.py", "app/logs.py"}
+
+# Module 12: the factory's own instructions. A change to one of these changes how every later run
+# behaves, so it always needs a person's review, whatever the risk tier or the task class says
+# (merge_policy.py). They are policy files as well.
+INSTRUCTION_FILE_NAMES = {"agents.md", "claude.md", "review.md"}
+INSTRUCTION_DIRS = {".claude"}
+INSTRUCTION_PREFIXES = ("factory/prompts/",)
+
+
+def is_instructions(path):
+    """True if `path` is one of the factory's own instructions (AGENTS.md, prompts, skills)."""
+    if not isinstance(path, str) or not path:
+        return True
+    clean = posixpath.normpath(path.lower().replace("\\", "/"))
+    parts = clean.split("/")
+    return (
+        parts[-1] in INSTRUCTION_FILE_NAMES
+        or any(part in INSTRUCTION_DIRS for part in parts[:-1])
+        or clean.startswith(INSTRUCTION_PREFIXES)
+    )
+
 
 REASON = (
     "Policy files (workflows, scanners, sandbox, check settings, review rules, ownership, "

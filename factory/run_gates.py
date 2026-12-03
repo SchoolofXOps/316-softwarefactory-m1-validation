@@ -82,6 +82,8 @@ def default_gates(acceptance, scan_config=None, repo=None, tree=None, export="."
         {"name": "ruff", "cmd": ["uv", "run", "ruff", "check"]},
         {"name": "architecture lint", "cmd": ["uv", "run", "python", "factory/lint_arch.py"]},
         {"name": "tests", "cmd": ["uv", "run", "pytest", "-q"]},
+        # Module 12: mypy --strict on app/, minus the exception list (factory/typecheck.py).
+        {"name": "strict types", "cmd": ["uv", "run", "python", "factory/typecheck.py", "check"]},
     ]
     if acceptance:
         commands = acceptance_checks.commands(acceptance)

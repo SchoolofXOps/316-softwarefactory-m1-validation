@@ -1,0 +1,12 @@
+# Files under app/ that do not pass `mypy --strict` yet (factory/typecheck.py).
+# Every other file, and every new file, must pass. The ratchet workflow (ratchet.yml) takes one
+# name off per run, fixes that file and opens one pull request. Never add a name: the list can only
+# shrink (typecheck.py shrink-only), and a name on only one side of a change exempts nothing.
+# app/logs.py and app/metrics.py are policy files (Module 10): the ratchet skips them, a person
+# fixes those two.
+app/bookings.py
+app/notifications.py
+app/db.py
+app/main.py
+app/logs.py
+app/metrics.py
