@@ -339,8 +339,8 @@ def holdout_section(run, meta):
         )
     lines += [
         "",
-        "A scenario is not applicable when the build does not declare the route it needs. The "
-        "scenarios themselves are not listed here.",
+        "A scenario that is not applicable did not run against this build. A category that ran "
+        "nothing is sent to a person. The scenarios themselves are not listed here.",
         "",
     ]
     return lines

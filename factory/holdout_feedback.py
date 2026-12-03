@@ -13,6 +13,7 @@ Prints the text. Exit 0. Standard library only.
 
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -30,6 +31,19 @@ def compose(holdout, mismatch=""):
             + PRIVATE
         )
     lines = []
+    idle = re.search(
+        r"expected category ([a-z0-9_-]{1,40}) has "
+        r"(?:no scenario that passed|scenarios that did not run)",
+        mismatch,
+    )
+    if idle:
+        lines.append(
+            f"The hidden scenarios of the category {idle.group(1)} did not all run to a pass on "
+            "this change, so that behaviour was not checked."
+        )
+        mismatch = ""
+    if "expected category" in mismatch:
+        mismatch = ""
     if mismatch:
         lines.append(f"The result could not be tied to this change: {mismatch}.")
     candidate = holdout.get("candidate") or {}
@@ -56,7 +70,8 @@ def main(argv=None):
         holdout = json.loads(Path(args.holdout).read_text())
     except (OSError, ValueError):
         holdout = None
-    why = args.why if "different tree" in args.why or "bound" in args.why else ""
+    known = ("different tree", "bound", "expected category")
+    why = args.why if any(word in args.why for word in known) else ""
     print(compose(holdout, why))
     return 0
 

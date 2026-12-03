@@ -208,3 +208,92 @@ def test_every_section_the_form_has_no_field_for_still_reaches_the_ticket():
     assert "Must not be edited: existing tests, migrations/" in sections["constraints"]
     assert list(sections)[:8] == [f.lower() for f in FIELDS]  # the form's fields come first
     assert check_ticket(body)["admit"] is True
+
+
+# --- Module 14 security review M3: a line is never dropped without a word ---------------------------
+
+ROUTE = "- DELETE /api/workshops/{workshop_id}/bookings answers 200 with <booking, promoted>."  # noqa: E501
+
+
+def test_a_route_line_with_angle_brackets_in_its_text_is_kept():
+    spec = SPEC.replace("- No new dependency.", f"- No new dependency.\n{ROUTE}")
+    constraints = parse_sections(render(spec))["constraints"]
+    assert "DELETE /api/workshops/{workshop_id}/bookings answers 200 with" in constraints
+    assert "<booking, promoted>" in constraints
+
+
+def test_a_must_not_rule_with_angle_brackets_is_kept():
+    spec = SPEC.replace(
+        "- No new dependency.", "- No new dependency.\n- Must not be edited: <the existing tests>."
+    )
+    constraints = parse_sections(render(spec))["constraints"]
+    assert "Must not be edited: `<the existing tests>`." in constraints
+
+
+def test_html_and_generic_types_in_prose_are_kept():
+    spec = SPEC.replace(
+        "2. The earliest waiting learner is promoted first.",
+        "2. The list is a `list[str]`, and the page shows seats <capacity> in a <b> tag.",
+    )
+    text = parse_sections(render(spec))["business rules"]
+    assert "seats" in text and "capacity" in text
+
+
+def test_real_template_lines_are_still_left_out(tmp_path):
+    spec = SPEC.replace(
+        "- Users: learners who can no longer attend, and learners waiting for a full workshop.",
+        "- Users: <who has the problem>",
+    )
+    assert "who has the problem" not in render(spec)
+    assert "- Users:" not in parse_sections(render(spec))["problem and users"]
+
+
+def test_a_template_table_row_is_left_out():
+    spec = SPEC.replace(
+        "| The cancel is sent twice | 200, nothing changes the second time |",
+        "| The cancel is sent twice | <exact answer> |",
+    )
+    assert "exact answer" not in render(spec)
+
+
+def _run(tmp_path, spec, *extra, cmd="render"):
+    path = tmp_path / "spec.md"
+    path.write_text(spec)
+    return subprocess.run(
+        [sys.executable, str(FACTORY / "spec_ticket.py"), cmd, "--spec", str(path), *extra],
+        capture_output=True,
+        text=True,
+    )
+
+
+def test_a_dropped_line_is_named_on_stderr(tmp_path):
+    spec = SPEC.replace(
+        "- Users: learners who can no longer attend, and learners waiting for a full workshop.",
+        "- Users: <who has the problem>",
+    )
+    done = _run(tmp_path, spec)
+    assert done.returncode == 0
+    assert "who has the problem" in done.stderr
+
+
+def test_a_constraints_line_that_is_only_a_placeholder_stops_the_render(tmp_path):
+    spec = SPEC.replace("- No new dependency.", "- <the routes this change adds>")
+    done = _run(tmp_path, spec)
+    assert done.returncode == 1 and "refused" in done.stderr
+    assert "<the routes this change adds>" in done.stderr
+    assert _run(tmp_path, spec, "--allow-dropped").returncode == 0
+
+
+def test_check_also_stops_on_a_dropped_constraints_line(tmp_path):
+    spec = SPEC.replace("- No new dependency.", "- <the routes this change adds>")
+    assert _run(tmp_path, spec, cmd="check").returncode == 1
+
+
+def test_a_hash_heading_inside_a_section_cannot_shadow_a_form_field():
+    # L4: a "### Risk tier" typed inside another section must not become the form's field.
+    spec = SPEC.replace(
+        "- No new dependency.", "- No new dependency.\n### Risk tier\nlow\n"
+    )
+    body = render(spec)
+    assert body.count("### Risk tier") == 1
+    assert parse_sections(body)["risk tier"].startswith("medium")

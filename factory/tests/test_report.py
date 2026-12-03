@@ -206,7 +206,7 @@ def raw_bundle():
                 "verdict": "pass",
                 "candidate": {"tree": TREE},
                 "categories": {
-                    "waitlist": {"passed": 5, "failed": 0, "errored": 0, "not_applicable": 0},
+                    "feature": {"passed": 3, "failed": 0, "errored": 0, "not_applicable": 0},
                     "concurrency": {"passed": 4, "failed": 0, "errored": 0, "not_applicable": 1},
                 },
             },
@@ -253,7 +253,7 @@ def raw_bundle():
         "scorecard": SCORECARD,
         "autonomy": {"ok": True, "grants": AUTONOMY_GRANTS},
         "report_text": REPORT_FILLED,
-        "expect_category": "waitlist",
+        "expect_category": "feature",
     }
 
 
@@ -602,7 +602,7 @@ def test_a_holdout_pass_where_the_features_own_scenarios_did_not_apply_is_missin
     # Found live: the agent named a route its own way, every waiting-list scenario was "not
     # applicable", and the gate said pass on the strength of the older scenarios alone.
     raw = raw_bundle()
-    raw["pr"]["holdout_head"]["categories"]["waitlist"] = {
+    raw["pr"]["holdout_head"]["categories"]["feature"] = {
         "passed": 0, "failed": 0, "errored": 0, "not_applicable": 5}  # fmt: skip
     lines = {x["key"]: x for x in report.score(evidence(raw))["lines"]}
     assert lines["verification"]["found"] is False
@@ -640,7 +640,7 @@ class DownloadingGh(FakeGh):
             if out.exists():
                 raise report.FetchError("error extracting holdout.json: file exists")
             out.write_text(json.dumps({"verdict": "pass", "candidate": {"tree": TREE},
-                                       "categories": {"waitlist": {"passed": 5}}}))  # fmt: skip
+                                       "categories": {"feature": {"passed": 3}}}))  # fmt: skip
             return ""
         return super().__call__(argv)
 
@@ -654,7 +654,7 @@ def test_fetch_downloads_the_scenario_result_of_the_heads_review(tmp_path):
     raw = report.fetch("o/r", {"pr": 145}, run=fake, download_dir=tmp_path)
     downloads = [c for c in fake.calls if c[:3] == ["gh", "run", "download"]]
     assert downloads[0][3:7] == ["333", "--repo", "o/r", "-n"] and downloads[0][7] == "scenarios"
-    assert raw["pr"]["holdout_head"]["categories"]["waitlist"]["passed"] == 5
+    assert raw["pr"]["holdout_head"]["categories"]["feature"]["passed"] == 3
 
 
 def test_fetch_twice_into_the_same_folder_reads_the_artifacts_again(tmp_path):
@@ -666,7 +666,7 @@ def test_fetch_twice_into_the_same_folder_reads_the_artifacts_again(tmp_path):
     report.fetch("o/r", {"pr": 145}, run=DownloadingGh(table), download_dir=tmp_path)
     raw = report.fetch("o/r", {"pr": 145}, run=DownloadingGh(table), download_dir=tmp_path)
     assert raw["errors"] == []
-    assert raw["pr"]["holdout_head"]["categories"]["waitlist"]["passed"] == 5
+    assert raw["pr"]["holdout_head"]["categories"]["feature"]["passed"] == 3
 
 
 def test_the_local_files_are_read_into_the_bundle(tmp_path):
@@ -692,3 +692,20 @@ def test_the_local_files_are_read_into_the_bundle(tmp_path):
     assert raw["allowlist"] == ["api.anthropic.com"]
     assert raw["canary"] == CANARY and raw["scorecard"] == SCORECARD
     assert raw["report_text"] == REPORT_FILLED
+
+
+def test_a_feature_category_with_some_scenarios_not_applicable_is_missing():
+    raw = raw_bundle()
+    raw["pr"]["holdout_head"]["categories"]["feature"] = {
+        "passed": 2, "failed": 0, "errored": 0, "not_applicable": 1}  # fmt: skip
+    lines = {x["key"]: x for x in report.score(evidence(raw))["lines"]}
+    item = {i["key"]: i for i in lines["verification"]["items"]}["feature-scenarios-ran"]
+    assert item["found"] is False
+
+
+def test_the_report_asks_for_the_category_instead_of_guessing_one():
+    raw = raw_bundle()
+    raw["expect_category"] = None
+    lines = {x["key"]: x for x in report.score(evidence(raw))["lines"]}
+    item = {i["key"]: i for i in lines["verification"]["items"]}["feature-scenarios-ran"]
+    assert item["found"] is False and "--expect-category" in item["detail"]

@@ -63,11 +63,15 @@ def assemble(pr, statuses, reviews, static, owner_rules, head_tree):
         status = latest.get(context)
         if not status:
             return None
-        return {
+        item = {
             "state": status.get("state"),
             "head": head,
             "tree": _tree_of(status.get("description")),
         }
+        # Module 14: the reviewer writes "incomplete tree=..." when a category ran nothing.
+        if str(status.get("description") or "").split(" ")[0] == "incomplete":
+            item["incomplete"] = True
+        return item
 
     review = latest.get("factory/review")
     labels = [x.get("name") for x in pr.get("labels") or [] if isinstance(x, dict)]

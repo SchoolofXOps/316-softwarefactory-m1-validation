@@ -84,6 +84,7 @@ jobs:
       behavior_changed: ${{ steps.classify.outputs.behavior_changed }}
       deps_changed: ${{ steps.classify.outputs.deps_changed }}
       reason: ${{ steps.gather.outputs.reason }}
+      expect: ${{ steps.expect.outputs.expect }} # hidden categories a writer said must run
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -102,6 +103,14 @@ jobs:
           python3 -I trusted/factory/review_input.py gather --repo "$GITHUB_REPOSITORY" --pr "$PR" \
             --head-sha "$WANT_HEAD" --out-dir .factory-run/review-input \
             --repo-files repo-files.txt --github-output "$GITHUB_OUTPUT"
+
+      # `holdout:<category>` labels a writer applied to the pull request or to the ticket it closes.
+      - name: Expected holdout categories
+        id: expect
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ inputs.pr }}
+        run: python3 -I trusted/factory/holdout_expect.py --repo "$GITHUB_REPOSITORY" --pr "$PR" --github-output "$GITHUB_OUTPUT"
 
       # The pull request's commit, so git itself can say what changed. Nothing in it is run.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -310,6 +319,7 @@ jobs:
         env:
           RC: ${{ steps.scenarios.outputs.rc }}
           HEAD_TREE: ${{ needs.prepare.outputs.head_tree }}
+          EXPECT: ${{ needs.prepare.outputs.expect }}
         run: |
           set -u
           if { [ "$RC" != "0" ] && [ "$RC" != "1" ]; } || [ ! -f .holdout/holdout.json ]; then
@@ -317,11 +327,11 @@ jobs:
             exit 1
           fi
           out=$(python3 -I trusted/factory/bind.py decide --binding .factory-run/binding.json \
-            --holdout .holdout/holdout.json || true)
+            --holdout .holdout/holdout.json --expect "$EXPECT" || true)
           echo "$out"
           verdict=$(sed -n 's/^verdict=\([a-z]*\).*/\1/p' <<<"$out" | head -1)
           tree=$(jq -r .tree .factory-run/binding.json)
-          if [ "${verdict:-fail}" = "pass" ] && [ "$tree" != "$HEAD_TREE" ]; then
+          if [ "${verdict:-fail}" != "fail" ] && [ "$tree" != "$HEAD_TREE" ]; then
             echo "The diff applied to the merge base does not give the head's tree."
             verdict=fail
           fi
@@ -527,6 +537,11 @@ jobs:
             if [ "$SC_JOB" = "success" ] && [ "$SC_VERDICT" = "pass" ]; then
               $py status --repo "$GITHUB_REPOSITORY" --sha "$HEAD_SHA" --context factory/scenarios \
                 --state success --description "pass tree=$SC_TREE" --url "$RUN_URL"
+            elif [ "$SC_JOB" = "success" ] && [ "$SC_VERDICT" = "incomplete" ]; then
+              # A category ran nothing: not a failure of the code, and not evidence. The policy
+              # sends it to a person.
+              $py status --repo "$GITHUB_REPOSITORY" --sha "$HEAD_SHA" --context factory/scenarios \
+                --state failure --description "incomplete tree=$SC_TREE" --url "$RUN_URL"
             else
               $py status --repo "$GITHUB_REPOSITORY" --sha "$HEAD_SHA" --context factory/scenarios \
                 --state failure --description "fail tree=${SC_TREE:-none}" --url "$RUN_URL"

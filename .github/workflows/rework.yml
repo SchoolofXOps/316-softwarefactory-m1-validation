@@ -54,8 +54,10 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
+      issues: read # the labels on the pull request and its ticket, and who applied them
       actions: read # download the review run's artifacts
     outputs:
+      expect: ${{ steps.expect.outputs.expect }} # hidden categories a writer said must run
       action: ${{ steps.next.outputs.action }}
       round: ${{ steps.next.outputs.round }}
       reason: ${{ steps.next.outputs.reason }}
@@ -107,6 +109,13 @@ jobs:
             echo "branch=$branch"
           } >> "$GITHUB_OUTPUT"
           jq -c . .factory-run/in/next.json
+
+      - name: Expected holdout categories
+        id: expect
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ inputs.pr }}
+        run: python3 -I factory/holdout_expect.py --repo "$GITHUB_REPOSITORY" --pr "$PR" --github-output "$GITHUB_OUTPUT"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -348,6 +357,7 @@ jobs:
         id: decide
         env:
           RC: ${{ steps.scenarios.outputs.rc }}
+          EXPECT: ${{ needs.prepare.outputs.expect }}
         run: |
           set -u
           if { [ "$RC" != "0" ] && [ "$RC" != "1" ]; } || [ ! -f .holdout/holdout.json ]; then
@@ -355,7 +365,7 @@ jobs:
             exit 1
           fi
           out=$(python3 -I trusted/factory/bind.py decide --binding .factory-run/binding.json \
-            --holdout .holdout/holdout.json || true)
+            --holdout .holdout/holdout.json --expect "$EXPECT" || true)
           echo "$out"
           verdict=$(sed -n 's/^verdict=\([a-z]*\).*/\1/p' <<<"$out" | head -1)
           echo "verdict=${verdict:-fail}" >> "$GITHUB_OUTPUT"

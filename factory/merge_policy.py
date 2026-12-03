@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
-"""merge_policy.py: the merge policy as code. Facts in, exactly one of four outcomes out.
+"""merge_policy.py: the merge policy as code. Facts in, exactly one outcome out.
 
   blocked                     something is missing, stale or failing. Nothing merges.
+  needs_human                 Module 14: every piece of evidence is good except that the hidden
+                              scenarios were `incomplete`: a category ran nothing (all "not
+                              applicable"). A person decides; it never merges by itself.
   needs_code_owner            every piece of evidence is good and the change is high tier: a code
                               owner of those files has to approve this commit.
   ready_for_human_merge       every piece of evidence is good: a person may merge.
@@ -50,7 +53,13 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import autonomy  # noqa: E402
 
-OUTCOMES = ("ready_for_human_merge", "needs_code_owner", "blocked", "merge_without_human_review")
+OUTCOMES = (
+    "ready_for_human_merge",
+    "needs_code_owner",
+    "needs_human",
+    "blocked",
+    "merge_without_human_review",
+)
 TIERS = ("low", "medium", "high")
 SETTINGS_FILE = Path(__file__).resolve().parent / "merge-policy.json"
 OFF = {"merge_without_human_review": {"enabled": False, "task_classes": []}}
@@ -79,13 +88,20 @@ def _short(sha):
     return str(sha)[:7] if sha else "none"
 
 
-def _bound(name, item, head, tree, need_tree, reasons):
-    """Check one piece of evidence that carries a state, a head and (optionally) a tree."""
+def _bound(name, item, head, tree, need_tree, reasons, holds=None):
+    """Check one piece of evidence that carries a state, a head and (optionally) a tree.
+
+    `holds` collects a reason that needs a person and is not a failure: evidence that says it is
+    `incomplete`. Evidence for another commit or tree is still a reason, so that stays blocked."""
     if not isinstance(item, dict):
         reasons.append(f"no {name} result for this commit")
         return
     state = item.get("state", item.get("verdict"))
-    if state not in ("success", "pass", "ok"):
+    if holds is not None and item.get("incomplete") is True:
+        holds.append(
+            f"{name} is incomplete: a behaviour category ran nothing, so a person must decide"
+        )
+    elif state not in ("success", "pass", "ok"):
         errors = [
             f["code"]
             for f in item.get("findings") or []
@@ -104,7 +120,7 @@ def _bound(name, item, head, tree, need_tree, reasons):
 
 def decide(facts, settings, grants=None):
     facts = facts if isinstance(facts, dict) else {}
-    reasons, notes = [], []
+    reasons, notes, holds = [], [], []
     head, tree = facts.get("head_sha"), facts.get("head_tree")
     tier = facts.get("tier")
     labels = facts.get("labels") if isinstance(facts.get("labels"), list) else []
@@ -133,13 +149,15 @@ def decide(facts, settings, grants=None):
     _bound("review", facts.get("review"), head, None, False, reasons)
     _bound("description check", facts.get("description"), head, None, False, reasons)
     if facts.get("behavior_changed") is not False:
-        _bound("scenarios", facts.get("scenarios"), head, tree, True, reasons)
+        _bound("scenarios", facts.get("scenarios"), head, tree, True, reasons, holds)
     if facts.get("draft"):
         notes.append("draft: mark it ready for review before anyone merges it")
 
     result = {"tier": tier, "reasons": reasons, "notes": notes}
     if reasons:
         return {**result, "outcome": "blocked"}
+    if holds:
+        return {**result, "outcome": "needs_human", "reasons": holds}
     if (
         facts.get("instructions_changed") is not False
         and facts.get("code_owner_approved") is not True
@@ -180,6 +198,7 @@ def status_for(outcome):
         "ready_for_human_merge": ("success", "ready for human merge"),
         "merge_without_human_review": ("success", "merge without human review"),
         "needs_code_owner": ("pending", "needs a code owner"),
+        "needs_human": ("pending", "needs a person"),
         "blocked": ("failure", "blocked"),
     }
     return table.get(outcome, ("failure", "blocked"))

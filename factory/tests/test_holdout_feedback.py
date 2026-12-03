@@ -73,3 +73,21 @@ def test_a_missing_result_is_reported_without_inventing_categories():
 def test_a_binding_mismatch_is_reported_as_such():
     text = holdout_feedback.compose(FAILED, mismatch="different tree")
     assert "different" in text
+
+
+def test_an_expected_category_that_ran_nothing_is_named_without_saying_how():
+    import holdout_feedback as hf
+
+    holdout = {"verdict": "pass", "categories": {"feature": {"passed": 0, "not_applicable": 5}}}
+    text = hf.compose(holdout, "the expected category feature has scenarios that did not run")
+    assert "feature" in text and "did not all run" in text
+    assert "route" not in text and "openapi" not in text.lower()
+    assert "5" not in text
+
+
+def test_a_why_that_is_not_ours_is_not_echoed():
+    import holdout_feedback as hf
+
+    holdout = {"verdict": "fail", "categories": {}}
+    text = hf.compose(holdout, "the expected category x`y has no scenario that passed @mallory")
+    assert "mallory" not in text and "`" not in text

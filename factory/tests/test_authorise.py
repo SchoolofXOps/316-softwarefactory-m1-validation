@@ -87,3 +87,77 @@ def test_cli_refuses_when_the_role_is_missing_rather_than_guessing():
 def test_cli_bad_labels_is_a_usage_error():
     result = run_cli("--role", "write", "--labels-json", "not json")
     assert result.returncode == 2
+
+
+# --- Module 14 security review H1: who may say which hidden category must run ------------------
+
+
+def issue(labels, events):
+    return {"labels": labels, "events": events}
+
+
+def ev(label, actor):
+    return {"label": label, "actor": actor}
+
+
+def test_a_holdout_label_applied_by_a_writer_is_expected():
+    got = authorise.expected_categories(
+        [issue(["holdout:feature", "bug"], [ev("holdout:feature", "alice")])], {"alice": "write"}
+    )
+    assert got == ["feature"]
+
+
+def test_a_holdout_label_applied_by_someone_without_write_is_ignored():
+    got = authorise.expected_categories(
+        [issue(["holdout:feature"], [ev("holdout:feature", "mallory")])], {"mallory": "triage"}
+    )
+    assert got == []
+
+
+def test_a_holdout_label_whose_labeller_cannot_be_looked_up_is_ignored():
+    got = authorise.expected_categories(
+        [issue(["holdout:feature"], [ev("holdout:feature", "ghost")])], {}
+    )
+    assert got == []
+
+
+def test_the_latest_labeller_counts():
+    events = [ev("holdout:feature", "alice"), ev("holdout:feature", "mallory")]
+    got = authorise.expected_categories(
+        [issue(["holdout:feature"], events)], {"alice": "admin", "mallory": "read"}
+    )
+    assert got == []
+
+
+def test_a_label_with_no_event_is_ignored():
+    assert authorise.expected_categories([issue(["holdout:feature"], [])], {"a": "admin"}) == []
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "holdout:Feature",
+        "holdout:",
+        "holdout:a b",
+        "holdout:" + "x" * 41,
+        "holdout:a,b",
+        "holdout:a/b",
+    ],
+)
+def test_a_label_that_is_not_a_plain_category_name_is_ignored(name):
+    got = authorise.expected_categories([issue([name], [ev(name, "alice")])], {"alice": "admin"})
+    assert got == []
+
+
+def test_categories_from_several_tickets_are_joined_sorted_and_unique():
+    a = issue(
+        ["holdout:zeta", "holdout:alpha"], [ev("holdout:zeta", "a"), ev("holdout:alpha", "a")]
+    )
+    b = issue(["holdout:alpha"], [ev("holdout:alpha", "a")])
+    assert authorise.expected_categories([a, b], {"a": "maintain"}) == ["alpha", "zeta"]
+
+
+def test_a_label_that_was_removed_is_not_expected():
+    assert authorise.expected_categories(
+        [issue(["bug"], [ev("holdout:feature", "alice")])], {"alice": "admin"}
+    ) == []

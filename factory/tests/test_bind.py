@@ -280,3 +280,85 @@ def test_an_empty_expected_tree_is_refused(repo, patch, tmp_path):
         "--out", str(tmp_path / "b.json"), "--expect-tree", "",
     )  # fmt: skip
     assert done.returncode == 2
+
+
+# --- Module 14 security review H1: "not applicable" is not a pass ---------------------------------
+
+
+def holdout_with(tree, **cats):
+    counts = {"passed": 0, "failed": 0, "errored": 0, "not_applicable": 0}
+    categories = {
+        name: {**counts, **({"passed": c} if isinstance(c, int) else c)} for name, c in cats.items()
+    }
+    return {
+        "verdict": "pass",
+        "isolation": "container",
+        "candidate": {"tree": tree, "tree_unchanged_during_run": True},
+        "categories": categories,
+    }
+
+
+B = {"tree": "t" * 40}
+
+
+def test_an_expected_category_that_ran_nothing_fails():
+    holdout = holdout_with("t" * 40, contract=3, feature={"not_applicable": 5})
+    assert bind.decide(B, holdout, expect=["feature"])[0] == "fail"
+
+
+def test_an_expected_category_with_any_not_applicable_fails():
+    holdout = holdout_with("t" * 40, contract=3, feature={"passed": 4, "not_applicable": 1})
+    verdict, why = bind.decide(B, holdout, expect=["feature"])
+    assert verdict == "fail" and "feature" in why
+
+
+def test_an_expected_category_that_is_missing_fails():
+    assert bind.decide(B, holdout_with("t" * 40, contract=3), expect=["feature"])[0] == "fail"
+
+
+def test_an_expected_category_that_passed_in_full_passes():
+    holdout = holdout_with("t" * 40, contract=3, feature=5)
+    assert bind.decide(B, holdout, expect=["feature"]) == ("pass", "")
+    assert bind.decide(B, holdout, expect=["feature", "contract"]) == ("pass", "")
+    assert bind.decide(B, holdout, expect=[]) == ("pass", "")
+
+
+def test_without_an_expectation_a_category_that_only_ran_not_applicable_is_incomplete():
+    holdout = holdout_with("t" * 40, contract=3, feature={"not_applicable": 5})
+    verdict, why = bind.decide(B, holdout)
+    assert verdict == "incomplete" and "feature" in why
+
+
+def test_without_an_expectation_a_category_with_passes_is_not_incomplete():
+    holdout = holdout_with("t" * 40, contract=3, feature={"passed": 4, "not_applicable": 1})
+    assert bind.decide(B, holdout) == ("pass", "")
+
+
+def test_a_failing_holdout_stays_a_failure_even_with_nothing_applicable():
+    holdout = holdout_with("t" * 40, feature={"not_applicable": 5})
+    holdout["verdict"] = "fail"
+    assert bind.decide(B, holdout)[0] == "fail"
+
+
+def test_the_cli_reads_expect_and_exits_one_for_an_incomplete_gate(tmp_path):
+    binding = tmp_path / "b.json"
+    binding.write_text(json.dumps(B))
+    hold = tmp_path / "h.json"
+    hold.write_text(json.dumps(holdout_with("t" * 40, feature={"not_applicable": 5})))
+    out = tmp_path / "out"
+    base = ["--binding", str(binding), "--holdout", str(hold), "--github-output", str(out)]
+    assert bind.main(["decide", *base]) == 1
+    assert "verdict=incomplete" in out.read_text()
+    hold.write_text(json.dumps(holdout_with("t" * 40, feature=5)))
+    assert bind.main(["decide", *base, "--expect", "feature"]) == 0
+    assert bind.main(["decide", *base, "--expect", "feature,other"]) == 1
+
+
+@pytest.mark.parametrize("bad", ["Feature", "a b", "a;b", "x" * 41, "../x", "a,,b"])
+def test_the_cli_refuses_an_expect_value_that_is_not_a_category_name(tmp_path, bad):
+    binding = tmp_path / "b.json"
+    binding.write_text(json.dumps(B))
+    hold = tmp_path / "h.json"
+    hold.write_text(json.dumps(holdout_with("t" * 40, feature=5)))
+    argv = ["decide", "--binding", str(binding), "--holdout", str(hold), "--expect", bad]
+    assert bind.main(argv) == 2

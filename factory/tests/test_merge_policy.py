@@ -292,7 +292,7 @@ def test_over_every_combination_the_outcome_is_one_of_four_and_fails_closed(sett
         set(mp.OUTCOMES)
         if settings is DEP_ON
         else set(mp.OUTCOMES) - {"merge_without_human_review"}
-    )
+    ) - {"needs_human"}  # no `incomplete` gate in this state space (test_m14_secfix)
 
 
 def test_status_for_an_outcome():

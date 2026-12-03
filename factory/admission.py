@@ -9,7 +9,10 @@ Command line:  python factory/admission.py --body-file body.md
 Exit codes:    0 admit, 1 hold (the JSON says why), 2 usage error.
 
 Module 14: two acceptance criteria that say "shall" and "shall not" for the same trigger and verb
-hold the ticket (find_contradictions). That is the only contradiction admission can see.
+hold the ticket (find_contradictions), unless the "shall not" is plainly about someone or
+something else than the "shall". That is the only contradiction admission can see. A ticket or a
+criterion beyond a fixed size is held with its own reason (it is never matched against the
+patterns), and text of the ticket that a reason repeats is put in a code span.
 
 Admission says a ticket MAY be built. It never starts a build: a maintainer still decides.
 Standard library only.
@@ -34,6 +37,12 @@ MIN_CRITERIA = 3
 # The others (problem, rules, criteria) must say something: at least three words.
 SHORT_OK = {"Non-goals", "Files that may change"}
 TIERS = ("low", "medium", "high")
+# Anyone can open an issue on a public repository, and every pattern below can take a long time on
+# a long line. Past these sizes the ticket is held for a person and nothing is matched.
+MAX_BODY = 20_000
+MAX_CRITERION = 2_000
+UNIVERSAL = {"any", "anyone", "anybody", "nobody", "everyone", "everybody", "anything", "all"}
+ARTICLES = {"a", "an", "the"}
 
 # Text that fills a box without saying anything. GitHub inserts the first for an empty field.
 PLACEHOLDERS = {"_no response_", "no response", "tbd", "todo", "n/a", "na", "none", "-", "?"}
@@ -120,13 +129,32 @@ def is_checkable(criterion: str) -> bool:
 # one written shape it can see. A contradiction written any other way is for the spec's reviewers.
 SHALL = re.compile(
     r"(?P<trigger>\b(?:given|when|if|while|where)\b.*?),\s*(?:then\s+)?(?:the\s+)?system\s+"
-    r"shall\s+(?P<neg>not\s+)?(?P<verb>[a-z]+)",
+    r"shall\s+(?P<neg>not\s+)?(?P<verb>[a-z]+)(?P<rest>[^.;\n]*)",
     re.IGNORECASE | re.DOTALL,
 )
 
 
 def _trigger_key(text: str) -> str:
     return " ".join(re.findall(r"[a-z0-9]+", text.lower()))
+
+
+def _quote(text: str, limit: int = 160) -> str:
+    """Text from the ticket, for a comment other people read: one line, in a code span, with no
+    backtick that could end the span, so a mention or a link in it stays inert."""
+    flat = " ".join(str(text).replace("`", "'").split())
+    if len(flat) > limit:
+        flat = flat[: limit - 3] + "..."
+    return f"`{flat}`"
+
+
+def _same_object(shall_rest: str, not_rest: str) -> bool:
+    """Do "shall X ..." and "shall not X ..." speak of the same thing? Yes when the negative has no
+    object or a universal one ("any waiting learner", "anyone"), or both say the same words."""
+    neg = re.findall(r"[a-z0-9]+", not_rest.lower())
+    if not neg or neg[0] in UNIVERSAL:
+        return True
+    keep = lambda words: [w for w in words if w not in ARTICLES]  # noqa: E731
+    return keep(neg) == keep(re.findall(r"[a-z0-9]+", shall_rest.lower()))
 
 
 def find_contradictions(criteria: list[str]) -> list[dict]:
@@ -139,12 +167,22 @@ def find_contradictions(criteria: list[str]) -> list[dict]:
             readable = " ".join(m.group("trigger").split()[1:]).rstrip(" ,").lower()
             readable = re.sub(r"\s+([,.;:])", r"\1", " ".join(readable.split()))
             statements.append(
-                (number, key, readable, m.group("verb").lower(), bool(m.group("neg")))
+                (
+                    number,
+                    key,
+                    readable,
+                    m.group("verb").lower(),
+                    bool(m.group("neg")),
+                    m.group("rest"),
+                )
             )
     found = []
-    for i, (n1, key1, text1, verb1, neg1) in enumerate(statements):
-        for n2, key2, _text2, verb2, neg2 in statements[i + 1 :]:
+    for i, (n1, key1, text1, verb1, neg1, rest1) in enumerate(statements):
+        for n2, key2, _text2, verb2, neg2, rest2 in statements[i + 1 :]:
             if key1 == key2 and verb1 == verb2 and neg1 != neg2:
+                shall_rest, not_rest = (rest2, rest1) if neg1 else (rest1, rest2)
+                if not _same_object(shall_rest, not_rest):
+                    continue
                 found.append({"first": n1, "second": n2, "trigger": text1, "verb": verb1})
     return found
 
@@ -154,7 +192,30 @@ def parse_tier(text: str) -> str | None:
     return words[0] if words and words[0] in TIERS else None
 
 
+def duplicate_labels(body: str | None) -> list[str]:
+    seen: set[str] = set()
+    twice: list[str] = []
+    for line in (body or "").replace("\r\n", "\n").split("\n"):
+        m = HEADING.match(line)
+        if m:
+            label = m.group(1).strip()
+            if label.lower() in seen and label not in twice:
+                twice.append(label)
+            seen.add(label.lower())
+    return twice
+
+
 def check_ticket(body: str | None) -> dict:
+    if len(body or "") > MAX_BODY:
+        return {
+            "admit": False,
+            "risk_tier": None,
+            "missing": [],
+            "reasons": [
+                f"the ticket is too long to check (over {MAX_BODY} characters). Shorten it, or "
+                "have a person read it."
+            ],
+        }
     sections = parse_sections(body)
     missing: list[str] = []
     reasons: list[str] = []
@@ -196,18 +257,30 @@ def check_ticket(body: str | None) -> dict:
             reasons.append(
                 f"need at least {MIN_CRITERIA} acceptance criteria, found {len(criteria)}"
             )
-        for c in criteria:
-            if not is_checkable(c):
+        short = [c if len(c) <= MAX_CRITERION else "" for c in criteria]
+        for number, (c, kept) in enumerate(zip(criteria, short, strict=True), start=1):
+            if not kept:
                 reasons.append(
-                    f"criterion is not in a checkable form (Given-When-Then or 'shall'): {c!r}"
+                    f"criterion {number} is too long to check (over {MAX_CRITERION} characters)"
                 )
-        for c in find_contradictions(criteria):
+            elif not is_checkable(c):
+                reasons.append(
+                    "criterion is not in a checkable form (Given-When-Then or 'shall'): "
+                    f"{_quote(c)}"
+                )
+        for c in find_contradictions(short):
             reasons.append(
                 f"criteria {c['first']} and {c['second']} contradict each other: when "
-                f"{c['trigger']}, one says the system shall {c['verb']} and the other says it "
-                "shall not. Both cannot pass. A person decides which one holds and edits the "
-                "ticket."
+                f"{_quote(c['trigger'])}, one says the system shall {c['verb']} and the other "
+                "says it shall not. Both cannot pass. A person decides which one holds and "
+                "edits the ticket."
             )
+
+    for label in duplicate_labels(body):
+        reasons.append(
+            f"the field {_quote(label)} appears twice in the ticket: the first one counts, and a "
+            "person must remove the other"
+        )
 
     if tier == "high":
         reasons.append("risk tier high: a human decides, whatever the quality of the ticket")

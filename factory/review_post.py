@@ -98,6 +98,7 @@ def render_policy(result, head, run_url):
     names = {
         "ready_for_human_merge": "ready for human merge",
         "needs_code_owner": "needs a code owner",
+        "needs_human": "needs a person",
         "blocked": "blocked",
         "merge_without_human_review": "merge without human review",
     }

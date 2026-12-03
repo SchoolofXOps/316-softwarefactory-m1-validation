@@ -101,6 +101,7 @@ jobs:
       verdict: ${{ steps.decide.outputs.verdict }} # go | refused | stale
       reason: ${{ steps.decide.outputs.reason }}
       acceptance: ${{ steps.decide.outputs.acceptance }}
+      expect: ${{ steps.expect.outputs.expect }} # hidden categories a writer said must run
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -158,6 +159,17 @@ jobs:
             if [ -n "$acceptance" ]; then echo "Acceptance check: \`$acceptance\`"; fi
           } >> "$GITHUB_STEP_SUMMARY"
           exit 0
+
+      # Which hidden categories must have run: `holdout:<category>` labels a writer applied (checked
+      # with the same bar as factory:build). The holdout gate fails a build whose expected category
+      # ran nothing or skipped a scenario. Read by trusted code from the default branch.
+      - name: Expected holdout categories
+        id: expect
+        if: steps.decide.outputs.verdict == 'go'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ github.event.issue.number }}
+        run: python3 -I factory/holdout_expect.py --repo "$GITHUB_REPOSITORY" --issue "$ISSUE" --github-output "$GITHUB_OUTPUT"
 
   # ---------------------------------------------------------------------------------------------
   # 2. The guard from Module 2: one pull request per ticket.
@@ -723,6 +735,7 @@ jobs:
         id: decide
         env:
           RC: ${{ steps.scenarios.outputs.rc }}
+          EXPECT: ${{ needs.authorise.outputs.expect }}
         run: |
           set -u
           rc="$RC"
@@ -732,7 +745,8 @@ jobs:
             exit 1
           fi
           out=$(python3 -I trusted/factory/bind.py decide \
-            --binding .factory-run/binding.json --holdout .holdout/holdout.json || true)
+            --binding .factory-run/binding.json --holdout .holdout/holdout.json \
+            --expect "$EXPECT" || true)
           echo "$out"
           verdict=$(sed -n 's/^verdict=\([a-z]*\).*/\1/p' <<<"$out" | head -1)
           why=$(sed -n 's/^verdict=[a-z]* *//p' <<<"$out" | head -1)

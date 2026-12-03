@@ -22,11 +22,13 @@ Standard library only.
 
 import argparse
 import json
+import re
 import sys
 
 WRITERS = {"write", "maintain", "admin"}
 MAINTAINERS = {"maintain", "admin"}
 READY = "factory:ready"
+HOLDOUT_LABEL = re.compile(r"holdout:([a-z0-9_-]{1,40})")
 HELD = "needs-human"
 
 
@@ -67,6 +69,26 @@ def decide(role, labels):
         "reason": "The ticket has not passed admission (no factory:ready label). Edit it so "
         "admission can check it, or have a maintainer decide on a held ticket.",
     }
+
+
+def expected_categories(issues, roles):
+    """The hidden-scenario categories a writer said must run for these tickets or pull requests.
+
+    `issues` is a list of {"labels": [names now on it], "events": [{"label", "actor"}, ...]} with
+    the events of kind `labeled`, oldest first. `roles` maps a login to its `role_name`. A label
+    `holdout:<category>` counts only if the person who applied it last has write access (the same
+    bar as `factory:build`); anything else is ignored, never trusted. Returns sorted names.
+    """
+    found = set()
+    for item in issues:
+        for label in item.get("labels") or []:
+            match = HOLDOUT_LABEL.fullmatch(label) if isinstance(label, str) else None
+            if not match:
+                continue
+            actors = [e.get("actor") for e in item.get("events") or [] if e.get("label") == label]
+            if actors and roles.get(actors[-1]) in WRITERS:
+                found.add(match.group(1))
+    return sorted(found)
 
 
 def main(argv=None):

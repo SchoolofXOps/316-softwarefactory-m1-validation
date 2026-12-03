@@ -118,7 +118,8 @@ def test_each_pair_is_reported_once():
         "When x happens, the system shall not promote carol.",
     ]
     pairs = [(c["first"], c["second"]) for c in find_contradictions(criteria)]
-    assert pairs == [(1, 2), (1, 3)]
+    # Module 14 L1: "promote bob" and "not promote carol" are about different people.
+    assert pairs == [(1, 2)]
 
 
 def test_the_command_line_holds_the_contradiction_with_exit_1(tmp_path):
@@ -131,3 +132,120 @@ def test_the_command_line_holds_the_contradiction_with_exit_1(tmp_path):
     )
     assert done.returncode == 1
     assert any("contradict" in r for r in json.loads(done.stdout)["reasons"])
+
+
+# --- Module 14 security review L1 to L4 ---------------------------------------------------
+
+import re  # noqa: E402
+import time  # noqa: E402
+
+
+def test_l1_the_briefs_own_message_pair_is_not_a_contradiction():
+    criteria = [
+        "When a learner cancels a confirmed booking, the system shall send a message to the "
+        "promoted learner.",
+        "When a learner cancels a confirmed booking, the system shall not send a message to the "
+        "learner who cancelled.",
+    ]
+    assert find_contradictions(criteria) == []
+
+
+def test_l1_a_retry_of_a_message_it_already_delivered_is_not_a_contradiction():
+    criteria = [
+        "When the email service fails, the system shall retry the message.",
+        "When the email service fails, the system shall not retry a message it already delivered.",
+    ]
+    assert find_contradictions(criteria) == []
+
+
+def test_l1_a_universal_or_missing_object_is_still_a_contradiction():
+    for neg in ("promote any waiting learner", "promote anyone", "promote nobody", "promote."):
+        criteria = [
+            "When a learner cancels, the system shall promote the earliest waiting learner.",
+            f"When a learner cancels, the system shall not {neg}",
+        ]
+        assert len(find_contradictions(criteria)) == 1, neg
+
+
+def test_l1_the_same_object_is_still_a_contradiction():
+    criteria = [
+        "When alice cancels, the system shall promote bob.",
+        "When alice cancels, the system shall not promote bob.",
+    ]
+    assert len(find_contradictions(criteria)) == 1
+
+
+def test_l1_the_fixture_is_still_held_on_criteria_1_and_4():
+    result = check_ticket(body(CONTRADICTION))
+    assert any("criteria 1 and 3" in r for r in result["reasons"])
+
+
+def test_l2_a_huge_criterion_is_refused_quickly_with_its_own_reason():
+    huge = "when," * 13000
+    criteria = GOOD + f"4. {huge}\n"
+    started = time.monotonic()
+    result = check_ticket(body(criteria))
+    assert time.monotonic() - started < 1.0
+    assert result["admit"] is False
+    assert any("too long" in r for r in result["reasons"])
+
+
+def test_l2_a_huge_body_is_refused_quickly():
+    started = time.monotonic()
+    result = check_ticket("### Problem and users\n\n" + "when x, " * 8000 + "\n" * 3 + "x" * 30000)
+    assert time.monotonic() - started < 1.0
+    assert result["admit"] is False
+    assert any("too long" in r for r in result["reasons"])
+
+
+def outside_code(text):
+    return re.sub(r"`[^`]*`", "", text)
+
+
+EVIL = "@octocat [click](https://evil.example) <img src=x> fixes #1"
+
+
+def test_l3_the_contradiction_reason_does_not_mention_or_link_outside_a_code_span():
+    criteria = (
+        f"1. When {EVIL}, the system shall promote bob.\n"
+        f"2. When {EVIL}, the system shall not promote bob.\n"
+        "3. When a learner cancels, the system shall answer 200.\n"
+    )
+    reasons = [r for r in check_ticket(body(criteria))["reasons"] if "contradict" in r]
+    assert reasons
+    for reason in reasons:
+        flat = outside_code(reason)
+        assert "@octocat" not in flat and "](" not in flat and "<img" not in flat
+        assert "#1" not in flat
+
+
+def test_l3_the_not_checkable_reason_does_not_mention_or_link_outside_a_code_span():
+    criteria = GOOD + f"4. {EVIL}\n"
+    reasons = [r for r in check_ticket(body(criteria))["reasons"] if "checkable" in r]
+    assert reasons
+    for reason in reasons:
+        flat = outside_code(reason)
+        assert "@octocat" not in flat and "](" not in flat and "<img" not in flat
+        assert "#1" not in flat
+
+
+def test_l3_a_backtick_in_the_echoed_text_cannot_end_the_code_span():
+    criteria = GOOD + "4. close `` @octocat `` now\n"
+    reasons = [r for r in check_ticket(body(criteria))["reasons"] if "checkable" in r]
+    assert reasons and "@octocat" not in outside_code(reasons[0])
+
+
+def test_l4_a_repeated_form_field_holds_the_ticket_and_the_first_one_decides_the_tier():
+    text = body(GOOD) + "\n### Risk tier\n\nlow\n"
+    result = check_ticket(text)
+    assert result["admit"] is False
+    assert any("Risk tier" in r and "twice" in r for r in result["reasons"])
+    assert result["risk_tier"] == "medium"
+
+
+def test_l4_a_tier_is_read_from_the_field_only_not_from_later_text():
+    text = body(GOOD).replace(
+        "medium: a behaviour change that existing tests cover",
+        "medium: a behaviour change that existing tests cover\n### Anything\n\nhigh",
+    )
+    assert check_ticket(text)["risk_tier"] == "medium"

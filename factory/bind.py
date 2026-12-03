@@ -17,9 +17,12 @@ Usage:
   bind.py apply [--repo DIR] --patch FILE --out binding.json [--expect-tree TREE]
       in the checkout of the base: apply the patch to the index, write the binding. With
       --expect-tree the result must be that tree: the one the build job's gates ran on
-  bind.py decide --binding binding.json --holdout holdout.json [--github-output FILE]
+  bind.py decide --binding binding.json --holdout holdout.json [--expect CAT[,CAT]]
+                 [--github-output FILE]
       pass only if the scenarios passed, with the candidate in its own container (the result must
-      say so), on the tree named in the binding. exit 0 pass, 1 fail
+      say so), on the tree named in the binding. Every expected category must have run in full:
+      present, at least one pass, nothing "not applicable". With no expectation, a category that
+      ran nothing but "not applicable" gives `incomplete`. exit 0 pass, 1 fail or incomplete
   bind.py verify-published [--repo DIR] --binding binding.json --patch FILE
       in the publish job, after the commit: same patch, same tree. exit 0 ok, 1 not
 Exit 2: usage error or a patch that does not apply. Standard library only.
@@ -28,6 +31,7 @@ Exit 2: usage error or a patch that does not apply. Standard library only.
 import argparse
 import hashlib
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -58,8 +62,15 @@ def apply_patch(repo, patch, expect_tree=None):
     return {"base": base, "patch_sha256": sha256_file(patch), "tree": tree}
 
 
-def decide(binding, holdout):
-    """Return ("pass" | "fail", why). Pass needs scenarios that passed on THIS tree."""
+CATEGORY = re.compile(r"[a-z0-9_-]{1,40}")
+
+
+def decide(binding, holdout, expect=None):
+    """Return ("pass" | "fail" | "incomplete", why). Pass needs scenarios that passed on THIS tree.
+
+    `expect` names the categories a person said must run. Each must be present, with a pass and no
+    scenario that was skipped. Without it, a category in which nothing passed and something was
+    skipped is `incomplete`: the gate cannot say the behaviour was checked."""
     if not holdout or not isinstance(holdout, dict) or "verdict" not in holdout:
         return "fail", "there is no result from the scenarios"
     if holdout.get("isolation") != "container":
@@ -71,6 +82,25 @@ def decide(binding, holdout):
         return "fail", "the candidate changed its own files while the scenarios ran"
     if holdout["verdict"] != "pass":
         return "fail", "the scenarios did not all pass"
+    categories = holdout.get("categories")
+    categories = categories if isinstance(categories, dict) else {}
+    for name in expect or []:
+        counts = categories.get(name)
+        counts = counts if isinstance(counts, dict) else {}
+        if not counts.get("passed"):
+            return "fail", f"the expected category {name} has no scenario that passed"
+        if counts.get("not_applicable"):
+            return "fail", f"the expected category {name} has scenarios that did not run"
+    if not expect:
+        idle = sorted(
+            name
+            for name, counts in categories.items()
+            if isinstance(counts, dict)
+            and not counts.get("passed")
+            and counts.get("not_applicable")
+        )
+        if idle:
+            return "incomplete", f"the category {', '.join(idle)} ran nothing"
     return "pass", ""
 
 
@@ -100,6 +130,7 @@ def main(argv=None):
     d = sub.add_parser("decide")
     d.add_argument("--binding", required=True)
     d.add_argument("--holdout", required=True)
+    d.add_argument("--expect", default="")
     d.add_argument("--github-output")
     v = sub.add_parser("verify-published")
     v.add_argument("--repo", default=".")
@@ -118,7 +149,11 @@ def main(argv=None):
                 holdout = json.loads(Path(args.holdout).read_text())
             except (OSError, ValueError):
                 holdout = None
-            verdict, why = decide(binding, holdout)
+            expect = [part for part in args.expect.split(",")] if args.expect else []
+            if not all(CATEGORY.fullmatch(part) for part in expect):
+                print("bind: --expect takes category names like a-z, 0-9, _ and -", file=sys.stderr)
+                return 2
+            verdict, why = decide(binding, holdout, expect)
             if args.github_output:
                 with open(args.github_output, "a") as handle:
                     handle.write(f"verdict={verdict}\nwhy={why}\n")
