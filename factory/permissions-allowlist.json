@@ -322,7 +322,7 @@
     {
       "workflow": "retro.yml",
       "job": "build",
-      "sha256": "d96257f19745f01483a679531febcfdeac549822ebf120f07df91126210ae677",
+      "sha256": "3333d9d477efc106b4d513b5f9698b1dedfba10b390927c3fda6df3f9b149d16",
       "secrets": [
         "CLAUDE_CODE_OAUTH_TOKEN"
       ],
@@ -330,7 +330,7 @@
       "secret_steps": [
         "agent0"
       ],
-      "reason": "Module 12. The agent reads merged pull requests as data and may edit AGENTS.md only, in the Module 9 sandbox with the credential in the one agent step. The patch is judged by changed_paths.py --only AGENTS.md with a line limit before it is applied; its reply is parsed by trusted code. Read-only token. Everything leaves only through the outbox scan. Same stop controls and telemetry as the implementer. No new secret and no new permission. Security fixes: the merged pull requests are written by trusted code that leaves out descriptions, comments and reviews from accounts outside the repository and fences the rest as untrusted text; the text the agent adds to AGENTS.md is refused if it holds a link, an image, an @mention or a long encoded run (a short payload in plain prose is a known limit, written in the lab README)."
+      "reason": "Module 12. The agent reads merged pull requests as data and may edit AGENTS.md only, in the Module 9 sandbox with the credential in the one agent step. The patch is judged by changed_paths.py --only AGENTS.md with a line limit before it is applied; its reply is parsed by trusted code. Read-only token. Everything leaves only through the outbox scan. Same stop controls and telemetry as the implementer. No new secret and no new permission. Security fixes: the merged pull requests are written by trusted code that leaves out descriptions, comments and reviews from accounts outside the repository and fences the rest as untrusted text; the text the agent adds to AGENTS.md is refused if it holds a link, an image, an @mention or a long encoded run (a short payload in plain prose is a known limit, written in the lab README). The author association of each pull request itself comes from the REST API (read-only, same token), because gh pr view has no such field for the pull request."
     },
     {
       "workflow": "retro.yml",

@@ -169,8 +169,13 @@ jobs:
           set -eu
           for n in ${READ//,/ }; do
             case "$n" in *[!0-9]*) continue ;; esac
+            # gh pr view has no authorAssociation for the pull request itself (only for its
+            # comments and reviews), so the REST field is added under the same name.
             gh pr view "$n" --repo "$GITHUB_REPOSITORY" \
-              --json number,title,labels,files,body,comments,reviews,mergedAt,authorAssociation,author > "$RUNNER_TEMP/run/pr-$n.json"
+              --json number,title,labels,files,body,comments,reviews,mergedAt,author > "$RUNNER_TEMP/run/pr-view-$n.json"
+            assoc=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$n" --jq '.author_association')
+            jq --arg a "$assoc" '. + {authorAssociation: $a}' "$RUNNER_TEMP/run/pr-view-$n.json" > "$RUNNER_TEMP/run/pr-$n.json"
+            rm -f "$RUNNER_TEMP/run/pr-view-$n.json"
             python3 -I "$RUNNER_TEMP/trusted/factory/retro_gate.py" pr-file \
               --pr-json "$RUNNER_TEMP/run/pr-$n.json" --out "$RUNNER_TEMP/inputs/merged/pr-$n.md"
             rm -f "$RUNNER_TEMP/run/pr-$n.json"
