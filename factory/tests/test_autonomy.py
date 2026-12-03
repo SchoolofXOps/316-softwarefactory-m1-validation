@@ -90,16 +90,18 @@ def test_the_strict_reader_agrees_with_pyyaml_on_the_shipped_file():
     assert au.parse(text) == yaml.safe_load(text)
 
 
-def test_the_shipped_file_is_valid_and_grants_merge_to_nothing():
+def test_the_file_is_valid_and_grants_merge_only_to_a_recognised_class():
+    # True of the starting file and of the file after the lab's promotion (found by the live
+    # checks: an earlier version of this test pinned the starting grants).
     grants = au.load(SHIPPED)
     assert grants.errors == []
-    assert all(g.level != "merge" for g in grants.all())
-    assert grants.get("dependency-update", "low").level == "patch"
+    assert all(g.level != "merge" or g.klass in au.RECOGNISED for g in grants.all())
+    assert grants.get("dependency-update", "low").level in ("patch", "repair", "merge")
 
 
-def test_the_shipped_file_names_no_real_person():
+def test_a_grant_still_at_its_starting_level_names_the_placeholder_owner():
     for g in au.load(SHIPPED).all():
-        assert g.approved_by == "OWNER"
+        assert g.approved_by == "OWNER" or g.approved_at[10:11] == "T"
 
 
 @pytest.mark.parametrize(

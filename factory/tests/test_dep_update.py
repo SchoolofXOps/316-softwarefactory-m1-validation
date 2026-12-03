@@ -15,6 +15,7 @@ Fixtures are built at run time: every hash here is computed, none is written out
 
 import hashlib
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -199,8 +200,12 @@ def test_release_versions_compare_numerically(old, new, newer):
 # --- the real lock file --------------------------------------------------------------------------
 
 
-def _bump_in_real_lock(name, old, new):
+def _bump_in_real_lock(name):
+    """Bump `name` by one patch release in this repository's own uv.lock, whatever it holds now."""
     text = (ROOT / "uv.lock").read_text()
+    old = re.search(rf'\[\[package\]\]\nname = "{re.escape(name)}"\nversion = "([^"]+)"', text)[1]
+    parts = old.split(".")
+    new = ".".join(parts[:-1] + [str(int(parts[-1]) + 1)])
     norm = name.replace("-", "_")
     start = text.index(f'[[package]]\nname = "{name}"\nversion = "{old}"')
     end = text.find("[[package]]", start + 10)
@@ -214,19 +219,17 @@ def _bump_in_real_lock(name, old, new):
             head, _, rest = line.partition('hash = "sha256:')
             line = head + 'hash = "' + digest(line) + rest[64:]
         lines.append(line)
-    return text, text[:start] + "\n".join(lines) + text[end:]
+    return text, text[:start] + "\n".join(lines) + text[end:], old, new
 
 
-@pytest.mark.parametrize(
-    "name,old,new,tier",
-    [("opentelemetry-api", "1.45.2", "1.45.3", "low"), ("uvicorn", "0.54.0", "0.55.0", "low")],
-)
-def test_the_lab_fixtures_are_recognised_on_the_real_lock_file(name, old, new, tier):
-    base, head = _bump_in_real_lock(name, old, new)
+@pytest.mark.parametrize("name", ["opentelemetry-api", "uvicorn"])
+def test_a_patch_bump_of_the_lab_packages_is_recognised_on_the_real_lock_file(name):
+    # State-tolerant: the lab itself moves these packages (found by the live checks).
+    base, head, old, new = _bump_in_real_lock(name)
     result = du.classify(base, head, ["uv.lock"])
     assert result["ok"] is True, result["reasons"]
     got = (result["package"], result["from"], result["to"], result["tier"])
-    assert got == (name, old, new, tier)
+    assert got == (name, old, new, "low")
 
 
 # --- who opened it -------------------------------------------------------------------------------
