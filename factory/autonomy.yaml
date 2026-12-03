@@ -37,10 +37,10 @@ version: 1
 classes:
   dependency-update:
     low:
-      level: patch
-      reason: "Reset to patch before the lab so the first promotion is a real one"
+      level: merge
+      reason: "Lock-only bumps of one package we already use; every gate runs with the new version; one in two is read by a person"
       approved_by: initcron
-      approved_at: "2026-12-03T12:22Z"
+      approved_at: "2026-12-03T12:34Z"
     medium:
       level: patch
       reason: "A major version bump can change behaviour our tests do not cover. The workflow opens it; a person reads the release notes and merges."
