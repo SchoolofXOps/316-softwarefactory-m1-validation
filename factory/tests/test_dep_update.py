@@ -18,6 +18,7 @@ import json
 import re
 import subprocess
 import sys
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -95,7 +96,10 @@ def test_a_minor_bump_of_one_existing_package_is_a_low_tier_dependency_update():
     assert result["ok"] is True, result["reasons"]
     assert result["class"] == "dependency-update"
     assert (result["package"], result["from"], result["to"], result["tier"]) == (
-        "uvicorn", "0.54.0", "0.55.0", "low",
+        "uvicorn",
+        "0.54.0",
+        "0.55.0",
+        "low",
     )
     assert result["reasons"] == []
 
@@ -141,21 +145,33 @@ def test_any_other_file_in_the_change_is_not_a_dependency_update(paths, why):
         (lambda: head_with(pkg("click", "1!8.6.0")), "plain release"),
         (lambda: head_with(pkg("click", "8.6.0"), pkg("h11", "0.16.1")), "one package"),
         (lambda: head_with(pkg("uvicorn", "0.55.0", deps=("click",))), "dependencies"),
-        (lambda: head_with(pkg("uvicorn", "0.55.0", deps=("click", "h11", "anyio"))),
-         "dependencies"),
+        (
+            lambda: head_with(pkg("uvicorn", "0.55.0", deps=("click", "h11", "anyio"))),
+            "dependencies",
+        ),
         (lambda: lock(*BASE, pkg("anyio", "4.16.0")), "added or removed"),
         (lambda: lock(*BASE[:2]), "added or removed"),
-        (lambda: head_with(pkg("click", "8.5.2", source={"git": "https://example.invalid/c"})),
-         "default index"),
-        (lambda: head_with(pkg("click", "8.5.2", source={"registry": "https://example.invalid/s"})),
-         "default index"),
-        (lambda: head_with(pkg("click", "8.5.2", host="https://example.invalid/p")),
-         "download host"),
+        (
+            lambda: head_with(pkg("click", "8.5.2", source={"git": "https://example.invalid/c"})),
+            "default index",
+        ),
+        (
+            lambda: head_with(
+                pkg("click", "8.5.2", source={"registry": "https://example.invalid/s"})
+            ),
+            "default index",
+        ),
+        (
+            lambda: head_with(pkg("click", "8.5.2", host="https://example.invalid/p")),
+            "download host",
+        ),
         (lambda: head_with(pkg("click", "8.5.2", wheel=False)), "wheel"),
         (lambda: head_with(pkg("click", "8.5.2", filename="click-8.4.0")), "named for"),
         (lambda: head_with(pkg("click", "8.5.2", filename="other-8.5.2")), "named for"),
-        (lambda: lock(*BASE, header='version = 1\nrevision = 3\nrequires-python = ">=3.12"\n'),
-         "header"),
+        (
+            lambda: lock(*BASE, header='version = 1\nrevision = 3\nrequires-python = ">=3.12"\n'),
+            "header",
+        ),
         (lambda: "this is [not toml", "cannot be read"),
     ],
 )
@@ -190,8 +206,14 @@ def test_duplicate_package_names_are_refused():
 
 @pytest.mark.parametrize(
     "old,new,newer",
-    [("1.0", "1.0.1", True), ("1.9", "1.10", True), ("1.10", "1.9", False), ("2", "2.0", False),
-     ("0.54.0", "0.55.0", True), ("1.45.2", "1.45.3", True)],
+    [
+        ("1.0", "1.0.1", True),
+        ("1.9", "1.10", True),
+        ("1.10", "1.9", False),
+        ("2", "2.0", False),
+        ("0.54.0", "0.55.0", True),
+        ("1.45.2", "1.45.3", True),
+    ],
 )
 def test_release_versions_compare_numerically(old, new, newer):
     assert (du.release(new) > du.release(old)) is newer
@@ -235,6 +257,7 @@ def test_a_patch_bump_of_the_lab_packages_is_recognised_on_the_real_lock_file(na
 # --- who opened it -------------------------------------------------------------------------------
 
 
+TIP = "d" * 40
 CHANGE = {"ok": True, "package": "uvicorn", "from": "0.54.0", "to": "0.55.0", "tier": "low"}
 
 
@@ -260,10 +283,14 @@ def test_the_known_source_is_the_factorys_own_workflow_on_a_branch_named_for_the
     "kw,why",
     [
         ({"user": {"login": "someone"}}, "opened by"),
-        ({"head": {"ref": "deps/uvicorn-0.56.0", "sha": "a" * 40, "repo": {"full_name": "o/r"}}},
-         "branch"),
-        ({"head": {"ref": "deps/uvicorn-0.55.0", "sha": "a" * 40, "repo": {"full_name": "x/r"}}},
-         "fork"),
+        (
+            {"head": {"ref": "deps/uvicorn-0.56.0", "sha": "a" * 40, "repo": {"full_name": "o/r"}}},
+            "branch",
+        ),
+        (
+            {"head": {"ref": "deps/uvicorn-0.55.0", "sha": "a" * 40, "repo": {"full_name": "x/r"}}},
+            "fork",
+        ),
         ({"head": {"ref": "deps/uvicorn-0.55.0", "sha": "a" * 40, "repo": None}}, "fork"),
         ({"base": {"ref": "release", "repo": {"full_name": "o/r"}}}, "default branch"),
         ({"state": "closed"}, "open"),
@@ -290,13 +317,15 @@ def check(**kw):
         "change": CHANGE,
         "gates": "pass",
         "policy": "pass",
+        "release": {"ok": True, "problems": []},
+        "default_tip": TIP,
     }
     data.update(kw)
     return data
 
 
 def test_facts_for_a_recognised_green_update():
-    facts = du.facts(pr(), check(), "main", {"provenance_ok": True, "demotions": []})
+    facts = du.facts(pr(), check(), "main", {"provenance_ok": True, "demotions": []}, TIP)
     assert facts["task_class"] == "dependency-update"
     assert facts["tier"] == "low" and facts["behavior_changed"] is False
     assert facts["checks"] == {"state": "success", "head": "a" * 40, "tree": "t" * 40}
@@ -310,13 +339,13 @@ def test_facts_for_a_recognised_green_update():
     "gates,policy", [("fail", "pass"), ("pass", "fail"), ("", ""), (None, None)]
 )
 def test_a_gate_that_did_not_pass_fails_the_checks_evidence(gates, policy):
-    facts = du.facts(pr(), check(gates=gates, policy=policy), "main", {})
+    facts = du.facts(pr(), check(gates=gates, policy=policy), "main", {}, TIP)
     assert facts["checks"]["state"] == "failure"
 
 
 def test_an_unrecognised_change_or_source_has_no_class_and_a_failing_review():
     for p, c in ((pr(user={"login": "x"}), check()), (pr(), check(change={"ok": False}))):
-        facts = du.facts(p, c, "main", {})
+        facts = du.facts(p, c, "main", {}, TIP)
         assert facts["task_class"] is None
         assert facts["review"]["verdict"] == "fail"
 
@@ -331,8 +360,14 @@ def test_a_risk_label_raises_the_tier():
 
 @pytest.mark.parametrize(
     "name,version",
-    [("uvicorn;rm", "1.0"), ("-x", "1.0"), ("uvicorn", "1.0rc1"), ("uvicorn", "latest"),
-     ("uvicorn", "1.0 --index-url=x"), ("", "1.0")],
+    [
+        ("uvicorn;rm", "1.0"),
+        ("-x", "1.0"),
+        ("uvicorn", "1.0rc1"),
+        ("uvicorn", "latest"),
+        ("uvicorn", "1.0 --index-url=x"),
+        ("", "1.0"),
+    ],
 )
 def test_make_refuses_a_name_or_version_that_is_not_plain(tmp_path, name, version):
     with pytest.raises(ValueError):
@@ -374,3 +409,309 @@ def test_make_fails_when_uv_changed_something_else(tmp_path):
 
     result = du.make(repo, "uvicorn", "0.55.0", runner=fake_uv)
     assert result["ok"] is False
+
+
+# --- H1: the age and the yank of the release, and a wheel that installs without build code -------
+
+GOOD_AGE = "2026-11-20T10:00:00.000000Z"
+NOW = datetime(2026, 12, 3, 10, 0, tzinfo=UTC)
+
+
+def uploaded(hours_ago):
+    return (NOW - timedelta(hours=hours_ago)).strftime("%Y-%m-%dT%H:%M:%S.000000Z")
+
+
+def release_json(name="foo", version="1.1.0", when=GOOD_AGE, yanked=False, wheels=None, sdist=True):
+    stem = f"{name.replace('-', '_')}-{version}"
+    files = [
+        {
+            "filename": w,
+            "packagetype": "bdist_wheel",
+            "upload_time_iso_8601": when,
+            "yanked": yanked,
+        }
+        for w in (wheels or [f"{stem}-py3-none-any.whl"])
+    ]
+    if sdist:
+        files.append({"filename": f"{stem}.tar.gz", "packagetype": "sdist",
+                      "upload_time_iso_8601": when, "yanked": yanked})  # fmt: skip
+    return {"info": {"name": name, "version": version, "yanked": False}, "urls": files}
+
+
+def check_release(meta, min_age="7d", name="foo", version="1.1.0"):
+    def fetch(url):
+        if isinstance(meta, Exception):
+            raise meta
+        return meta
+
+    return du.check_release(name, version, min_age, NOW, fetch=fetch)
+
+
+def test_a_release_old_enough_with_a_wheel_that_installs_passes():
+    result = check_release(release_json())
+    assert result["ok"] is True, result["problems"]
+    assert result["age_seconds"] > 7 * 86400
+
+
+def test_a_release_younger_than_the_floor_is_refused():
+    result = check_release(release_json(when=uploaded(1)))
+    assert result["ok"] is False
+    assert any("younger" in p for p in result["problems"]), result["problems"]
+
+
+def test_the_newest_file_sets_the_age_of_the_release():
+    meta = release_json()
+    meta["urls"][-1]["upload_time_iso_8601"] = uploaded(2)
+    assert check_release(meta)["ok"] is False
+
+
+def test_the_lab_value_zero_days_lets_a_fresh_release_through():
+    assert check_release(release_json(when=uploaded(1)), min_age="0d")["ok"] is True
+
+
+@pytest.mark.parametrize("value", ["", None, "soon", "7", "-1d", "0", "1w", "99999999d", "7d\n"])
+def test_an_unreadable_floor_counts_as_seven_days(value):
+    assert du.min_age_seconds(value) == 7 * 86400
+    assert check_release(release_json(when=uploaded(1)), min_age=value)["ok"] is False
+
+
+@pytest.mark.parametrize(
+    "value,seconds", [("0d", 0), ("12h", 43200), ("7d", 604800), ("3d", 259200)]
+)
+def test_the_floor_reads_hours_and_days(value, seconds):
+    assert du.min_age_seconds(value) == seconds
+
+
+def test_a_yanked_file_or_release_is_refused():
+    assert check_release(release_json(yanked=True))["ok"] is False
+    meta = release_json()
+    meta["info"]["yanked"] = True
+    result = check_release(meta)
+    assert result["ok"] is False and any("yanked" in p for p in result["problems"])
+    meta = release_json()
+    meta["urls"][-1]["yanked"] = True  # one yanked file is enough
+    assert check_release(meta)["ok"] is False
+
+
+def test_a_release_with_no_wheel_for_the_gate_image_is_refused():
+    result = check_release(release_json(wheels=["foo-1.1.0-cp312-cp312-win_amd64.whl"]))
+    assert result["ok"] is False
+    assert any("wheel" in p for p in result["problems"]), result["problems"]
+
+
+@pytest.mark.parametrize(
+    "wheels,ok",
+    [
+        (["foo-1.1.0-py3-none-any.whl"], True),
+        (["foo-1.1.0-py2.py3-none-any.whl"], True),
+        (["foo-1.1.0-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl"], True),
+        (["foo-1.1.0-cp311-abi3-manylinux2014_x86_64.whl"], True),
+        (["foo-1.1.0-py3-none-manylinux_2_17_x86_64.manylinux2014_x86_64.whl"], True),
+        (["foo-1.1.0-py3-none-manylinux_2_17_aarch64.whl"], False),
+        (["foo-1.1.0-cp313-cp313-manylinux_2_17_x86_64.whl"], False),
+        (["foo-1.1.0-cp311-cp311-manylinux_2_17_x86_64.whl"], False),
+        (["foo-1.1.0-cp312-cp312-manylinux_2_17_aarch64.whl"], False),
+        (["foo-1.1.0-cp312-cp312-macosx_11_0_arm64.whl"], False),
+        (["foo-1.1.0-cp312-cp312-win_amd64.whl"], False),
+        (["foo-1.1.0-cp312-cp312-musllinux_1_2_x86_64.whl"], False),
+        (["foo-1.1.1-py3-none-any.whl"], False),
+        (["bar-1.1.0-py3-none-any.whl"], False),
+        (["foo-1.1.0.zip"], False),
+        (["foo-1.1.0-py3-none-any.whl.exe"], False),
+    ],
+)
+def test_which_wheels_install_in_the_gate_image_with_no_build(wheels, ok):
+    assert (du.installable_wheel("foo", "1.1.0", wheels[0]) is not None) is ok
+
+
+def test_an_index_answer_that_is_not_what_was_asked_for_is_refused():
+    assert check_release(release_json(version="1.1.1"))["ok"] is False
+    assert check_release(release_json(name="other"))["ok"] is False
+    assert check_release({"info": {}, "urls": []})["ok"] is False
+    assert check_release({"urls": "x"})["ok"] is False
+    assert check_release([])["ok"] is False
+
+
+@pytest.mark.parametrize("when", [None, "", "yesterday", "2026-12-03T11:00:00.000000Z", 5])
+def test_a_missing_or_impossible_upload_time_is_refused(when):
+    meta = release_json()
+    meta["urls"][0]["upload_time_iso_8601"] = when
+    assert check_release(meta)["ok"] is False
+
+
+@pytest.mark.parametrize("error", [OSError("no network"), TimeoutError("slow"), ValueError("json")])
+def test_any_error_asking_the_index_fails_closed(error):
+    result = check_release(error)
+    assert result["ok"] is False and result["problems"]
+
+
+@pytest.mark.parametrize(
+    "name,version",
+    [
+        ("foo\n", "1.1.0"),
+        ("fo/o", "1.1.0"),
+        ("foo", "1.1.0\n"),
+        ("foo", "1.1.0rc1"),
+        ("", "1.1.0"),
+        ("../x", "1.1.0"),
+    ],
+)
+def test_a_name_or_version_that_is_not_plain_never_reaches_the_index(name, version):
+    calls = []
+    result = du.check_release(name, version, "7d", NOW, fetch=lambda url: calls.append(url))
+    assert result["ok"] is False and not calls
+
+
+def test_the_index_is_asked_at_the_json_address_of_that_release():
+    urls = []
+    du.check_release("foo-bar", "1.1.0", "7d", NOW,
+                     fetch=lambda url: urls.append(url) or release_json("foo-bar"))  # fmt: skip
+    assert urls == ["https://pypi.org/pypi/foo-bar/1.1.0/json"]
+
+
+def test_the_release_command_exits_one_for_a_young_release_and_writes_the_result(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setattr(du, "fetch_json", lambda url: release_json(when=uploaded(1)))
+    out = tmp_path / "release.json"
+
+    def run(age):
+        argv = [
+            "release",
+            "--package",
+            "foo",
+            "--version",
+            "1.1.0",
+            "--min-age",
+            age,
+            "--out",
+            str(out),
+        ]
+        return du.main(argv)
+
+    assert run("7d") == 1
+    assert json.loads(out.read_text())["ok"] is False
+    assert run("0d") == 0
+    assert json.loads(out.read_text())["ok"] is True
+
+
+def _only_wheels(record, names):
+    record["wheels"] = [{"url": f"{HOST}/bb/{n}", "hash": digest(n), "size": 9} for n in names]
+    return record
+
+
+def test_a_lock_entry_whose_only_wheel_is_for_windows_is_not_a_dependency_update():
+    bad = _only_wheels(pkg("click", "8.5.2"), ["click-8.5.2-cp312-cp312-win_amd64.whl"])
+    result = classify(head_with(bad))
+    assert result["ok"] is False
+    assert any("wheel" in r for r in result["reasons"]), result["reasons"]
+
+
+def test_a_lock_entry_with_a_wheel_for_the_gate_image_among_others_is_fine():
+    good = _only_wheels(
+        pkg("click", "8.5.2"),
+        [
+            "click-8.5.2-cp312-cp312-win_amd64.whl",
+            "click-8.5.2-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+        ],
+    )
+    assert classify(head_with(good))["ok"] is True
+
+
+def test_a_lock_entry_with_no_wheel_for_this_python_is_refused():
+    bad = _only_wheels(pkg("click", "8.5.2"), ["click-8.5.2-cp311-cp311-manylinux_2_17_x86_64.whl"])
+    assert classify(head_with(bad))["ok"] is False
+
+
+def test_every_registry_package_in_this_repositorys_lock_installs_with_no_build():
+    # The gate image is built with `--no-build`: a package with no wheel would stop it.
+    import tomllib
+
+    packages = tomllib.loads((ROOT / "uv.lock").read_text())["package"]
+    for p in packages:
+        if (p.get("source") or {}).get("registry"):
+            names = [w["url"].rsplit("/", 1)[-1] for w in p.get("wheels") or []]
+            assert any(du.installable_wheel(p["name"], p["version"], n) for n in names), p["name"]
+
+
+# --- L6: the file names must name exactly the target version -------------------------------------
+
+
+def test_a_wheel_of_another_version_with_the_same_prefix_is_refused():
+    bad = pkg("click", "1.2", filename="click-1.2.9")
+    base = lock(*[p for p in BASE if p["name"] != "click"], pkg("click", "1.0"))
+    head = lock(*[p for p in BASE if p["name"] != "click"], bad)
+    result = du.classify(base, head, ["uv.lock"])
+    assert result["ok"] is False, result["reasons"]
+
+
+def test_a_file_that_is_not_a_wheel_listed_as_a_wheel_is_refused():
+    bad = _only_wheels(pkg("click", "8.5.2"), ["click-8.5.2.zip"])
+    assert classify(head_with(bad))["ok"] is False
+
+
+def test_a_source_archive_of_another_version_is_refused():
+    bad = pkg("click", "8.5.2")
+    bad["sdist"]["url"] = f"{HOST}/aa/click-8.5.2.1.tar.gz"
+    assert classify(head_with(bad))["ok"] is False
+
+
+# --- L3: a 0.x minor release is low in this lab, on purpose --------------------------------------
+
+
+def test_a_zero_x_minor_bump_is_low_in_this_lab_and_medium_when_the_switch_is_on(monkeypatch):
+    head = head_with(pkg("uvicorn", "0.55.0", deps=("click", "h11")))
+    assert classify(head)["tier"] == "low"
+    monkeypatch.setattr(du, "ZERO_MINOR_IS_MEDIUM", True)
+    assert classify(head)["tier"] == "medium"
+    assert classify(head_with(pkg("uvicorn", "0.54.1", deps=("click", "h11"))))["tier"] == "low"
+    assert classify(head_with(pkg("click", "8.6.0")))["tier"] == "low"
+
+
+# --- the facts: release, and the default branch must not have moved since the check ---------------
+
+
+def test_a_release_the_check_did_not_clear_fails_the_review_and_says_why():
+    bad = {"ok": False, "problems": ["foo 1.1.0 is younger than the floor"]}
+    facts = du.facts(pr(), check(release=bad), "main", {}, TIP)
+    assert facts["review"]["verdict"] == "fail"
+    assert any("younger" in b for b in facts["blockers"])
+
+
+@pytest.mark.parametrize("release", [None, {}, {"ok": "yes"}, {"ok": False}, "ok"])
+def test_no_release_check_means_no_merge(release):
+    data = check()
+    data["release"] = release
+    facts = du.facts(pr(), data, "main", {}, TIP)
+    assert facts["review"]["verdict"] == "fail" and facts["blockers"]
+
+
+def test_a_default_branch_that_moved_since_the_check_blocks_the_merge():
+    facts = du.facts(pr(), check(), "main", {}, "e" * 40)
+    assert any("moved" in b for b in facts["blockers"]), facts["blockers"]
+
+
+@pytest.mark.parametrize("tip", [None, ""])
+def test_an_unknown_tip_blocks_the_merge(tip):
+    assert du.facts(pr(), check(), "main", {}, tip)["blockers"]
+
+
+def test_a_check_that_recorded_no_tip_blocks_the_merge():
+    data = check()
+    del data["default_tip"]
+    assert du.facts(pr(), data, "main", {}, TIP)["blockers"]
+
+
+def test_nothing_blocks_a_green_update_on_an_unmoved_branch():
+    assert du.facts(pr(), check(), "main", {}, TIP)["blockers"] == []
+
+
+# --- I1: a trailing newline is not a plain name, version or login --------------------------------
+
+
+def test_a_trailing_newline_is_not_a_plain_name_or_version():
+    for bad in ("foo\n",):
+        with pytest.raises(ValueError):
+            du.make(".", bad, "1.1.0", runner=lambda *a: None)
+    with pytest.raises(ValueError):
+        du.make(".", "foo", "1.1.0\n", runner=lambda *a: None)

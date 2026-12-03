@@ -42,7 +42,7 @@ USER agent
 WORKDIR /build
 COPY --chown=agent:agent pyproject.toml uv.lock ./
 RUN uv python install 3.12 \
- && uv sync --frozen --no-install-project \
+ && uv sync --frozen --no-build --no-install-project \
  && rm -f /build/pyproject.toml /build/uv.lock
 
 # From here on no run needs the network for packages.

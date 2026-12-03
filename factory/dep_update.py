@@ -15,11 +15,19 @@ recognised here, from git and the lock file, and only when ALL of this holds:
   that package  from the default index, before and after. A newer plain release (`1.2.3`: no
                 pre-release, dev, post, local or epoch part). Its dependencies and every other
                 field are the same; only `version`, `sdist` and `wheels` change. Every file comes
-                from the index's download host with a sha256, is named for the new version, and
-                there is at least one wheel (a source archive alone would run build code when it
-                is installed).
+                from the index's download host with a sha256 and is named EXACTLY for the new
+                version (the file name is parsed, not prefix-matched), and at least one wheel
+                installs in the gate image with no build step (Python 3.12, Linux x86_64, or
+                `any`). The gate image is built with `--no-build`, so a package with no such wheel
+                would stop the build instead of running its build code.
+  the release   asked of the index BEFORE anything installs or builds it (the `release` command):
+                no file of the release is yanked, the newest file is at least FACTORY_DEP_MIN_AGE
+                old (real value 7 days; an unreadable value counts as 7 days), and the index lists
+                a wheel for the gate image. Any error asking the index counts as no.
   the tier      low inside one major version (1.4 -> 1.5, 0.54 -> 0.55), medium across one.
-                A `risk:` label on the pull request can only raise it.
+                A 0.x minor release counts as low in this lab on purpose (the lab's second update
+                is 0.54 -> 0.55); ZERO_MINOR_IS_MEDIUM below makes it medium. A `risk:` label on
+                the pull request can only raise it.
   the source    opened by the Actions bot (this repository's own workflow), from this repository,
                 on the branch `deps/<package>-<version>`, into the default branch, open, not draft.
 
@@ -30,9 +38,12 @@ catch what the gates miss.
 Usage:
   dep_update.py classify --repo DIR --base SHA --head SHA [--out F]
   dep_update.py make     --repo DIR --package NAME --version X.Y.Z [--out F]
-  dep_update.py facts    --pr-json F --check-json F --live-json F --default-branch B --out F
-Exit: 0 written (classify/make: the result says ok or not), 1 not recognised (classify, make),
-2 usage error. Standard library only.
+  dep_update.py release  --package NAME --version X.Y.Z [--min-age 7d] [--out F]
+  dep_update.py facts    --pr-json F --check-json F --live-json F --default-branch B --tip SHA
+                         --out F
+Exit: 0 written (classify/make/release: the result says ok or not), 1 not recognised or not
+cleared (classify, make, release), 2 usage error. Standard library only. `release` is the only
+command that uses the network (one read-only request to the index).
 """
 
 import argparse
@@ -41,8 +52,10 @@ import re
 import subprocess
 import sys
 import tomllib
+import urllib.request
+from datetime import UTC, datetime
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import changed_paths  # noqa: E402
@@ -54,8 +67,21 @@ LOCK = "uv.lock"
 DEFAULT_INDEX = "https://pypi.org/simple"
 DOWNLOAD_HOST = "files.pythonhosted.org"
 SHA256 = re.compile(r"^sha256:[0-9a-f]{64}$")
-RELEASE = re.compile(r"^[0-9]+(?:\.[0-9]+){0,4}$")
-NAME = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9._-]{0,98}[A-Za-z0-9])?$")
+RELEASE = re.compile(r"[0-9]+(?:\.[0-9]+){0,4}")
+NAME = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9._-]{0,98}[A-Za-z0-9])?")
+INDEX_JSON = "https://pypi.org/pypi/{name}/{version}/json"
+DEFAULT_MIN_AGE = 7 * 86400
+MIN_AGE = re.compile(r"(0|[1-9][0-9]{0,3})([hd])")
+# The gate image: Python 3.12 on Linux x86_64 (glibc). A wheel must install there with no build.
+GATE_PYTHON = 12
+WHEEL = re.compile(
+    r"(?P<name>[A-Za-z0-9_.]+)-(?P<version>[0-9][^-]*)(?:-(?P<build>[0-9][^-]*))?"
+    r"-(?P<python>[^-]+)-(?P<abi>[^-]+)-(?P<platform>[^-]+)\.whl"
+)
+SDIST = re.compile(r"(?P<name>[A-Za-z0-9_.]+)-(?P<version>[0-9][^-]*)\.(?:tar\.gz|zip)")
+# A 0.x minor release can break anything (SemVer). It counts as low here because the lab's own
+# second update is 0.54 -> 0.55; set True to make it medium (a person reads it).
+ZERO_MINOR_IS_MEDIUM = False
 BOT = "github-actions[bot]"
 CHANGEABLE = {"version", "sdist", "wheels"}
 MAX_PACKAGES = 1
@@ -84,21 +110,156 @@ def _artifacts(package):
     return files
 
 
+def _same_release(a, b):
+    return bool(RELEASE.fullmatch(a) and RELEASE.fullmatch(b)) and release(a) == release(b)
+
+
+def _tags(value):
+    return set(str(value).split("."))
+
+
+def installable_wheel(name, version, filename):
+    """The parsed wheel if FILENAME is a wheel of exactly NAME VERSION that installs in the gate
+    image with no build (pure Python, or Linux x86_64 for Python 3.12), else None."""
+    match = WHEEL.fullmatch(str(filename))
+    if not match or _norm(match["name"]) != _norm(name):
+        return None
+    if not _same_release(match["version"], str(version)):
+        return None
+    python, abi, platform = (_tags(match[k]) for k in ("python", "abi", "platform"))
+    pure = platform == {"any"} and abi == {"none"} and bool(python & {"py3", "py312", "cp312"})
+    linux = any(re.fullmatch(r"manylinux[0-9a-z_]*_x86_64", t) for t in platform)
+    own = python == {f"cp3{GATE_PYTHON}"} and abi <= {f"cp3{GATE_PYTHON}", "abi3"}
+    stable = (
+        abi == {"abi3"}
+        and len(python) == 1
+        and all(re.fullmatch(r"cp3[0-9]+", t) and int(t[3:]) <= GATE_PYTHON for t in python)
+    )
+    plain = abi == {"none"} and bool(python & {"py3", "py312"})  # e.g. ruff: py3-none-manylinux
+    native = linux and (own or stable or plain)
+    return dict(match.groupdict()) if pure or native else None
+
+
+def _is_sdist_of(name, version, filename):
+    match = SDIST.fullmatch(str(filename))
+    return bool(match and _norm(match["name"]) == _norm(name)
+                and _same_release(match["version"], str(version)))  # fmt: skip
+
+
 def _file_problems(name, version, package):
     problems = []
-    if not package.get("wheels"):
-        problems.append(f"{name}: no wheel; installing it would run its build code")
-    stem = f"{_norm(name)}-{version}".lower()
+    wheels = package.get("wheels") or []
+    names = [str(w.get("url", "")).rsplit("/", 1)[-1] for w in wheels if isinstance(w, dict)]
+    if not any(installable_wheel(name, version, n) for n in names):
+        problems.append(
+            f"{name}: no wheel that installs in the gate image with no build (Python 3.12, "
+            "Linux x86_64 or any); installing it would run its build code"
+        )
     for item in _artifacts(package):
         url = urlsplit(str(item.get("url", "")))
         if url.scheme != "https" or url.netloc != DOWNLOAD_HOST:
             problems.append(f"{name}: a file not from the download host {DOWNLOAD_HOST}")
         if not SHA256.match(str(item.get("hash", ""))):
             problems.append(f"{name}: a file without a sha256")
-        filename = url.path.rsplit("/", 1)[-1].lower()
-        if not (filename.startswith(stem + "-") or filename.startswith(stem + ".")):
+        filename = url.path.rsplit("/", 1)[-1]
+        if item is package.get("sdist"):
+            named = _is_sdist_of(name, version, filename)
+        else:
+            parsed = WHEEL.fullmatch(filename)
+            named = bool(parsed and _norm(parsed["name"]) == _norm(name)
+                         and _same_release(parsed["version"], str(version)))  # fmt: skip
+        if not named:
             problems.append(f"{name}: a file that is not named for version {version}")
     return problems
+
+
+def min_age_seconds(value):
+    """`12h`, `7d`, `0d`. Unset or unreadable: 7 days (a longer wait is the safe mistake)."""
+    match = MIN_AGE.fullmatch(str(value)) if isinstance(value, str) else None
+    if not match:
+        return DEFAULT_MIN_AGE
+    return int(match[1]) * {"h": 3600, "d": 86400}[match[2]]
+
+
+def fetch_json(url):
+    """One read-only request to the index; raises OSError or ValueError on any trouble."""
+    if not url.startswith("https://pypi.org/pypi/"):
+        raise ValueError("not the index")
+    headers = {"Accept": "application/json", "User-Agent": "dep-update-release-check"}
+    request = urllib.request.Request(url, headers=headers)
+    with urllib.request.urlopen(request, timeout=20) as answer:  # noqa: S310 (https, fixed host)
+        return json.loads(answer.read(8_000_000).decode())
+
+
+def _upload_time(value):
+    if not isinstance(value, str):
+        raise ValueError("no upload time")
+    when = datetime.fromisoformat(value)
+    if when.tzinfo is None:
+        raise ValueError("an upload time without a time zone")
+    return when
+
+
+def check_release(name, version, min_age, now, fetch=None):
+    """Ask the index about NAME VERSION before anything installs or builds it.
+
+    ok only if: no file is yanked, the newest file is at least MIN_AGE old, and a wheel for the
+    gate image is listed. Anything unexpected, or any error, is a problem (fail closed).
+    """
+    floor = min_age_seconds(min_age)
+    result = {"ok": False, "package": name, "version": version, "problems": [],
+              "age_seconds": None, "min_age_seconds": floor}  # fmt: skip
+    problems = result["problems"]
+    if not isinstance(name, str) or not NAME.fullmatch(name):
+        problems.append(f"not a package name: {name!r}")
+    if not isinstance(version, str) or not RELEASE.fullmatch(version):
+        problems.append(f"not a plain release version: {version!r}")
+    if problems:
+        return result
+    try:
+        url = INDEX_JSON.format(name=quote(name, safe=""), version=quote(version, safe=""))
+        meta = (fetch or fetch_json)(url)
+    except (OSError, ValueError) as error:
+        problems.append(f"the index could not be asked ({type(error).__name__}): not cleared")
+        return result
+    info = meta.get("info") if isinstance(meta, dict) else None
+    files = meta.get("urls") if isinstance(meta, dict) else None
+    if not isinstance(info, dict) or not isinstance(files, list) or not files:
+        problems.append("the index answer is not a release with files")
+        return result
+    if _norm(info.get("name")) != _norm(name) or not _same_release(
+        str(info.get("version")), version
+    ):
+        problems.append(f"the index answered for {info.get('name')} {info.get('version')}")
+        return result
+    if info.get("yanked") or any(isinstance(f, dict) and f.get("yanked") for f in files):
+        problems.append(f"{name} {version} is yanked (a file of the release, or all of it)")
+    newest = None
+    for item in files:
+        try:
+            when = _upload_time(
+                item.get("upload_time_iso_8601") if isinstance(item, dict) else None
+            )
+        except ValueError:
+            problems.append("a file of the release has no readable upload time")
+            continue
+        newest = when if newest is None or when > newest else newest
+    if newest is not None:
+        age = (now - newest).total_seconds()
+        result["age_seconds"] = int(age)
+        result["newest_upload"] = newest.isoformat()
+        if age < 0:
+            problems.append("the newest file was uploaded in the future: not cleared")
+        elif age < floor:
+            problems.append(
+                f"{name} {version} is younger than the floor: {int(age // 3600)} hours old, "
+                f"the floor is {floor // 3600} hours"
+            )
+    if not any(isinstance(f, dict) and f.get("packagetype") == "bdist_wheel"
+               and installable_wheel(name, version, f.get("filename")) for f in files):  # fmt: skip
+        problems.append(f"the index lists no wheel for the gate image for {name} {version}")
+    result["ok"] = not problems
+    return result
 
 
 def _by_name(packages, reasons, which):
@@ -157,7 +318,7 @@ def classify(base_text, head_text, paths):
     elif other:
         reasons.append(f"{name}: more than its version and files changed ({', '.join(other)})")
     versions = (str(before.get("version")), str(after.get("version")))
-    if not all(RELEASE.match(v) for v in versions):
+    if not all(RELEASE.fullmatch(v) for v in versions):
         reasons.append(f"{name}: {versions[0]} -> {versions[1]} is not a plain release")
         return result
     if release(versions[1]) <= release(versions[0]):
@@ -165,7 +326,11 @@ def classify(base_text, head_text, paths):
     reasons += _file_problems(name, versions[1], after)
     if reasons:
         return result
-    same_major = release(versions[0])[0] == release(versions[1])[0]
+    old, new = release(versions[0]), release(versions[1])
+    if ZERO_MINOR_IS_MEDIUM and old[0] == 0 and new[0] == 0:
+        same_major = (old + (0,))[:2] == (new + (0,))[:2]
+    else:
+        same_major = old[0] == new[0]
     result.update(ok=True, tier="low" if same_major else "medium", **{"class": CLASS})
     return result
 
@@ -194,14 +359,38 @@ def source_problems(pr, change, default_branch):
     return problems
 
 
-def facts(pr, check, default_branch, live):
-    """The merge policy's facts for a dependency update, from what the trusted jobs saw."""
+def facts(pr, check, default_branch, live, tip=None):
+    """The merge policy's facts for a dependency update, from what the trusted jobs saw.
+
+    `tip` is the default branch's tip now. The check recorded the tip it saw; if the two differ
+    the combination that would merge was never tested, and `blockers` says so.
+    """
     change = check.get("change") or {}
     labels = [x.get("name") for x in pr.get("labels") or [] if isinstance(x, dict)]
     paths = check.get("paths") if isinstance(check.get("paths"), list) else None
     recognised = change.get("ok") is True and not source_problems(pr, change, default_branch)
     seen = check.get("head_sha")
     green = check.get("gates") == "pass" and check.get("policy") == "pass"
+    cleared = check.get("release")
+    cleared = cleared if isinstance(cleared, dict) and cleared.get("ok") is True else None
+    blockers = []
+    if not cleared:
+        said = (
+            (check.get("release") or {}).get("problems")
+            if isinstance(check.get("release"), dict)
+            else None
+        )
+        blockers += (
+            [str(x) for x in said]
+            if isinstance(said, list) and said
+            else ["the release was not checked for age and yanking: not cleared"]
+        )
+    recorded = check.get("default_tip")
+    if not tip or not recorded or tip != recorded:
+        blockers.append(
+            "the default branch moved since the check, or its tip is not known: "
+            "check again (-f pr=N)"
+        )
     return {
         "state": str(pr.get("state", "")).lower(),
         "draft": bool(pr.get("draft")),
@@ -211,13 +400,18 @@ def facts(pr, check, default_branch, live):
         "behavior_changed": risk.behavior_changed(paths) if paths else True,
         "labels": labels,
         # The standing gates (with the new version installed) and the policy checks.
-        "checks": {"state": "success" if green else "failure", "head": seen,
-                   "tree": check.get("tree")},  # fmt: skip
+        "checks": {
+            "state": "success" if green else "failure",
+            "head": seen,
+            "tree": check.get("tree"),
+        },  # fmt: skip
         "scenarios": None,
-        # No model reads a lock-file bump: the review is this file's recognition, bound to the head.
-        "review": {"verdict": "pass" if recognised else "fail", "head": seen},
+        # No model reads a lock-file bump: the review is this file's recognition (and the
+        # release's age and yank check), bound to the head.
+        "review": {"verdict": "pass" if recognised and cleared else "fail", "head": seen},
         # The description is written by the workflow; what is checked is who opened it, and where.
         "description": {"state": "ok" if recognised else "mismatch", "head": seen},
+        "blockers": blockers,
         "code_owner_approved": False,
         "instructions_changed": (
             any(protected_paths.is_instructions(p) for p in paths) if paths else None
@@ -245,9 +439,9 @@ def _uv(cmd, cwd):
 
 def make(repo, package, version, runner=None):
     """Run `uv lock --upgrade-package NAME==VERSION` in REPO, then recognise what it changed."""
-    if not isinstance(package, str) or not NAME.match(package):
+    if not isinstance(package, str) or not NAME.fullmatch(package):
         raise ValueError(f"not a package name: {package!r}")
-    if not isinstance(version, str) or not RELEASE.match(version):
+    if not isinstance(version, str) or not RELEASE.fullmatch(version):
         raise ValueError(f"not a plain release version: {version!r}")
     (runner or _uv)(["uv", "lock", "--upgrade-package", f"{package}=={version}"], str(repo))
     base = _git(repo, "show", f"HEAD:{LOCK}")
@@ -291,21 +485,31 @@ def main(argv=None):
     m.add_argument("--package", required=True)
     m.add_argument("--version", required=True)
     m.add_argument("--out")
+    r = sub.add_parser("release")
+    r.add_argument("--package", required=True)
+    r.add_argument("--version", required=True)
+    r.add_argument("--min-age", default="")
+    r.add_argument("--out")
     f = sub.add_parser("facts")
     f.add_argument("--pr-json", required=True)
     f.add_argument("--check-json", required=True)
     f.add_argument("--live-json", required=True)
     f.add_argument("--default-branch", required=True)
+    f.add_argument("--tip", default="")
     f.add_argument("--out", required=True)
     args = parser.parse_args(argv)
     try:
         if args.cmd == "facts":
             read = lambda p: json.loads(Path(p).read_text())  # noqa: E731
             live = read(args.live_json) if Path(args.live_json).exists() else {}
-            data = facts(read(args.pr_json), read(args.check_json), args.default_branch, live)
+            data = facts(read(args.pr_json), read(args.check_json), args.default_branch, live,
+                         args.tip)  # fmt: skip
             Path(args.out).write_text(json.dumps(data, indent=2) + "\n")
             return 0
-        if args.cmd == "make":
+        if args.cmd == "release":
+            result = check_release(args.package, args.version, args.min_age,
+                                   datetime.now(UTC), fetch=fetch_json)  # fmt: skip
+        elif args.cmd == "make":
             result = make(args.repo, args.package, args.version)
         else:
             result, paths = classify_commits(args.repo, args.base, args.head)
