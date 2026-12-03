@@ -616,8 +616,12 @@ def test_the_holdout_of_another_tree_does_not_count_for_the_feature_category():
 
 
 def test_the_review_run_is_read_from_the_review_comment_for_the_head():
-    comments = [comment(f"<!-- factory-review head={HEAD} -->\n## Automated review: pass\n\n"
-                        f"Commit `aaaa`. Risk tier from the paths: **medium**. Run: {RUN}/333\n")]
+    comments = [
+        comment(
+            f"<!-- factory-review head={HEAD} -->\n## Automated review: pass\n\n"
+            f"Commit `aaaa`. Risk tier from the paths: **medium**. Run: {RUN}/333\n"
+        )
+    ]
     assert report.review_run_for(comments, HEAD) == "333"
     assert report.review_run_for(comments, "1" * 40) is None
 
@@ -631,3 +635,28 @@ def test_fetch_downloads_the_scenario_result_of_the_heads_review(tmp_path):
     report.fetch("o/r", {"pr": 145}, run=fake, download_dir=tmp_path)
     assert ["gh", "run", "download", "333", "--repo", "o/r", "-n", "scenarios", "-D",
             str(tmp_path / "scenarios-333")] in fake.calls  # fmt: skip
+
+
+def test_the_local_files_are_read_into_the_bundle(tmp_path):
+    # Found live: fetch crashed on the autonomy file (a private attribute of the loader).
+    import argparse
+
+    (tmp_path / "canary.json").write_text(json.dumps(CANARY))
+    (tmp_path / "card.json").write_text(json.dumps(SCORECARD))
+    (tmp_path / "REPORT.md").write_text(REPORT_FILLED)
+    args = argparse.Namespace(
+        spec=None,
+        canary=str(tmp_path / "canary.json"),
+        scorecard=str(tmp_path / "card.json"),
+        autonomy=str(FACTORY / "autonomy.yaml"),
+        allowlist=str(FACTORY.parent / "sandbox" / "allowlist.txt"),
+        report=str(tmp_path / "REPORT.md"),
+    )
+    raw = {"errors": []}
+    report._local(args, raw)
+    assert raw["errors"] == []
+    assert raw["autonomy"]["ok"] is True and raw["autonomy"]["grants"]
+    assert all(g["reason"] for g in raw["autonomy"]["grants"])
+    assert raw["allowlist"] == ["api.anthropic.com"]
+    assert raw["canary"] == CANARY and raw["scorecard"] == SCORECARD
+    assert raw["report_text"] == REPORT_FILLED

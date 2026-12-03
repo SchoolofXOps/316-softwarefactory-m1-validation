@@ -809,7 +809,7 @@ def _local(args, raw):
             "ok": not grants.errors,
             "grants": [
                 {"class": g.klass, "tier": g.tier, "level": g.level, "reason": g.reason}
-                for g in grants.grants.values()
+                for g in grants.all()
             ],  # fmt: skip
         }
     if args.allowlist:
