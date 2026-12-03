@@ -44,6 +44,7 @@
   - `DELETE /api/workshops/{workshop_id}/bookings` (learner in `X-User`): 200 with `{"booking": <the learner's row, now cancelled>, "promoted": <the promoted row> or null}`; 404 when the learner has no booking for that workshop.
   - `GET /api/bookings?user=NAME` also lists `waiting` and `cancelled` rows.
 - No new dependency.
+- No user identifier, email address or token in a log line or an error body (REVIEW.md R5). A new log event names ids only, such as `booking_id` and `workshop_id`.
 
 ## Acceptance criteria
 
