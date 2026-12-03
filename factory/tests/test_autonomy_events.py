@@ -290,12 +290,6 @@ def test_a_missing_codeowners_before_the_change_is_not_provenance():
     assert ev.collect(FakeAPI(answered), REPO, "main", RULES)["provenance_ok"] is False
 
 
-@pytest.mark.parametrize("association", ["NONE", "CONTRIBUTOR", "FIRST_TIME_CONTRIBUTOR", "", None])
-def test_an_approval_from_an_account_that_is_not_a_collaborator_does_not_count(association):
-    api = FakeAPI(answers(**{f"repos/{REPO}/pulls/7/reviews": [review(association=association)]}))
-    assert ev.collect(api, REPO, "main", RULES)["provenance_ok"] is False
-
-
 @pytest.mark.parametrize("role", ["read", "triage", "none", "", None])
 def test_an_approval_from_an_account_without_write_access_does_not_count(role):
     perm = {f"repos/{REPO}/collaborators/alice/permission": {"role_name": role}}

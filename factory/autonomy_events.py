@@ -100,7 +100,6 @@ def _history(api, repo, branch, limit=HISTORY_LIMIT):
 
 
 OWNERS_FILE = ".github/CODEOWNERS"
-COLLABORATOR = {"OWNER", "MEMBER", "COLLABORATOR"}
 WRITERS = {"write", "maintain", "admin"}
 
 
@@ -127,28 +126,68 @@ def _holds_merge(text):
     return bool(grants.errors) or any(g.level == "merge" for g in grants.all())
 
 
+_LOGIN = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})")
+_ASSOCIATIONS = {"OWNER", "MEMBER", "COLLABORATOR", "CONTRIBUTOR", "FIRST_TIME_CONTRIBUTOR",
+                 "FIRST_TIMER", "MANNEQUIN", "NONE"}  # fmt: skip
+_ROLES = {"admin", "maintain", "write", "triage", "read", "none"}
+
+
+def _status(error):
+    """The text HTTP 403 for a failed `gh api` call that says so, else "error". Never the error text."""
+    found = re.search(r"HTTP (\d{3})", str(error))
+    return f"HTTP {found[1]}" if found else "error"
+
+
+def _role_of(access):
+    """role_name, or the older permission field when role_name is absent; "" when neither is a
+    known role."""
+    if not isinstance(access, dict):
+        return ""
+    for key in ("role_name", "permission"):
+        value = access.get(key)
+        if isinstance(value, str) and value in _ROLES:
+            return value
+    return ""
+
+
 def _approvers(api, repo, rules, reviews, head):
-    """Logins whose latest review is APPROVED at HEAD, who are code owners of the file in RULES,
-    are collaborators of the repository, and hold write, maintain or admin access."""
+    """(logins, reasons). Logins: latest review APPROVED at HEAD, a code owner of the file in
+    RULES, and the repository permission of the account is write, maintain or admin. The review's
+    author_association does not decide: for an organisation whose members keep membership private
+    GitHub reports a maintainer as CONTRIBUTOR to the workflow token. Reasons: one fixed-form
+    line per code owner who does not count, so a failure shows in the log. Fails closed."""
     users, _ = codeowners.split_owners(codeowners.owners_for(FILE_PATH, rules))
     latest = {}
     for item in reviews:
         if item.get("state") in ("APPROVED", "CHANGES_REQUESTED", "DISMISSED"):
             latest[item.get("user")] = item
-    found = []
+    found, reasons = [], {}
     for login in users:
+        if not _LOGIN.fullmatch(login or ""):
+            reasons["(invalid login)"] = "not a valid GitHub login"
+            continue
         item = latest.get(login)
-        if not item or item.get("state") != "APPROVED" or item.get("commit") != head:
+        if not item:
+            reasons[login] = "no review"
             continue
-        if item.get("association") not in COLLABORATOR:
+        if item.get("state") != "APPROVED":
+            reasons[login] = "latest review is not an approval"
             continue
+        if item.get("commit") != head:
+            reasons[login] = "not approved at the final commit"
+            continue
+        association = str(item.get("association") or "NONE").upper()
+        association = association if association in _ASSOCIATIONS else "other"
         try:
-            access = api(f"repos/{repo}/collaborators/{login}/permission")
-        except RuntimeError:
+            role = _role_of(api(f"repos/{repo}/collaborators/{login}/permission"))
+        except RuntimeError as error:
+            reasons[login] = f"permission lookup failed: {_status(error)}"
             continue
-        if isinstance(access, dict) and access.get("role_name") in WRITERS:
+        if role in WRITERS:
             found.append(login)
-    return found
+        else:
+            reasons[login] = f"association {association} and permission {role or 'unknown'}"
+    return found, reasons
 
 
 def _verify(api, repo, branch, commit, blobs):
@@ -192,10 +231,11 @@ def _verify(api, repo, branch, commit, blobs):
         }  # fmt: skip
         for r in _list(api(f"repos/{repo}/pulls/{number}/reviews?per_page=100"))
     ]
-    owners = _approvers(api, repo, rules, reviews, head)
+    owners, reasons = _approvers(api, repo, rules, reviews, head)
     if not owners:
+        why = "; ".join(f"{login}: {reason}" for login, reason in reasons.items())
         return [], (f"no code owner with write access approved #{number} at its final commit "
-                    "(owners as before the change)")  # fmt: skip
+                    f"(owners as before the change){': ' + why if why else ''}")  # fmt: skip
     return owners, f"#{number}"
 
 
