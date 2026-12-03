@@ -3,7 +3,8 @@
 
 A spec written from specs/TEMPLATE.md has "## " headings and keeps "Files that may change" as a
 line under Constraints. The ticket form prints every field as "### Label". This script maps one to
-the other, so the ticket admission reads says exactly what the reviewed spec says, and nothing is
+the other, then adds every other section of the spec (Constraints, and any you added) under its
+own heading, so the ticket the agent reads says everything the reviewed spec says, and nothing is
 retyped by hand. A line that still holds a template placeholder ("<...>" outside `code`) is left
 out, so an unfilled section reaches admission empty and is named as missing.
 
@@ -80,7 +81,19 @@ def render(spec: str) -> str:
     for field in FIELDS:
         text = found.get(field.lower(), "").strip()
         parts.append(f"### {field}\n\n{text or EMPTY}\n")
+    # Every other section of the spec follows, with its own heading: the form has no field for
+    # Constraints (the routes, the transaction rule, what must not be edited), and the agent
+    # reads only the ticket. Admission reads the form's fields and ignores these.
+    form = {f.lower() for f in FIELDS}
+    for name, text in found.items():
+        if name not in form and text.strip():
+            heading = next(h for h in _headings(spec) if h.lower() == name)
+            parts.append(f"### {heading}\n\n{text.strip()}\n")
     return "\n".join(parts)
+
+
+def _headings(spec: str) -> list[str]:
+    return [m.group(1).strip() for m in map(SECTION.match, spec.splitlines()) if m]
 
 
 def main(argv=None) -> int:

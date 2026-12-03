@@ -17,7 +17,7 @@ FACTORY = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(FACTORY))
 
 from admission import check_ticket, parse_sections  # noqa: E402
-from spec_ticket import render, title  # noqa: E402
+from spec_ticket import FIELDS, render, title  # noqa: E402
 
 SPEC = """\
 # Spec: Cancel a booking and pass the seat on
@@ -71,7 +71,7 @@ def test_the_title_comes_from_the_spec_heading():
 
 def test_every_form_field_is_rendered_as_the_form_prints_it():
     sections = parse_sections(render(SPEC))
-    assert list(sections) == [
+    assert list(sections)[:8] == [
         "problem and users",
         "business rules",
         "non-goals",
@@ -86,7 +86,7 @@ def test_every_form_field_is_rendered_as_the_form_prints_it():
     )
     assert sections["risk tier"] == "medium: a behaviour change that existing tests cover"
     assert sections["depends on"] == "#12"
-    assert "Must not be edited" not in render(SPEC)
+    assert list(sections)[8:] == ["constraints"]  # the spec's other sections follow the form's
 
 
 def test_the_rendered_ticket_is_admitted():
@@ -188,3 +188,23 @@ def test_angle_brackets_inside_code_are_kept():
         "2. The message key is `booking-<id>`, as a booking's is.",
     )
     assert "`booking-<id>`" in parse_sections(render(spec))["business rules"]
+
+
+def test_every_section_the_form_has_no_field_for_still_reaches_the_ticket():
+    # Found live: the ticket carried only the form's fields, so the routes and the transaction
+    # rule written under Constraints never reached the agent. It named a route its own way, and
+    # the hidden scenarios for the feature did not apply to the build.
+    spec = (
+        SPEC.replace(
+            "- No new dependency.",
+            "- No new dependency.\n- Routes: `POST /api/workshops/{workshop_id}/waitlist`, 201.",
+        )
+        + '\n## API notes\n\nThe answer is `{"booking": ..., "promoted": ...}`.\n'
+    )
+    body = render(spec)
+    sections = parse_sections(body)
+    assert "constraints" in sections and "api notes" in sections
+    assert "`POST /api/workshops/{workshop_id}/waitlist`, 201." in sections["constraints"]
+    assert "Must not be edited: existing tests, migrations/" in sections["constraints"]
+    assert list(sections)[:8] == [f.lower() for f in FIELDS]  # the form's fields come first
+    assert check_ticket(body)["admit"] is True
