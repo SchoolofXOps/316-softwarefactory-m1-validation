@@ -22,6 +22,12 @@ The evidence, and what it is bound to:
   description  the description check (deterministic), bound to the head it ran on
   tier         from the paths, raised (never lowered) by a risk label
 
+Module 12: a change to the factory's own instructions (AGENTS.md, CLAUDE.md, REVIEW.md, .claude/,
+factory/prompts/; protected_paths.is_instructions) always needs a code owner's approval, whatever
+tier the paths or a label give it, and it can never be `merge_without_human_review`. The retro
+workflow proposes exactly such changes. `instructions_changed` that is missing or not a plain false
+counts as true.
+
 The setting is read from the default branch, never from the pull request: a change to
 factory/merge-policy.json is a high-tier change and does not take effect until it is merged.
 
@@ -114,6 +120,15 @@ def decide(facts, settings):
     result = {"tier": tier, "reasons": reasons, "notes": notes}
     if reasons:
         return {**result, "outcome": "blocked"}
+    if (
+        facts.get("instructions_changed") is not False
+        and facts.get("code_owner_approved") is not True
+    ):
+        reasons_owner = [
+            "the change touches the factory's own instructions: a code owner must approve this "
+            "commit, whatever the risk tier says"
+        ]
+        return {**result, "outcome": "needs_code_owner", "reasons": reasons_owner}
     if tier == "high" and facts.get("code_owner_approved") is not True:
         reasons_owner = [
             "the change touches high-tier files: a code owner must approve this commit"
@@ -121,7 +136,9 @@ def decide(facts, settings):
         return {**result, "outcome": "needs_code_owner", "reasons": reasons_owner}
     enabled, classes = switch(settings)
     task = [x[6:] for x in labels if isinstance(x, str) and x.startswith("class:")]
-    if enabled and tier == "low" and len(task) == 1 and task[0] in classes:
+    if facts.get("instructions_changed") is not False:
+        notes.append("the factory's own instructions changed: a person merges this")
+    elif enabled and tier == "low" and len(task) == 1 and task[0] in classes:
         notes.append(f"task class {task[0]} is allowed to merge without human review")
         return {**result, "outcome": "merge_without_human_review"}
     return {**result, "outcome": "ready_for_human_merge"}

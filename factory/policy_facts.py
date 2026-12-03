@@ -32,6 +32,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import codeowners  # noqa: E402
+import protected_paths  # noqa: E402
 import risk  # noqa: E402
 
 BOT = "github-actions[bot]"
@@ -88,6 +89,10 @@ def assemble(pr, statuses, reviews, static, owner_rules, head_tree):
         ),
         "description": static.get("description"),
         "code_owner_approved": codeowners.approved_by_owners(paths, owner_rules, reviews, head),
+        # Module 12: None (unknown) when the paths are missing; merge_policy reads that as true.
+        "instructions_changed": (
+            any(protected_paths.is_instructions(p) for p in paths) if paths else None
+        ),
     }
 
 

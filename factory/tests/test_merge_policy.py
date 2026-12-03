@@ -36,6 +36,7 @@ def green(**kw):
         "review": {"verdict": "pass", "head": HEAD},
         "description": {"state": "ok", "head": HEAD},
         "code_owner_approved": False,
+        "instructions_changed": False,  # Module 12: a fact policy_facts.py now collects
     }
     facts.update(kw)
     return facts

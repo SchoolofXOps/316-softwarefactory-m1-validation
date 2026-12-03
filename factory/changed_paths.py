@@ -30,7 +30,14 @@ Two ways to run it:
       no path is an ignored one, the patch is then applied and must give that same tree.
       A repair round's patch is judged as the whole change since HEAD, not on its own.
 
-Usage:  python3 -I factory/changed_paths.py [--repo DIR] [--patch FILE [--apply]]
+Module 12 adds --only PATH (with --patch): the maintenance workflows each expect a change to exactly
+the named files, which may be policy files (the retro proposes an edit to AGENTS.md; the ratchet
+fixes one file). With --only, the patch may only MODIFY those files (no new file, no deletion, no
+mode change, nothing else), and --max-lines N caps the lines it adds and removes together. The
+normal allowlist is not consulted for those paths: --only replaces it, it does not widen it.
+
+Usage:  python3 -I factory/changed_paths.py [--repo DIR] [--patch FILE [--apply]
+                                            [--only PATH ...] [--max-lines N]]
 Output: {"ok": bool, "changed": [...], "violations": [{"path", "status", "reason"}]}, and with
         --patch also "tree": the id of exactly the files that were judged
 Exit:   0 ok, 1 violations, 2 usage error (not a git repository, git failed).
@@ -212,6 +219,46 @@ def judge(changes, existing, ignored=()):
     return result
 
 
+def judge_only(changes, only, numstat=None, max_lines=0):
+    """Module 12: exactly the named files, modified in place as regular files, and nothing else."""
+    allowed = {posixpath.normpath(p.replace("\\", "/")) for p in only}
+    violations = []
+    for c in changes:
+        if c["path"] not in allowed:
+            reason = "Only " + ", ".join(sorted(allowed)) + " may change in this run."
+        elif c["status"] != "M":
+            reason = "This file may only be edited in place, not added, deleted or renamed."
+        elif not (c["old_mode"] == c["new_mode"] == "100644"):
+            reason = MODE_REASON
+        else:
+            continue
+        violations.append({"path": c["path"], "status": c["status"], "reason": reason})
+    if max_lines and numstat is not None:
+        total = sum(added + removed for added, removed in numstat.values())
+        if total > max_lines:
+            violations.append(
+                {
+                    "path": ",".join(sorted(numstat)),
+                    "status": "M",
+                    "reason": f"{total} lines changed; the limit is {max_lines} lines.",
+                }
+            )
+    return {"ok": not violations, "changed": [c["path"] for c in changes], "violations": violations}
+
+
+def numstat_of(repo, base, tree):
+    raw = run_git(repo, "diff-tree", "-r", "-z", "--numstat", "--no-renames", base, tree)
+    found = {}
+    fields = raw.decode("utf-8", "surrogateescape").split("\0")
+    for entry in fields:
+        parts = entry.split("\t")
+        if len(parts) == 3:
+            added, removed, path = parts
+            binary = added == "-" or removed == "-"
+            found[path] = (10**6, 0) if binary else (int(added), int(removed))
+    return found
+
+
 def mode_violations(raw_diff, untracked, repo="."):
     """Symlinks, gitlinks (submodules), executable bits and mode changes.
 
@@ -267,7 +314,7 @@ def export_tree(repo, tree, dest):
         run_git(repo, "checkout-index", "-a", f"--prefix={dest}/", index=index)
 
 
-def check_patch(repo, patch, apply=False):
+def check_patch(repo, patch, apply=False, only=None, max_lines=0):
     """Judge a hostile patch without touching the checkout; see the docstring at the top."""
     patch = Path(patch).resolve()
     if run_git(repo, "status", "--porcelain", "--untracked-files=all").strip():
@@ -295,7 +342,17 @@ def check_patch(repo, patch, apply=False):
         data=names.encode("utf-8", "surrogateescape"), codes=(0, 1),
     )  # fmt: skip
     ignored = set(ignored.decode("utf-8", "surrogateescape").split("\0"))
-    result = {**judge(changes, existing_files(repo), ignored), "tree": tree}
+    if only:
+        numstat = numstat_of(repo, "HEAD", tree) if max_lines else None
+        result = judge_only(changes, only, numstat, max_lines)
+        result["violations"] += [
+            {"path": c["path"], "status": c["status"],
+             "reason": "Git ignores this path, so nobody would see it in a review."}
+            for c in changes if c["path"] in ignored
+        ]  # fmt: skip
+        result = {**result, "ok": not result["violations"], "tree": tree}
+    else:
+        result = {**judge(changes, existing_files(repo), ignored), "tree": tree}
     if apply and result["ok"] and size:
         run_git(repo, "apply", "--index", "--whitespace=nowarn", str(patch))
         if run_git(repo, "write-tree").decode().strip() != tree:
@@ -308,10 +365,16 @@ def main(argv=None):
     parser.add_argument("--repo", default=".")
     parser.add_argument("--patch", help="judge this patch before it touches the checkout")
     parser.add_argument("--apply", action="store_true", help="apply the patch if it is allowed")
+    parser.add_argument("--only", action="append", default=None,
+                        help="Module 12: the patch may modify exactly these files")  # fmt: skip
+    parser.add_argument("--max-lines", type=int, default=0)
     args = parser.parse_args(argv)
+    if args.only and not args.patch:
+        print("changed_paths: --only needs --patch", file=sys.stderr)
+        return 2
     if args.patch:
         try:
-            result = check_patch(args.repo, args.patch, args.apply)
+            result = check_patch(args.repo, args.patch, args.apply, args.only, args.max_lines)
         except (RuntimeError, OSError, ValueError) as error:
             print(f"changed_paths: {safe_text.printable(error)}", file=sys.stderr)
             return 2
