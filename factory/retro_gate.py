@@ -3,12 +3,12 @@
 
 A retro reads merged work and proposes one small change to AGENTS.md, as a pull request for a
 person. It is throttled: it runs when N pull requests have been merged since the last retro
-proposal was opened (real value 10, the repository variable FACTORY_RETRO_EVERY; the lab sets 1,
-every merge). It never runs for a maintenance pull request (a retro, a ratchet, anything marked
-`factory:no-chain`, a branch named factory/retro-* or factory/ratchet-*, or a delivery's
-deliver/* image bump), and those do not
-count towards N either: merging the retro's own proposal must not start the next retro. While a
-retro proposal is open, no new one starts.
+(the later of: its last proposal, its last run whose agent step ran; a retro that proposed
+nothing still read those merges). Real value 10, the repository variable FACTORY_RETRO_EVERY;
+the lab sets 1, every merge. It never runs for a maintenance pull request (a retro, a ratchet,
+anything marked `factory:no-chain`, a branch named factory/retro-* or factory/ratchet-*, or a
+delivery's deliver/* image bump), and those do not count towards N either: merging the retro's
+own proposal must not start the next retro. While a retro proposal is open, no new one starts.
 
 The agent's reply is read by `proposal`: {"changed": bool, "rationale": str, "evidence": [str]}.
 Text is cut and defused; anything else is unusable. `pr-body` writes the pull request's
@@ -17,7 +17,7 @@ description from fixed words around it.
 Usage:
   retro_gate.py proposal --reply FILE --out FILE
   retro_gate.py pr-body  --proposal FILE --read 3,4 --run-url URL
-  retro_gate.py decide --pr-json FILE --merged-json FILE [--last-retro-at ISO]
+  retro_gate.py decide --pr-json FILE --merged-json FILE [--last-retro-at ISO ...]
                        [--open-retros N] [--every N]
       --pr-json      the pull request this push merged (`null` when the push merged none)
       --merged-json  recently merged pull requests, as the API lists them
@@ -53,6 +53,10 @@ def is_maintenance(pr):
 
 
 def decide(pr, merged, last_retro_at, open_retros, every):
+    # One time or several (the last proposal, the last run whose agent ran): the latest counts.
+    # A retro that proposed nothing opens no pull request, but it did read those merges.
+    if isinstance(last_retro_at, (list, tuple)):
+        last_retro_at = max((t for t in last_retro_at if t), default=None)
     if not pr:
         return {"go": False, "reason": "this push merged no pull request", "since": []}
     if is_maintenance(pr):
@@ -133,7 +137,7 @@ def build_parser():
     d = sub.add_parser("decide")
     d.add_argument("--pr-json", required=True)
     d.add_argument("--merged-json", required=True)
-    d.add_argument("--last-retro-at", default="")
+    d.add_argument("--last-retro-at", action="append", default=[])
     d.add_argument("--open-retros", type=int, default=0)
     d.add_argument("--every", type=int, default=REAL_EVERY)
     p = sub.add_parser("proposal")
@@ -168,7 +172,7 @@ def main(argv=None):
     except (OSError, ValueError) as error:
         print(f"retro_gate: {error}", file=sys.stderr)
         return 2
-    result = decide(pr, merged if isinstance(merged, list) else [], args.last_retro_at or None,
+    result = decide(pr, merged if isinstance(merged, list) else [], args.last_retro_at,
                     args.open_retros, args.every)  # fmt: skip
     print(json.dumps(result))
     return 0

@@ -314,7 +314,7 @@
     {
       "workflow": "retro.yml",
       "job": "gate",
-      "sha256": "20931d7f6814baf631341cae855a3fd8c6080e27c350d1cd83c79d67626eee99",
+      "sha256": "9085e999f3056cfe3737e3c51be2c0a062bb26894556e843852508ecd80e7ec7",
       "secrets": [],
       "write": [],
       "reason": "Holds nothing and writes nothing, but it is the control: the throttle (FACTORY_RETRO_EVERY), the rule that a maintenance pull request starts no retro, one proposal at a time (retro_gate.py), and the kill switch, all before any image is built."

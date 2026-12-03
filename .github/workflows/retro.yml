@@ -6,8 +6,8 @@ name: retro
 # to the instructions needs a code owner whatever the risk tier, and never merges on its own).
 #
 #   gate     which pull request did this push merge? A retro runs when FACTORY_RETRO_EVERY of them
-#            have been merged since the last retro proposal was opened (real value 10; the lab sets
-#            1). Never for a maintenance pull request (a retro, a ratchet, a delivery bump, anything
+#            have been merged since the last retro (its last proposal, or its last run whose agent
+#            ran; real value 10, the lab sets 1). Never for a maintenance pull request (a retro, a ratchet, a delivery bump, anything
 #            labelled factory:no-chain), and never while a retro proposal is open
 #            (factory/retro_gate.py). Then the kill switch (Module 11).
 #   build    the agent reads the merged pull requests (title, files, description, comments) as data
@@ -17,8 +17,9 @@ name: retro
 #   publish  push factory/retro-<number> (never a force push) and open ONE draft pull request
 #            labelled factory:retro and factory:no-chain.
 #
-# Why this starts no other run: the pull request is opened with the job's own GITHUB_TOKEN, so it
-# starts no workflow; nothing here dispatches a workflow; merging the proposal is a push of a
+# Why this starts no other run: the pull request is opened with the job's own GITHUB_TOKEN, so no
+# workflow runs for it (GitHub may list a pull_request run "action_required" with no job: it waits
+# for a person to approve it, and nothing runs); nothing here dispatches a workflow; merging the proposal is a push of a
 # maintenance pull request, which the gate skips and does not count; and AGENTS.md is a policy
 # file, so the rework loop hands the pull request to a person if anyone asks for a review.
 #
@@ -51,6 +52,7 @@ jobs:
     permissions:
       contents: read
       pull-requests: read # which pull request was merged; earlier retro proposals
+      actions: read # this workflow's earlier runs (the throttle)
     outputs:
       go: ${{ steps.decide.outputs.go }}
       read: ${{ steps.decide.outputs.read }}
@@ -83,8 +85,17 @@ jobs:
             --jq '[.[] | select(.head.ref | startswith("factory/retro-")) | {number, state, created_at}]' > retros.json
           open=$(jq '[.[] | select(.state == "open")] | length' retros.json)
           last=$(jq -r '[.[].created_at] | max // ""' retros.json)
+          # A retro that proposed nothing opened no pull request, but it read those merges: the
+          # count also restarts at the last earlier run whose agent step ran.
+          last_run=""
+          for id in $(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/retro.yml/runs?status=success&per_page=20" --jq '.workflow_runs[].id'); do
+            [ "$id" = "$GITHUB_RUN_ID" ] && continue
+            last_run=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs" \
+              --jq '[.jobs[] | select(.name == "build" and .conclusion == "success") | .started_at] | first // ""')
+            [ -n "$last_run" ] && break
+          done
           python3 -I factory/retro_gate.py decide --pr-json pr.json --merged-json merged.json \
-            --last-retro-at "$last" --open-retros "$open" --every "$EVERY" > decision.json
+            --last-retro-at "$last" --last-retro-at "$last_run" --open-retros "$open" --every "$EVERY" > decision.json
           cat decision.json
           {
             echo "go=$(jq -r .go decision.json)"

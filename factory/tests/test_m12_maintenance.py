@@ -428,3 +428,30 @@ def test_an_empty_answer_from_gh_means_no_merged_pull_request(tmp_path):
     )  # fmt: skip
     assert done.returncode == 0, done.stderr
     assert json.loads(done.stdout)["go"] is False
+
+
+def test_a_retro_that_proposed_nothing_still_resets_the_count(tmp_path):
+    """Found live: a retro that ends with no change opens no pull request. Counting only from
+    the last proposal would start a retro on every merge after the Nth, each one a model run."""
+    merged = [pr(n, merged_at=f"2026-12-03T10:0{n}:00Z") for n in range(1, 6)]
+    out = retro_gate.decide(
+        merged[-1], merged, ["2026-12-03T09:00:00Z", "2026-12-03T10:03:30Z"], 0, 3
+    )
+    assert out["go"] is False and "2 of 3" in out["reason"]
+    (tmp_path / "pr.json").write_text(json.dumps(merged[-1]))
+    (tmp_path / "merged.json").write_text(json.dumps(merged))
+    done = subprocess.run(
+        [sys.executable, "-I", str(ROOT / "factory/retro_gate.py"), "decide",
+         "--pr-json", str(tmp_path / "pr.json"), "--merged-json", str(tmp_path / "merged.json"),
+         "--every", "3", "--last-retro-at", "2026-12-03T09:00:00Z",
+         "--last-retro-at", "2026-12-03T10:03:30Z", "--last-retro-at", ""],
+        capture_output=True, text=True, check=False,
+    )  # fmt: skip
+    assert done.returncode == 0, done.stderr
+    assert json.loads(done.stdout)["go"] is False
+
+
+def test_the_retro_gate_reads_its_own_earlier_runs():
+    text = (ROOT / ".github" / "workflows" / "retro.yml").read_text()
+    assert "actions/workflows/retro.yml/runs" in text
+    assert '--last-retro-at "$last_run"' in text

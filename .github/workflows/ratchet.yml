@@ -16,8 +16,9 @@ name: ratchet
 #            a force push), open ONE draft pull request labelled factory:ratchet and
 #            factory:no-chain.
 #
-# Why this starts no other run: the pull request is opened with the job's own GITHUB_TOKEN, so it
-# starts no workflow; this file dispatches nothing; and the pull request changes a policy file
+# Why this starts no other run: the pull request is opened with the job's own GITHUB_TOKEN, so no
+# workflow runs for it (seen live: GitHub lists a pull_request run of scan.yml as "action_required"
+# with no job; it waits for a person to approve it, and nothing runs); this file dispatches nothing; and the pull request changes a policy file
 # (the list), so if a person asks the reviewer for a review, the rework loop hands it back to a
 # person instead of reworking it (rework_guard.py).
 #
