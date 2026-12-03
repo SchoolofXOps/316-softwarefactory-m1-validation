@@ -5,6 +5,7 @@ import json
 import os
 import urllib.error
 import urllib.request
+from typing import Any
 
 from app.logs import log_event
 
@@ -13,7 +14,7 @@ TIMEOUT_S = 2
 MAX_RETRY_AFTER_S = 2
 
 
-def _post(url: str, payload: dict, key: str) -> tuple[bool, bool, float]:
+def _post(url: str, payload: dict[str, str], key: str) -> tuple[bool, bool, float]:
     """One call. Returns (ok, retryable, wait_seconds)."""
     request = urllib.request.Request(
         url,
@@ -36,7 +37,7 @@ def _post(url: str, payload: dict, key: str) -> tuple[bool, bool, float]:
         return False, True, 0
 
 
-async def send_booking_confirmation(booking: dict, workshop: dict) -> bool:
+async def send_booking_confirmation(booking: dict[str, Any], workshop: dict[str, Any]) -> bool:
     """Send the confirmation for a saved booking. Never raises; failure is logged."""
     base = os.environ.get("EMAIL_API_URL", "").strip()
     if not base:

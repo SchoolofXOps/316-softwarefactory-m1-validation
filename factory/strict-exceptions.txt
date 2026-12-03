@@ -8,7 +8,6 @@
 # file comes before the files that call it: db.py before bookings.py, both before main.py.
 # app/logs.py and app/metrics.py are policy files (Module 10): the ratchet skips them, a person
 # fixes those two.
-app/notifications.py
 app/db.py
 app/bookings.py
 app/main.py
