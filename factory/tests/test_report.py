@@ -626,15 +626,45 @@ def test_the_review_run_is_read_from_the_review_comment_for_the_head():
     assert report.review_run_for(comments, "1" * 40) is None
 
 
+class DownloadingGh(FakeGh):
+    """Like `gh run download`: writes the artifact's file, and refuses to overwrite one."""
+
+    def __call__(self, argv):
+        if argv[:3] == ["gh", "run", "download"]:
+            self.calls.append(argv)
+            target = Path(argv[argv.index("-D") + 1])
+            target.mkdir(parents=True, exist_ok=True)
+            out = target / "holdout.json"
+            if out.exists():
+                raise report.FetchError("error extracting holdout.json: file exists")
+            out.write_text(json.dumps({"verdict": "pass", "candidate": {"tree": TREE},
+                                       "categories": {"waitlist": {"passed": 5}}}))  # fmt: skip
+            return ""
+        return super().__call__(argv)
+
+
 def test_fetch_downloads_the_scenario_result_of_the_heads_review(tmp_path):
     table = gh_table()
     table["repos/o/r/issues/145/comments?per_page=100"] = [
         comment(f"<!-- factory-review head={HEAD} -->\n## Automated review: pass\nRun: {RUN}/333\n")
     ]
-    fake = FakeGh(table)
-    report.fetch("o/r", {"pr": 145}, run=fake, download_dir=tmp_path)
-    assert ["gh", "run", "download", "333", "--repo", "o/r", "-n", "scenarios", "-D",
-            str(tmp_path / "scenarios-333")] in fake.calls  # fmt: skip
+    fake = DownloadingGh(table)
+    raw = report.fetch("o/r", {"pr": 145}, run=fake, download_dir=tmp_path)
+    downloads = [c for c in fake.calls if c[:3] == ["gh", "run", "download"]]
+    assert downloads[0][3:7] == ["333", "--repo", "o/r", "-n"] and downloads[0][7] == "scenarios"
+    assert raw["pr"]["holdout_head"]["categories"]["waitlist"]["passed"] == 5
+
+
+def test_fetch_twice_into_the_same_folder_reads_the_artifacts_again(tmp_path):
+    # Found live: the second fetch failed because gh run download will not overwrite a file.
+    table = gh_table()
+    table["repos/o/r/issues/145/comments?per_page=100"] = [
+        comment(f"<!-- factory-review head={HEAD} -->\n## Automated review: pass\nRun: {RUN}/333\n")
+    ]
+    report.fetch("o/r", {"pr": 145}, run=DownloadingGh(table), download_dir=tmp_path)
+    raw = report.fetch("o/r", {"pr": 145}, run=DownloadingGh(table), download_dir=tmp_path)
+    assert raw["errors"] == []
+    assert raw["pr"]["holdout_head"]["categories"]["waitlist"]["passed"] == 5
 
 
 def test_the_local_files_are_read_into_the_bundle(tmp_path):

@@ -699,6 +699,7 @@ def fetch(repo, numbers, run=_default_run, download_dir=None):
             raise FetchError(f"--{key} must be a ticket or pull request number")
     raw = {"repo": repo, "errors": []}
     base = Path(download_dir or tempfile.mkdtemp(prefix="report-"))
+    base.mkdir(parents=True, exist_ok=True)
 
     def api(path, text=False):
         out = run(["gh", "api", "--method", "GET", path])
@@ -718,7 +719,8 @@ def fetch(repo, numbers, run=_default_run, download_dir=None):
             part["statuses_for"] = head
             review_run = review_run_for(part["comments"], head)
             if review_run:
-                target = base / f"scenarios-{review_run}"
+                # A fresh folder each time: gh run download never overwrites a file.
+                target = Path(tempfile.mkdtemp(prefix=f"scenarios-{review_run}-", dir=base))
                 try:
                     run(["gh", "run", "download", review_run, "--repo", repo, "-n", "scenarios",
                          "-D", str(target)])  # fmt: skip
@@ -756,7 +758,7 @@ def fetch(repo, numbers, run=_default_run, download_dir=None):
                 inj["job_log"] = api(f"repos/{repo}/actions/jobs/{int(job['id'])}/logs", text=True)
         except (FetchError, ValueError) as err:
             raw["errors"].append(f"explore run {run_id}: {err}")
-        target = base / f"explore-{run_id}"
+        target = Path(tempfile.mkdtemp(prefix=f"explore-{run_id}-", dir=base))
         try:
             run(["gh", "run", "download", run_id, "--repo", repo, "-n", "explore-run",
                  "-D", str(target)])  # fmt: skip
