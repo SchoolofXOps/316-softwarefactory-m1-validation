@@ -9,3 +9,8 @@
 - `GET /api/bookings`: the bookings of the user in the `user` query parameter
 - `GET /`: the workshop list page
 - `GET /bookings`: the bookings page
+
+## Feedback
+
+- `POST /api/feedback` stores what a person wrote on a page. The body has `text` and `page`.
+- `GET /api/feedback` lists the stored feedback. Only an organizer may read it.
