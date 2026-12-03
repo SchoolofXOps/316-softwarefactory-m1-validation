@@ -11,12 +11,20 @@ delivery's deliver/* image bump), and those do not count towards N either: mergi
 own proposal must not start the next retro. While a retro proposal is open, no new one starts.
 
 The agent's reply is read by `proposal`: {"changed": bool, "rationale": str, "evidence": [str]}.
-Text is cut and defused; anything else is unusable. `pr-body` writes the pull request's
-description from fixed words around it.
+Text is cut and neutralised; anything else is unusable. The proposal's own words go to the run's
+artifact (scanned), never to the pull request: `pr-body` writes the description from fixed words
+and the numbers of the pull requests that were read. The text the agent ADDED to AGENTS.md is
+the one piece of agent text that is published, so `diff-check` refuses a diff that holds a link,
+an image, an @mention or a long encoded run, and the pull request is a draft for a person.
+It cannot catch a short payload written as ordinary prose (see the lab README, "Limits").
 
 Usage:
   retro_gate.py proposal --reply FILE --out FILE
-  retro_gate.py pr-body  --proposal FILE --read 3,4 --run-url URL
+  retro_gate.py pr-body  --read 3,4 --run-url URL
+  retro_gate.py pr-file  --pr-json FILE --out FILE      what the agent reads about one merged PR
+  retro_gate.py diff-check --patch FILE                 exit 1 if the added text is refused
+  retro_gate.py own-pulls --pulls-json FILE --repo OWNER/REPO --prefix factory/retro-
+  retro_gate.py last-agent --jobs-ndjson FILE           when an earlier run's agent step started
   retro_gate.py decide --pr-json FILE --merged-json FILE [--last-retro-at ISO ...]
                        [--open-retros N] [--every N]
       --pr-json      the pull request this push merged (`null` when the push merged none)
@@ -29,10 +37,12 @@ Standard library only.
 
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import untrusted  # noqa: E402
 from explore_result import _clean, _object  # noqa: E402
 
 REAL_EVERY = 10
@@ -105,20 +115,20 @@ def proposal(reply):
 
 
 def pr_body(result, read, run_url):
+    """The pull request's description: fixed words and the numbers that were read. `result` (the
+    agent's proposal) is accepted and not used: none of its sentences are published here."""
     lines = [
         "A retro read the merged work below and proposes this change to `AGENTS.md`, the "
-        "instructions every factory run starts from.",
+        "instructions every factory run starts from. This is a draft.",
         "",
         "Read: " + ", ".join(f"#{n}" for n in read),
         "",
-        "**Why**",
+        "**What to read**",
         "",
-        result["rationale"],
+        "The change is the diff of this pull request. The retro's own reasoning is in this run's "
+        "`retro-run` artifact (`proposal.json`, kept 7 days). It is text a model wrote after "
+        "reading other people's comments: treat it as untrusted. It is not copied here.",
         "",
-    ]
-    if result["evidence"]:
-        lines += ["**Evidence**", ""] + [f"- {e}" for e in result["evidence"]] + [""]
-    lines += [
         "**What happens next**",
         "",
         "This changes the factory's own instructions, so a person reviews it and decides. The "
@@ -129,6 +139,98 @@ def pr_body(result, read, run_url):
         f"Run: {run_url}",
     ]
     return "\n".join(lines) + "\n"
+
+
+# --- the text the agent added ---------------------------------------------------------------------
+
+_MENTION = re.compile(r"@\w")
+_LINK = re.compile(r"(?i)\b(?:https?|ftp|data|javascript):|\bwww\.|//[a-z0-9-]+\.[a-z]{2,}")
+_IMAGE = re.compile(r"(?i)!\s*\[|<\s*img\b")
+# A run of base64, base64url or hex characters. Words, paths and kebab-case names break it at `/`
+# and `.`; what is left is judged on its mix of letters and digits.
+_RUN = re.compile(r"[A-Za-z0-9+=_-]{20,}")
+_HEX = re.compile(r"[0-9a-fA-F]{20,}")
+PROBLEMS = {
+    "mention": "an @mention",
+    "link": "a link",
+    "image": "an image",
+    "encoded": "a long run that looks encoded (base64 or hex)",
+}
+
+
+def _encoded(line):
+    if _HEX.search(line):
+        return True
+    for run in _RUN.findall(line):
+        digits = sum(c.isdigit() for c in run)
+        letters = sum(c.isalpha() for c in run)
+        if digits >= 2 and letters >= 2:
+            return True
+    return False
+
+
+def diff_problems(patch):
+    """The kinds of text the lines a patch ADDS must not hold. Returns codes from PROBLEMS, never
+    the text itself. Context and removed lines are not judged: they were there before."""
+    found = set()
+    for line in str(patch).splitlines():
+        if not line.startswith("+") or line.startswith("+++"):
+            continue
+        text = line[1:]
+        if _MENTION.search(text):
+            found.add("mention")
+        if _LINK.search(text):
+            found.add("link")
+        if _IMAGE.search(text):
+            found.add("image")
+        if _encoded(text):
+            found.add("encoded")
+    return sorted(found)
+
+
+# --- which pull requests are the retro's own, and when its agent last ran -------------------------
+
+BOT = "github-actions[bot]"
+
+
+def own_pulls(pulls, repo, prefix):
+    """{"open": n, "last": iso} for the pull requests on a `prefix` branch that this repository's
+    bot opened. A pull request from a fork reports the fork's branch name, and anyone can pick
+    one, so it counts for nothing: only the head repository and the author decide."""
+    open_count, last = 0, ""
+    for pull in pulls if isinstance(pulls, list) else []:
+        head = pull.get("head") or {}
+        owner = (head.get("repo") or {}).get("full_name")
+        if (
+            not str(head.get("ref") or "").startswith(prefix)
+            or not repo
+            or owner != repo
+            or (pull.get("user") or {}).get("login") != BOT
+        ):
+            continue
+        if pull.get("state") == "open":
+            open_count += 1
+        last = max(last, str(pull.get("created_at") or ""))
+    return {"open": open_count, "last": last}
+
+
+def last_agent_start(jobs):
+    """When the `Agent` step of a `build` job started, in one run's job list ("" if it never
+    did). The result of the job does not matter: a build that timed out after the agent started
+    used the model, so the count of merged pull requests starts again after it."""
+    started = ""
+    for job in jobs if isinstance(jobs, list) else []:
+        if not isinstance(job, dict) or job.get("name") != "build":
+            continue
+        for step in job.get("steps") or []:
+            if (
+                isinstance(step, dict)
+                and step.get("name") == "Agent"
+                and step.get("started_at")
+                and step.get("conclusion") != "skipped"
+            ):
+                started = max(started, str(step["started_at"]))
+    return started
 
 
 def build_parser():
@@ -144,9 +246,19 @@ def build_parser():
     p.add_argument("--reply", required=True)
     p.add_argument("--out", required=True)
     b = sub.add_parser("pr-body")
-    b.add_argument("--proposal", required=True)
     b.add_argument("--read", default="")
     b.add_argument("--run-url", default="")
+    f = sub.add_parser("pr-file")
+    f.add_argument("--pr-json", required=True)
+    f.add_argument("--out", required=True)
+    c = sub.add_parser("diff-check")
+    c.add_argument("--patch", required=True)
+    o = sub.add_parser("own-pulls")
+    o.add_argument("--pulls-json", required=True)
+    o.add_argument("--repo", required=True)
+    o.add_argument("--prefix", required=True)
+    la = sub.add_parser("last-agent")
+    la.add_argument("--jobs-ndjson", required=True)
     return parser
 
 
@@ -159,9 +271,42 @@ def main(argv=None):
         print(json.dumps({"usable": result["usable"], "changed": result["changed"]}))
         return 0
     if args.cmd == "pr-body":
-        result = json.loads(Path(args.proposal).read_text())
         read = [int(x) for x in args.read.split(",") if x.strip().isdigit()]
-        print(pr_body(result, read, args.run_url), end="")
+        print(pr_body(None, read, args.run_url), end="")
+        return 0
+    if args.cmd == "pr-file":
+        try:
+            pr = json.loads(Path(args.pr_json).read_text())
+        except (OSError, ValueError) as error:
+            print(f"retro_gate: {error}", file=sys.stderr)
+            return 2
+        Path(args.out).write_text(untrusted.pr_markdown(pr))
+        return 0
+    if args.cmd == "diff-check":
+        try:
+            found = diff_problems(Path(args.patch).read_text(errors="replace"))
+        except OSError as error:
+            print(f"retro_gate: {error}", file=sys.stderr)
+            return 2
+        for code in found:
+            print(f"refused: the text the agent added holds {PROBLEMS[code]} ({code})")
+        print("text check: " + ("refused" if found else "ok"))
+        return 1 if found else 0
+    if args.cmd == "own-pulls":
+        try:
+            pulls = json.loads(Path(args.pulls_json).read_text().strip() or "[]")
+        except (OSError, ValueError) as error:
+            print(f"retro_gate: {error}", file=sys.stderr)
+            return 2
+        print(json.dumps(own_pulls(pulls, args.repo, args.prefix)))
+        return 0
+    if args.cmd == "last-agent":
+        try:
+            lines = Path(args.jobs_ndjson).read_text().splitlines()
+            print(max((last_agent_start(json.loads(x)) for x in lines if x.strip()), default=""))
+        except (OSError, ValueError) as error:
+            print(f"retro_gate: {error}", file=sys.stderr)
+            return 2
         return 0
     if args.every < 1:
         print("retro_gate: --every must be 1 or more", file=sys.stderr)

@@ -19,10 +19,18 @@ Your job is to find out whether the claim is true of THIS code, and how big a fi
 
 Finish with ONE JSON object and nothing after it, in this shape:
 
-{"label": "easy", "reproduced": true,
+{"label": "easy", "reproduced": true, "reason": "small-contained-fix",
  "summary": "two or three sentences a maintainer can act on",
- "evidence": ["app/main.py:93 what that line shows", "the test you ran and what it printed"],
+ "evidence": ["app/main.py:93", "app/bookings.py:40"],
  "files": ["app/main.py"]}
 
+`reason` is exactly one of: reproduced-with-a-test, found-in-the-code, small-contained-fix,
+fix-not-small, fix-not-clear, could-not-reproduce, already-handled, outside-the-code,
+ticket-unclear.
+
+`evidence` is a list of `path:line` references to code in the repository, nothing else on the
+line. Only references to files and lines that exist are used. Your sentences (the summary) are
+kept in the run's artifact for a maintainer; they are not posted to the ticket.
+
 `reproduced` is true only if you ran something that showed the problem. Name files by their
-path in the repository. Keep each evidence line short and factual.
+path in the repository.
