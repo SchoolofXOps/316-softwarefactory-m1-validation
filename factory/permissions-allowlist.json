@@ -281,15 +281,15 @@
     {
       "workflow": "ratchet.yml",
       "job": "pick",
-      "sha256": "9747de21a8e02c2a8c2a610143ce66ad3b74fa8c17c6292cac91826b92f8ef75",
+      "sha256": "f096b43ea69c5595d2a70fe25533f0fc60647ccfdd13ccbc51d0c48429fe9ada",
       "secrets": [],
       "write": [],
-      "reason": "Holds nothing and writes nothing, but it is the control: it picks the one file (typecheck.py next skips policy files), refuses while a ratchet pull request is open, and runs the kill switch before any image is built. Security fixes: reads this workflow's run history (actions: read) and skips a file that failed three times; counts only a ratchet pull request that this repository's bot opened (a fork's branch name does not count). An error reading history fails the job."
+      "reason": "Holds nothing and writes nothing, but it is the control: it picks the one file (typecheck.py next skips policy files), refuses while a ratchet pull request is open, and runs the kill switch before any image is built. Security fixes: reads this workflow's run history (actions: read) and skips a file that failed three times; counts only a ratchet pull request that this repository's bot opened (a fork's branch name does not count). An error reading history fails the job. Started by hand only: the daily schedule was removed so that a repository left running after the course spends no model run on its own."
     },
     {
       "workflow": "ratchet.yml",
       "job": "build",
-      "sha256": "17a640c5e1685352ec3029edd26342c4bbd598e681bf117855160cfcf23bb0fa",
+      "sha256": "95121f4f67563605584ab3c83db7191aa2668d50e36b1758549162e85a0ba787",
       "secrets": [
         "CLAUDE_CODE_OAUTH_TOKEN"
       ],
@@ -297,19 +297,19 @@
       "secret_steps": [
         "agent0"
       ],
-      "reason": "Module 12. Same shape as the implementer's build job with one agent step: sandbox, trusted copy outside the workspace, the patch judged by changed_paths.py --only (exactly the one file, edited in place, bounded size) before it is applied, the list edited by trusted code and checked to shrink only, every standing gate (strict types included) on a clean export with no network or credential, outbox scan. The agent can read its own credential here too. No new secret and no new permission. Security fixes: the job is named for its file so the history can say which file failed."
+      "reason": "Module 12. Same shape as the implementer's build job with one agent step: sandbox, trusted copy outside the workspace, the patch judged by changed_paths.py --only (exactly the one file, edited in place, bounded size) before it is applied, the list edited by trusted code and checked to shrink only, every standing gate (strict types included) on a clean export with no network or credential, outbox scan. The agent can read its own credential here too. No new secret and no new permission. Security fixes: the job is named for its file so the history can say which file failed. Started by hand only: the daily schedule was removed so that a repository left running after the course spends no model run on its own."
     },
     {
       "workflow": "ratchet.yml",
       "job": "publish",
-      "sha256": "2d0318a8ef28daa9413c3e00ed6eeff07ba3875fabc3255c180cbd7b98725a3f",
+      "sha256": "6d894cf3c071df9abd62835c642173813de966b898fcda1f75f4083858b62ffb",
       "secrets": [],
       "write": [
         "contents",
         "issues",
         "pull-requests"
       ],
-      "reason": "Module 12. Pushes one new branch factory/ratchet-<file> (never a force push) and opens one draft pull request labelled factory:ratchet and factory:no-chain. Scripts from the trusted checkout; the patch is judged again (that file and the list only, the list losing exactly that name, the tree the build job checked) before it is applied to a separate checkout where nothing is run. issues: write only creates the two labels. Dispatches nothing. Security fixes: the pull request description is a template with each gate's name and exit code, not lines of the gates' output."
+      "reason": "Module 12. Pushes one new branch factory/ratchet-<file> (never a force push) and opens one draft pull request labelled factory:ratchet and factory:no-chain. Scripts from the trusted checkout; the patch is judged again (that file and the list only, the list losing exactly that name, the tree the build job checked) before it is applied to a separate checkout where nothing is run. issues: write only creates the two labels. Dispatches nothing. Security fixes: the pull request description is a template with each gate's name and exit code, not lines of the gates' output. Started by hand only: the daily schedule was removed so that a repository left running after the course spends no model run on its own."
     },
     {
       "workflow": "retro.yml",

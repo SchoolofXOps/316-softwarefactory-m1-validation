@@ -58,12 +58,12 @@ def test_explore_starts_on_a_new_ticket_or_by_hand_only():
     assert on["issues"]["types"] == ["opened"]
 
 
-def test_ratchet_runs_on_a_daily_schedule_and_by_hand():
+def test_ratchet_runs_by_hand_only_with_no_schedule():
+    # No schedule on purpose: a repository left running after the course would spend a model
+    # run every day on the learner's subscription. A team that wants a daily ratchet adds a
+    # schedule trigger itself, knowing what it costs.
     on = load("ratchet.yml")["on"]
-    assert set(on) == {"schedule", "workflow_dispatch"}
-    [entry] = on["schedule"]
-    minute, hour, dom, month, dow = entry["cron"].split()
-    assert (dom, month, dow) == ("*", "*", "*") and minute.isdigit() and hour.isdigit()
+    assert set(on) == {"workflow_dispatch"}
 
 
 def test_retro_runs_after_a_push_to_main_or_by_hand():
@@ -197,7 +197,8 @@ def test_agent_text_leaves_only_through_the_outbox(name):
 def test_every_time_bound_value_is_a_variable_with_the_real_value_as_default():
     assert "vars.FACTORY_RETRO_EVERY || '10'" in text_of("retro.yml")
     ratchet = text_of("ratchet.yml")
-    assert "# Real value: once a day." in ratchet
+    assert "schedule:" not in ratchet
+    assert "Started by hand only" in ratchet
 
 
 # --- reviewed jobs --------------------------------------------------------------------------------

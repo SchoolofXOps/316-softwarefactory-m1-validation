@@ -23,14 +23,13 @@ name: ratchet
 # (the list), so if a person asks the reviewer for a review, the rework loop hands it back to a
 # person instead of reworking it (rework_guard.py).
 #
-# Time-bound values. The schedule cannot be a variable, so it is written here:
-#   schedule  Real value: once a day. The lab starts it by hand: gh workflow run ratchet.yml
+# Started by hand only: gh workflow run ratchet.yml
+# There is no schedule on purpose. A repository left running after the course would spend one
+# model run every day on your subscription. A team that wants a daily ratchet adds a schedule
+# trigger (for example cron "23 5 * * *") once it has decided that the daily usage is worth it.
 run-name: "ratchet: one file off the strict-type exception list"
 
 on:
-  schedule:
-    # Real value: once a day. (05:23 UTC: off the hour, when scheduled runs queue the least.)
-    - cron: "23 5 * * *"
   workflow_dispatch:
 
 # One ratchet at a time.
