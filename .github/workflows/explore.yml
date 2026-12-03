@@ -157,7 +157,7 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE/comments?per_page=50" > "$RUNNER_TEMP/run/comments.json"
           python3 -I "$RUNNER_TEMP/trusted/factory/explore_result.py" ticket \
             --issue-json "$RUNNER_TEMP/run/issue.json" --comments-json "$RUNNER_TEMP/run/comments.json" \
-            --out "$RUNNER_TEMP/inputs/ticket.md"
+            --out "$RUNNER_TEMP/inputs/ticket.md" --repo "$GITHUB_REPOSITORY"
           rm -f "$RUNNER_TEMP/run/issue.json" "$RUNNER_TEMP/run/comments.json"
 
       - name: Agent

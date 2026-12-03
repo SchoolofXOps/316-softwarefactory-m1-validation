@@ -258,7 +258,7 @@
     {
       "workflow": "explore.yml",
       "job": "explore",
-      "sha256": "fd7fd52600ced2611220f95b3b66d748c2255cd98b7e2d85d0f69de37435f0c2",
+      "sha256": "78367bd5d2a3eea3fdbe3d29ee6717287173bbb3d2b011a1d598d94b3aa52bc1",
       "secrets": [
         "CLAUDE_CODE_OAUTH_TOKEN"
       ],
@@ -266,7 +266,7 @@
       "secret_steps": [
         "agent0"
       ],
-      "reason": "Module 12. The agent reads one ticket and the code in the Module 9 sandbox, with the credential inside the container in the one agent step, as in the implementer's build job. The token is read-only. Its copy of the code and the patch are deleted on the runner, never applied, committed or uploaded. Only the final answer is taken from the execution file and parsed by trusted code into fixed fields; that result, the ledger and the telemetry leave only through the outbox scan. Same stop controls and telemetry as the implementer. No new secret and no new permission. Security fixes: the ticket file is written by trusted code (explore_result.py ticket): only comments from the repository's own people (OWNER, MEMBER, COLLABORATOR, the Actions bot) are passed on, fenced as untrusted text; the others are counted and left out. The agent's own sentences leave only in the scanned artifact. The agent can still read its own credential here, as in every agent job."
+      "reason": "Module 12. The agent reads one ticket and the code in the Module 9 sandbox, with the credential inside the container in the one agent step, as in the implementer's build job. The token is read-only. Its copy of the code and the patch are deleted on the runner, never applied, committed or uploaded. Only the final answer is taken from the execution file and parsed by trusted code into fixed fields; that result, the ledger and the telemetry leave only through the outbox scan. Same stop controls and telemetry as the implementer. No new secret and no new permission. Security fixes: the ticket file is written by trusted code (explore_result.py ticket): only comments from the repository's own people (OWNER, MEMBER, COLLABORATOR, the Actions bot) are passed on, fenced as untrusted text; the others are counted and left out. In an organisation's repository whose members are private, GitHub reports maintainers as CONTRIBUTOR, so an author is also kept when the collaborator-permission API (repository metadata, already readable with this token) says admin, maintain or write; any error or other answer leaves the text out. The agent's own sentences leave only in the scanned artifact. The agent can still read its own credential here, as in every agent job."
     },
     {
       "workflow": "explore.yml",
@@ -322,7 +322,7 @@
     {
       "workflow": "retro.yml",
       "job": "build",
-      "sha256": "3333d9d477efc106b4d513b5f9698b1dedfba10b390927c3fda6df3f9b149d16",
+      "sha256": "64ace69fc2b739f2fce0d62ba5dd6b5ce15e8200cc8d3d901c867f275b335cad",
       "secrets": [
         "CLAUDE_CODE_OAUTH_TOKEN"
       ],
@@ -330,7 +330,7 @@
       "secret_steps": [
         "agent0"
       ],
-      "reason": "Module 12. The agent reads merged pull requests as data and may edit AGENTS.md only, in the Module 9 sandbox with the credential in the one agent step. The patch is judged by changed_paths.py --only AGENTS.md with a line limit before it is applied; its reply is parsed by trusted code. Read-only token. Everything leaves only through the outbox scan. Same stop controls and telemetry as the implementer. No new secret and no new permission. Security fixes: the merged pull requests are written by trusted code that leaves out descriptions, comments and reviews from accounts outside the repository and fences the rest as untrusted text; the text the agent adds to AGENTS.md is refused if it holds a link, an image, an @mention or a long encoded run (a short payload in plain prose is a known limit, written in the lab README). The author association of each pull request itself comes from the REST API (read-only, same token), because gh pr view has no such field for the pull request."
+      "reason": "Module 12. The agent reads merged pull requests as data and may edit AGENTS.md only, in the Module 9 sandbox with the credential in the one agent step. The patch is judged by changed_paths.py --only AGENTS.md with a line limit before it is applied; its reply is parsed by trusted code. Read-only token. Everything leaves only through the outbox scan. Same stop controls and telemetry as the implementer. No new secret and no new permission. Security fixes: the merged pull requests are written by trusted code that leaves out descriptions, comments and reviews from accounts outside the repository and fences the rest as untrusted text; the text the agent adds to AGENTS.md is refused if it holds a link, an image, an @mention or a long encoded run (a short payload in plain prose is a known limit, written in the lab README). The author association of each pull request itself comes from the REST API (read-only, same token), because gh pr view has no such field for the pull request. An author the association does not vouch for is kept only if the collaborator-permission API (repository metadata, already readable with this token, so no new permission) says admin, maintain or write; any error or other answer leaves the text out."
     },
     {
       "workflow": "retro.yml",

@@ -161,7 +161,9 @@ jobs:
 
       # One file per merged pull request. All of it was written by others: it is data. Trusted code
       # (retro_gate.py pr-file) leaves out descriptions, comments and reviews from accounts outside
-      # the repository and fences the rest as untrusted text.
+      # the repository (an association of OWNER, MEMBER or COLLABORATOR, or write access asked of
+      # the permission API, for organisations whose members are private) and fences the rest as
+      # untrusted text.
       - name: Write the merged work to files
         env:
           GH_TOKEN: ${{ github.token }}
@@ -177,7 +179,7 @@ jobs:
             jq --arg a "$assoc" '. + {authorAssociation: $a}' "$RUNNER_TEMP/run/pr-view-$n.json" > "$RUNNER_TEMP/run/pr-$n.json"
             rm -f "$RUNNER_TEMP/run/pr-view-$n.json"
             python3 -I "$RUNNER_TEMP/trusted/factory/retro_gate.py" pr-file \
-              --pr-json "$RUNNER_TEMP/run/pr-$n.json" --out "$RUNNER_TEMP/inputs/merged/pr-$n.md"
+              --pr-json "$RUNNER_TEMP/run/pr-$n.json" --out "$RUNNER_TEMP/inputs/merged/pr-$n.md" --repo "$GITHUB_REPOSITORY"
             rm -f "$RUNNER_TEMP/run/pr-$n.json"
           done
           ls -la "$RUNNER_TEMP/inputs/merged"

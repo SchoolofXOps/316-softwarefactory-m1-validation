@@ -21,7 +21,9 @@ It cannot catch a short payload written as ordinary prose (see the lab README, "
 Usage:
   retro_gate.py proposal --reply FILE --out FILE
   retro_gate.py pr-body  --read 3,4 --run-url URL
-  retro_gate.py pr-file  --pr-json FILE --out FILE      what the agent reads about one merged PR
+  retro_gate.py pr-file  --pr-json FILE --out FILE [--repo OWNER/REPO]
+                                          what the agent reads about one merged PR (--repo: also
+                                          keep authors with write access there)
   retro_gate.py diff-check --patch FILE                 exit 1 if the added text is refused
   retro_gate.py own-pulls --pulls-json FILE --repo OWNER/REPO --prefix factory/retro-
   retro_gate.py last-agent --jobs-ndjson FILE           when an earlier run's agent step started
@@ -251,6 +253,7 @@ def build_parser():
     f = sub.add_parser("pr-file")
     f.add_argument("--pr-json", required=True)
     f.add_argument("--out", required=True)
+    f.add_argument("--repo", default="", help="also keep authors with write access here")
     c = sub.add_parser("diff-check")
     c.add_argument("--patch", required=True)
     o = sub.add_parser("own-pulls")
@@ -280,7 +283,7 @@ def main(argv=None):
         except (OSError, ValueError) as error:
             print(f"retro_gate: {error}", file=sys.stderr)
             return 2
-        Path(args.out).write_text(untrusted.pr_markdown(pr))
+        Path(args.out).write_text(untrusted.pr_markdown(pr, args.repo or None))
         return 0
     if args.cmd == "diff-check":
         try:

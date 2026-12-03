@@ -293,6 +293,7 @@ def main(argv=None):
     t.add_argument("--issue-json", required=True)
     t.add_argument("--comments-json", required=True)
     t.add_argument("--out", required=True)
+    t.add_argument("--repo", default="", help="also keep authors with write access here")
     p = sub.add_parser("parse")
     p.add_argument("--reply", required=True)
     p.add_argument("--repo-root", required=True)
@@ -318,7 +319,7 @@ def main(argv=None):
         elif args.cmd == "ticket":
             issue = json.loads(Path(args.issue_json).read_text())
             comments = json.loads(Path(args.comments_json).read_text())
-            Path(args.out).write_text(untrusted.ticket_markdown(issue, comments))
+            Path(args.out).write_text(untrusted.ticket_markdown(issue, comments, args.repo or None))
         elif args.cmd == "parse":
             path = Path(args.reply)
             reply = path.read_text(errors="replace") if path.is_file() else ""
