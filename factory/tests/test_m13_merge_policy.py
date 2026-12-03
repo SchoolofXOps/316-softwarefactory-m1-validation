@@ -90,6 +90,23 @@ def test_a_green_recognised_update_at_merge_merges_without_a_human():
     assert any("autonomy.yaml" in n for n in result["notes"])
 
 
+def test_a_blocker_the_trusted_jobs_saw_blocks_the_merge_and_is_said():
+    facts = dep(blockers=["the default branch moved since the check; check again"])
+    result = mp.decide(facts, ON, GRANTS)
+    assert result["outcome"] == "blocked"
+    assert any("moved" in r for r in result["reasons"])
+
+
+@pytest.mark.parametrize("blockers", [None, []])
+def test_no_blockers_changes_nothing(blockers):
+    assert outcome(dep(blockers=blockers)) == "merge_without_human_review"
+
+
+@pytest.mark.parametrize("blockers", ["not a list", [""], [3], {"a": 1}])
+def test_a_malformed_blockers_fact_blocks(blockers):
+    assert outcome(dep(blockers=blockers)) == "blocked"
+
+
 def test_the_shipped_grants_keep_a_person_on_every_merge():
     assert outcome(dep(), ON, autonomy.load(HERE / "autonomy.yaml")) == "ready_for_human_merge"
 
@@ -109,8 +126,15 @@ def test_without_grants_nothing_merges_on_its_own():
         dep(autonomy={"provenance_ok": False, "demotions": []}),
         dep(autonomy=None),
     ],
-    ids=["no-class", "docs-not-recognised", "odd-case", "not-a-string", "no-live", "no-provenance",
-         "live-none"],
+    ids=[
+        "no-class",
+        "docs-not-recognised",
+        "odd-case",
+        "not-a-string",
+        "no-live",
+        "no-provenance",
+        "live-none",
+    ],
 )
 def test_anything_short_of_a_recognised_class_with_provenance_keeps_a_person(facts):
     assert outcome(facts) == "ready_for_human_merge"
@@ -166,8 +190,16 @@ def test_policy_and_protected_paths_never_merge_whatever_the_file_says(path):
         assert any(path in n for n in result["notes"])
 
 
-@pytest.mark.parametrize("path", ["AGENTS.md", "CLAUDE.md", ".claude/settings.json",
-                                  "factory/prompts/reviewer.md", "docs/lessons-learned.md"])
+@pytest.mark.parametrize(
+    "path",
+    [
+        "AGENTS.md",
+        "CLAUDE.md",
+        ".claude/settings.json",
+        "factory/prompts/reviewer.md",
+        "docs/lessons-learned.md",
+    ],
+)
 def test_instruction_files_never_merge_and_need_a_code_owner(path):
     facts = dep(paths=["uv.lock", path], instructions_changed=True)
     assert outcome(facts) == "needs_code_owner"

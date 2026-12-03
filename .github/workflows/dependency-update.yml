@@ -29,8 +29,15 @@ name: dependency-update
 # Why nothing else runs after the merge: a push made with the default token starts no workflow.
 # This file dispatches nothing.
 #
+# Before anything installs or builds a new release, `make` and `check` ask the index (one read-only
+# request) whether the release is old enough, not yanked, and has a wheel for the gate image. The
+# gate image is built with `--no-build`. The sampling audit and the revert rule act AFTER a merge;
+# the age floor is what stands before it. Every job runs only on the default branch.
+#
 # Time-bound values:
 #   FACTORY_AUDIT_EVERY  one autonomous merge in N gets an audit ticket. Real value: 5. Lab: 2.
+#   FACTORY_DEP_MIN_AGE  the youngest release that may merge. Real value: 7d. Lab: 0d, because
+#                        the releases the lab uses are only days old.
 #
 # Start it:  gh workflow run dependency-update.yml -f package=NAME -f version=X.Y.Z
 # Re-check an open update:  gh workflow run dependency-update.yml -f pr=N
@@ -64,7 +71,7 @@ permissions: {}
 jobs:
   # ---------------------------------------------------------------------------------------------
   make:
-    if: inputs.package != '' && inputs.version != ''
+    if: ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && inputs.package != '' && inputs.version != '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -72,6 +79,7 @@ jobs:
     env:
       PACKAGE: ${{ inputs.package }}
       VERSION: ${{ inputs.version }}
+      MIN_AGE: ${{ vars.FACTORY_DEP_MIN_AGE || '7d' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -86,6 +94,16 @@ jobs:
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           version: "0.6.12"
+          enable-cache: false
+
+      # Before uv resolves anything: `uv lock` can run a package's build code when the version has
+      # no wheel metadata. One read-only request to the index; no answer means no.
+      - name: Refuse a young or yanked release
+        run: |
+          set -eu
+          mkdir -p .factory-run
+          python3 -I trusted/factory/dep_update.py release --package "$PACKAGE" \
+            --version "$VERSION" --min-age "$MIN_AGE" --out .factory-run/release.json
 
       # dep_update.py refuses a name or version that is not plain, runs uv in the copy, and exits 1
       # if what uv wrote is not exactly one dependency update of that package to that version.
@@ -107,6 +125,7 @@ jobs:
   # ---------------------------------------------------------------------------------------------
   open:
     needs: make
+    if: ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -195,7 +214,7 @@ jobs:
   # ---------------------------------------------------------------------------------------------
   check:
     needs: open
-    if: ${{ always() && (needs.open.result == 'success' || (needs.open.result == 'skipped' && inputs.pr != '' && inputs.package == '')) }}
+    if: ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && always() && (needs.open.result == 'success' || (needs.open.result == 'skipped' && inputs.pr != '' && inputs.package == '')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -240,19 +259,40 @@ jobs:
         run: |
           set -u
           base=$(git -C candidate merge-base "$HEAD_SHA" "origin/$DEFAULT")
+          tip=$(git -C candidate rev-parse "origin/$DEFAULT")
           rc=0
           python3 -I trusted/factory/dep_update.py classify --repo candidate --base "$base" \
             --head "$HEAD_SHA" --out .factory-run/change.json || rc=$?
           if [ "$rc" -gt 1 ]; then exit "$rc"; fi
           {
             echo "base=$base"
+            echo "tip=$tip"
             echo "tree=$(git -C candidate rev-parse "$HEAD_SHA^{tree}")"
             echo "recognised=$([ "$rc" -eq 0 ] && echo true || echo false)"
           } >> "$GITHUB_OUTPUT"
 
+      # Before anything installs or builds the new release: its age, whether it was yanked, and
+      # that the index lists a wheel for the gate image. A release this fails stops here; the
+      # gate image is not built and the gates do not run.
+      - name: Refuse a young or yanked release
+        id: release
+        if: steps.classify.outputs.recognised == 'true'
+        env:
+          MIN_AGE: ${{ vars.FACTORY_DEP_MIN_AGE || '7d' }}
+        run: |
+          set -u
+          rc=0
+          python3 -I trusted/factory/dep_update.py release \
+            --package "$(jq -r .package .factory-run/change.json)" \
+            --version "$(jq -r .to .factory-run/change.json)" \
+            --min-age "$MIN_AGE" --out .factory-run/release.json || rc=$?
+          if [ "$rc" -gt 1 ]; then exit "$rc"; fi
+          echo "ok=$([ "$rc" -eq 0 ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           version: "0.6.12"
+          enable-cache: false
 
       - name: Install the default branch's dependencies
         working-directory: trusted
@@ -271,7 +311,7 @@ jobs:
       # The image is built from the default branch's Dockerfile and pyproject.toml with the pull
       # request's uv.lock, which was recognised above: one package, a wheel, hashes, the index.
       - name: Build the gate image with the new lock file
-        if: steps.classify.outputs.recognised == 'true'
+        if: steps.classify.outputs.recognised == 'true' && steps.release.outputs.ok == 'true'
         env:
           HEAD_SHA: ${{ steps.read.outputs.head_sha }}
         run: |
@@ -284,7 +324,7 @@ jobs:
 
       - name: Run the standing gates with the new version installed
         id: gates
-        if: steps.classify.outputs.recognised == 'true'
+        if: steps.classify.outputs.recognised == 'true' && steps.release.outputs.ok == 'true'
         env:
           FACTORY_SCAN_BASE_REF: ${{ steps.classify.outputs.base }}
           TREE: ${{ steps.classify.outputs.tree }}
@@ -302,17 +342,21 @@ jobs:
         env:
           HEAD_SHA: ${{ steps.read.outputs.head_sha }}
           TREE: ${{ steps.classify.outputs.tree }}
+          TIP: ${{ steps.classify.outputs.tip }}
           GATES: ${{ steps.gates.outputs.result }}
           POLICY: ${{ steps.policy.outputs.result }}
         run: |
           set -eu
           [ -f .factory-run/change.json ] || echo '{"ok": false, "reasons": ["not checked"]}' > .factory-run/change.json
+          [ -f .factory-run/release.json ] || echo '{"ok": false, "problems": ["the release was not checked"]}' > .factory-run/release.json
           jq -n --arg head "$HEAD_SHA" --arg tree "${TREE:-}" --arg gates "${GATES:-}" \
-            --arg policy "${POLICY:-}" --slurpfile change .factory-run/change.json \
-            '{head_sha: $head, tree: $tree, gates: $gates, policy: $policy,
+            --arg policy "${POLICY:-}" --arg tip "${TIP:-}" --slurpfile change .factory-run/change.json \
+            --slurpfile release .factory-run/release.json \
+            '{head_sha: $head, tree: $tree, gates: $gates, policy: $policy, default_tip: $tip,
+              release: $release[0],
               change: ($change[0] | del(.paths)), paths: ($change[0].paths // null)}' \
             > .factory-run/check.json
-          jq -c '{gates, policy, recognised: .change.ok, package: .change.package, to: .change.to, tier: .change.tier}' .factory-run/check.json
+          jq -c '{gates, policy, recognised: .change.ok, package: .change.package, to: .change.to, tier: .change.tier, release: .release.ok, release_problems: .release.problems}' .factory-run/check.json
           if [ -d "$RUNNER_TEMP/gates" ]; then
             python3 -I trusted/factory/outbox.py --from "$RUNNER_TEMP/gates" --to .factory-run/gates \
               --config-dir trusted/factory/scanners 'gates-*.json' || true
@@ -331,7 +375,7 @@ jobs:
   # ---------------------------------------------------------------------------------------------
   decide:
     needs: check
-    if: ${{ always() && needs.check.result == 'success' }}
+    if: ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && always() && needs.check.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -374,12 +418,14 @@ jobs:
         run: |
           set -eu
           python3 -I factory/autonomy_events.py collect --repo "$GITHUB_REPOSITORY" --branch "$DEFAULT" \
-            --codeowners .github/CODEOWNERS --out .factory-run/live.json
-          jq -c '{provenance_ok, provenance, owners, demotions}' .factory-run/live.json
+            --out .factory-run/live.json
+          jq -c '{provenance_ok, provenance, owners, demotions, unreadable_records}' .factory-run/live.json
           gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" > .factory-run/pr-now.json
+          tip=$(gh api "repos/$GITHUB_REPOSITORY/branches/$DEFAULT" --jq .commit.sha)
+          echo "tip=$tip" >> "$GITHUB_OUTPUT"
           python3 -I factory/dep_update.py facts --pr-json .factory-run/pr-now.json \
             --check-json .factory-run/check.json --live-json .factory-run/live.json \
-            --default-branch "$DEFAULT" --out .factory-run/facts.json
+            --default-branch "$DEFAULT" --tip "$tip" --out .factory-run/facts.json
           python3 -I factory/merge_policy.py decide --facts .factory-run/facts.json \
             --settings factory/merge-policy.json --autonomy factory/autonomy.yaml > .factory-run/policy.json
           jq -c '{outcome, tier, reasons, notes}' .factory-run/policy.json
@@ -401,7 +447,17 @@ jobs:
       # The head was read again just now (pr-now.json) and must still be the commit that was checked.
       - name: Merge the checked commit
         if: steps.policy.outputs.outcome == 'merge_without_human_review'
+        env:
+          TIP: ${{ steps.policy.outputs.tip }}
         run: |
+          set -eu
+          # The default branch must still be where the check saw it: GitHub binds the merge to the
+          # head, not to the base, so a branch that moved in between is read again, not merged.
+          now=$(gh api "repos/$GITHUB_REPOSITORY/branches/$DEFAULT" --jq .commit.sha)
+          if [ "$now" != "$TIP" ]; then
+            echo "::error title=Not merged::the default branch moved after the check; run again with -f pr=$PR"
+            exit 1
+          fi
           gh pr merge "$PR" --repo "$GITHUB_REPOSITORY" --squash --match-head-commit "$HEAD_SHA" --delete-branch
           echo "### Merged #$PR without human review" >> "$GITHUB_STEP_SUMMARY"
 

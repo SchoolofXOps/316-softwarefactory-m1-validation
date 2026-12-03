@@ -1,13 +1,13 @@
 """Module 13: dependency-update.yml and autonomy.yml, checked the way a reviewer would by eye.
 
-  - no model and no secret anywhere in either file; every write uses the job's own GITHUB_TOKEN;
-  - the job that runs `uv lock` and the job that runs the candidate's code hold no write
-    permission; the jobs that write run no pull-request code;
-  - the merge happens only on the policy's fourth outcome, and only for the commit that was checked;
-  - the image the gates run in is built only after the change was recognised;
-  - nothing here dispatches another workflow, and the factory can propose a promotion but never
-    approve or merge one;
-  - the time-bound values are variables whose default is the real value.
+- no model and no secret anywhere in either file; every write uses the job's own GITHUB_TOKEN;
+- the job that runs `uv lock` and the job that runs the candidate's code hold no write
+  permission; the jobs that write run no pull-request code;
+- the merge happens only on the policy's fourth outcome, and only for the commit that was checked;
+- the image the gates run in is built only after the change was recognised;
+- nothing here dispatches another workflow, and the factory can propose a promotion but never
+  approve or merge one;
+- the time-bound values are variables whose default is the real value.
 """
 
 import os
@@ -240,3 +240,71 @@ def test_dependency_pull_requests_are_marked_so_the_retro_neither_runs_for_nor_c
 def test_the_promotion_body_names_the_asker_without_an_at_mention():
     # Found live (PR #116): "@login" in a body written by a workflow notifies that person again.
     assert "@$ACTOR" not in runs(jobs("autonomy.yml")["propose"])
+
+
+# --- security review fixes ------------------------------------------------------------------------
+
+GUARD = "github.ref == format('refs/heads/{0}', github.event.repository.default_branch)"
+
+
+@pytest.mark.parametrize("name", NAMES)
+def test_every_job_runs_only_on_the_default_branch(name):
+    # A dispatch on another branch would run that branch's policy, scripts and CODEOWNERS with a
+    # write token. deliver.yml has the same guard.
+    for job_id, job in jobs(name).items():
+        assert GUARD in str(job.get("if")), (name, job_id)
+
+
+def test_the_release_is_checked_before_uv_lock_runs():
+    body = runs(jobs("dependency-update.yml")["make"])
+    assert "dep_update.py release" in body
+    assert body.index("dep_update.py release") < body.index("dep_update.py make")
+
+
+def test_the_release_is_checked_before_the_gate_image_is_built_and_gates_wait_for_it():
+    check = jobs("dependency-update.yml")["check"]
+    body = runs(check)
+    assert body.index("dep_update.py release") < body.index("docker build")
+    for step in steps(check):
+        if "docker build" in step.get("run", "") or "run_gates.py" in step.get("run", ""):
+            assert "steps.release.outputs.ok == 'true'" in str(step.get("if")), step.get("name")
+
+
+def test_the_release_check_records_its_result_and_the_tip_it_saw():
+    body = runs(jobs("dependency-update.yml")["check"])
+    assert "release.json" in body and "default_tip" in body
+
+
+def test_the_release_floor_is_a_variable_with_the_real_value_as_default():
+    wf = text("dependency-update.yml")
+    assert "${{ vars.FACTORY_DEP_MIN_AGE || '7d' }}" in wf
+    for job_id in ("make", "check"):
+        assert "FACTORY_DEP_MIN_AGE" in str(jobs("dependency-update.yml")[job_id]), job_id
+
+
+def test_the_gate_image_installs_no_source_archive_of_a_registry_package():
+    dockerfile = (ROOT / "factory" / "agent.Dockerfile").read_text()
+    assert re.search(r"uv sync [^\n]*--frozen[^\n]*--no-build\b", dockerfile)
+
+
+@pytest.mark.parametrize("job_id", ["make", "check"])
+def test_uv_does_not_cache_in_the_jobs_that_may_run_a_package(job_id):
+    setup = [
+        s
+        for s in steps(jobs("dependency-update.yml")[job_id])
+        if str(s.get("uses", "")).startswith("astral-sh/setup-uv@")
+    ]
+    assert setup and all(s["with"].get("enable-cache") is False for s in setup)
+
+
+def test_the_decision_reads_the_default_branch_tip_and_the_merge_checks_it_again():
+    decide = jobs("dependency-update.yml")["decide"]
+    body = runs(decide)
+    assert "dep_update.py facts" in body and "--tip" in body
+    merge = [s for s in steps(decide) if "gh pr merge" in s.get("run", "")][0]["run"]
+    assert "branches/" in merge and merge.index("branches/") < merge.index("gh pr merge")
+
+
+def test_collect_does_not_need_the_codeowners_file_from_the_default_branch():
+    body = runs(jobs("dependency-update.yml")["decide"])
+    assert "autonomy_events.py collect" in body and "--codeowners" not in body

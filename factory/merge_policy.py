@@ -118,6 +118,17 @@ def decide(facts, settings, grants=None):
     if "needs-human" in labels:
         reasons.append("the pull request carries needs-human")
 
+    # Reasons the trusted jobs found outside the evidence (a release too young, a default branch
+    # that moved since the check). Absent or empty is fine; anything malformed blocks.
+    blockers = facts.get("blockers")
+    if blockers is not None:
+        if not isinstance(blockers, list) or any(
+            not isinstance(b, str) or not b.strip() for b in blockers
+        ):
+            reasons.append("the blockers fact is malformed, so it is treated as a block")
+        else:
+            reasons.extend(blockers)
+
     _bound("checks", facts.get("checks"), head, tree, True, reasons)
     _bound("review", facts.get("review"), head, None, False, reasons)
     _bound("description check", facts.get("description"), head, None, False, reasons)
