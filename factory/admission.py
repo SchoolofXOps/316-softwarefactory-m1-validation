@@ -8,6 +8,9 @@ Output: {"admit": bool, "risk_tier": "low"|"medium"|"high"|None, "missing": [...
 Command line:  python factory/admission.py --body-file body.md
 Exit codes:    0 admit, 1 hold (the JSON says why), 2 usage error.
 
+Module 14: two acceptance criteria that say "shall" and "shall not" for the same trigger and verb
+hold the ticket (find_contradictions). That is the only contradiction admission can see.
+
 Admission says a ticket MAY be built. It never starts a build: a maintainer still decides.
 Standard library only.
 """
@@ -111,6 +114,41 @@ def is_checkable(criterion: str) -> bool:
     return bool(GIVEN_WHEN_THEN.search(c) or EARS.search(c))
 
 
+# Module 14: "When <trigger>, the system shall [not] <verb> ...", in EARS or inside a
+# Given-When-Then criterion. Two criteria with the same trigger and the same verb, one with
+# "shall" and one with "shall not", cannot both pass. Admission cannot judge meaning: this is the
+# one written shape it can see. A contradiction written any other way is for the spec's reviewers.
+SHALL = re.compile(
+    r"(?P<trigger>\b(?:given|when|if|while|where)\b.*?),\s*(?:then\s+)?(?:the\s+)?system\s+"
+    r"shall\s+(?P<neg>not\s+)?(?P<verb>[a-z]+)",
+    re.IGNORECASE | re.DOTALL,
+)
+
+
+def _trigger_key(text: str) -> str:
+    return " ".join(re.findall(r"[a-z0-9]+", text.lower()))
+
+
+def find_contradictions(criteria: list[str]) -> list[dict]:
+    """Pairs of criteria (numbered from 1) that say shall and shall not for one trigger and verb."""
+    statements = []
+    for number, criterion in enumerate(criteria, start=1):
+        m = SHALL.search(criterion)
+        if m:
+            key = _trigger_key(m.group("trigger"))
+            readable = " ".join(m.group("trigger").split()[1:]).rstrip(" ,").lower()
+            readable = re.sub(r"\s+([,.;:])", r"\1", " ".join(readable.split()))
+            statements.append(
+                (number, key, readable, m.group("verb").lower(), bool(m.group("neg")))
+            )
+    found = []
+    for i, (n1, key1, text1, verb1, neg1) in enumerate(statements):
+        for n2, key2, _text2, verb2, neg2 in statements[i + 1 :]:
+            if key1 == key2 and verb1 == verb2 and neg1 != neg2:
+                found.append({"first": n1, "second": n2, "trigger": text1, "verb": verb1})
+    return found
+
+
 def parse_tier(text: str) -> str | None:
     words = re.findall(r"[a-z]+", text.lower())
     return words[0] if words and words[0] in TIERS else None
@@ -163,6 +201,13 @@ def check_ticket(body: str | None) -> dict:
                 reasons.append(
                     f"criterion is not in a checkable form (Given-When-Then or 'shall'): {c!r}"
                 )
+        for c in find_contradictions(criteria):
+            reasons.append(
+                f"criteria {c['first']} and {c['second']} contradict each other: when "
+                f"{c['trigger']}, one says the system shall {c['verb']} and the other says it "
+                "shall not. Both cannot pass. A person decides which one holds and edits the "
+                "ticket."
+            )
 
     if tier == "high":
         reasons.append("risk tier high: a human decides, whatever the quality of the ticket")
