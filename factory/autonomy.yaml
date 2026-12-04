@@ -37,10 +37,10 @@ version: 1
 classes:
   dependency-update:
     low:
-      level: merge
-      reason: "Reviewed the reverted update and the gate that missed it; restoring the grant"
+      level: patch
+      reason: "Restoring the lab starting grant after a test run"
       approved_by: initcron
-      approved_at: "2026-12-04T12:00Z"
+      approved_at: "2026-12-04T12:12Z"
     medium:
       level: patch
       reason: "A major version bump can change behaviour our tests do not cover. The workflow opens it; a person reads the release notes and merges."
