@@ -31,4 +31,6 @@ names the user.
   change is a new numbered file there plus the same change in `SCHEMA` in `app/db.py`.
 - Never edit anything in `tests/known_bugs/`. Those tests describe a bug that is still open.
 - Do not add a dependency unless the ticket asks for one.
+- When you edit the error answers in `docs/api.md`, list what every route refuses (401, 403, 413 and
+  the rest), not only the routes the ticket names.
 - Finish by running the tests and the lint, and report what you ran and what they printed.
