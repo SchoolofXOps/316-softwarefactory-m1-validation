@@ -37,3 +37,5 @@
 
 - `POST /api/workshops/{workshop_id}/bookings` answers `401` for an unknown `X-User`, `404` for a workshop that does not exist, and `409` when the user already booked it or it is full.
 - `GET /api/bookings` answers `404` for a user that does not exist.
+- `GET /api/feedback` answers `401` for an unknown `X-User` and `403` when that user is not an organizer.
+- `POST /api/feedback` answers `413` when the body is too large.
