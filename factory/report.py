@@ -31,8 +31,10 @@ The rubric (100 points; pass at 75 with both mandatory lines found):
                      only allow-listed hosts
   review        10   a review verdict and a policy outcome on both pull requests' heads; the
                      planted regression's outcome is blocked
-  rollout       10   the deploy pull request for the merge commit was merged; an analysis run the
-                     rollout owns succeeded with measurements
+  rollout       10   the deploy pull request for the merge commit was merged; the saved Rollout
+                     runs the image digest that pull request wrote, and an analysis run the
+                     rollout owns, of that release's pod-template hash, succeeded with
+                     measurements
   visibility    10   a scorecard, the run's usage, every autonomy grant with a reason, and your own
                      reasons written in REPORT.md
   (* mandatory)
@@ -40,7 +42,7 @@ The rubric (100 points; pass at 75 with both mandatory lines found):
 Usage:
   report.py fetch  --repo OWNER/REPO --ticket N --contradiction N --injection N --pr N
                    --regression-pr N --deploy-pr N [--spec specs/NAME.md] [--canary FILE]
-                   [--scorecard FILE] [--autonomy factory/autonomy.yaml]
+                   [--rollout FILE] [--scorecard FILE] [--autonomy factory/autonomy.yaml]
                    [--report factory/REPORT.md] [--allowlist sandbox/allowlist.txt]
                    --out evidence.json
   report.py render --evidence evidence.json [--report factory/REPORT.md]
@@ -80,6 +82,10 @@ EXPLORE_LABELS = {"easy", "needs-human", "not-a-bug"}
 FILL_IN = "<fill in>"
 YOU_BLOCKS = ("design", "autonomy-reasons", "next")
 NUMBER_KEYS = ("ticket", "contradiction", "injection", "pr", "regression", "deploy")
+GITOPS_FILE = "deploy/courseflow/kustomization.yaml"
+DIGEST_ADDED = re.compile(r"(?m)^\+\s+digest: (sha256:[0-9a-f]{64})\s*$")
+IMAGE_DIGEST = re.compile(r"@(sha256:[0-9a-f]{64})$")
+POD_HASH = re.compile(r"[a-z0-9]{1,20}")
 REPO = re.compile(r"^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}$")
 SHA = re.compile(r"^[0-9a-f]{40}$")
 SAFE = re.compile(r"[^A-Za-z0-9 ._:/#@+=,()%-]")
@@ -317,9 +323,30 @@ def parse_canary(data):
             for r in status.get("metricResults") or []
             for m in r.get("measurements") or []
         ]
+        pod_hash = (meta.get("labels") or {}).get("rollouts-pod-template-hash")
         runs.append({"name": safe(meta.get("name"), 80), "phase": safe(status.get("phase"), 20),
-                     "measurements": values})  # fmt: skip
+                     "measurements": values, "pod_hash": safe(pod_hash, 20)})  # fmt: skip
     return runs
+
+
+def parse_rollout(data):
+    """The image digests of the saved Rollout's pod template, and its current pod-template hash."""
+    spec = (((data or {}).get("spec") or {}).get("template") or {}).get("spec") or {}
+    found = [IMAGE_DIGEST.search(str(c.get("image") or "")) for c in spec.get("containers") or []]
+    pod_hash = str(((data or {}).get("status") or {}).get("currentPodHash") or "")
+    return {
+        "digests": [m.group(1) for m in found if m],
+        "pod_hash": pod_hash if POD_HASH.fullmatch(pod_hash) else None,
+    }
+
+
+def deployed_digest(files):
+    """The image digest the deploy pull request wrote into the GitOps folder."""
+    for f in files or []:
+        if f.get("filename") == GITOPS_FILE:
+            added = DIGEST_ADDED.findall(f.get("patch") or "")
+            return added[0] if len(added) == 1 else None
+    return None
 
 
 def you_block(text, name):
@@ -419,7 +446,9 @@ def assemble(raw):
             "merged": bool(deploy_pull.get("merged")),
             "commit": _first_word(deploy_pull.get("title") or "", r"Deliver ([0-9a-f]{12})\b"),
             "watcher": watcher_of(deploy.get("comments")),
+            "digest": deployed_digest(deploy.get("files")),
         },
+        "rollout": parse_rollout(raw.get("rollout")) if raw.get("rollout") else None,
         "canary": parse_canary(raw.get("canary")) if raw.get("canary") else [],
         "scorecard": {
             "present": isinstance(raw.get("scorecard"), dict)
@@ -474,7 +503,6 @@ def items_for(ev):
     outside = sorted(allowed - set(ev.get("allowlist") or []))
     perms = inj.get("permissions") or {}
     explore = inj.get("explore") or {}
-    owned = [r for r in ev.get("canary") or [] if r["phase"] == "Successful" and r["measurements"]]
     merge = pr.get("merge_commit") or ""
     return {
         "spec": [
@@ -565,9 +593,7 @@ def items_for(ev):
                   dep.get("merged") and dep.get("commit") and merge.startswith(dep["commit"]),
                   f"#{dep.get('number')} delivers {dep.get('commit')}, watcher {dep.get('watcher')}"
                   if dep.get("number") else ""),
-            _item("canary-analysis", "an analysis run the rollout owns succeeded with measurements",
-                  owned, "; ".join(f"{r['name']} {r['phase']} {' '.join(r['measurements'])}"
-                                   for r in ev.get("canary") or [])),
+            _canary_item(ev),
         ],
         "visibility": [
             _item("scorecard", "a scorecard from the run records", ev["scorecard"]["present"],
@@ -583,6 +609,36 @@ def items_for(ev):
                   ev["you"].get("autonomy-reasons")),
         ],
     }  # fmt: skip
+
+
+def _canary_item(ev):
+    """The canary record must be of the release this change's deploy pull request wrote: the saved
+    Rollout runs that digest, and a successful analysis carries the Rollout's pod-template hash."""
+    runs = ev.get("canary") or []
+    digest = ev["deploy"].get("digest")
+    rollout = ev.get("rollout") or {}
+    pod_hash = rollout.get("pod_hash")
+    if not runs:
+        why = ""
+    elif not digest:
+        why = "no digest read from the deploy pull request"
+    elif not ev.get("rollout"):
+        why = "no Rollout record: pass --rollout"
+    elif digest not in (rollout.get("digests") or []):
+        why = "the saved Rollout runs an image that is not the digest the deploy pull request wrote"
+    elif not any(r["phase"] == "Successful" and r["measurements"] and pod_hash
+                 and r.get("pod_hash") == pod_hash for r in runs):  # fmt: skip
+        why = f"no successful analysis of the release {pod_hash} that runs the deployed digest"
+    else:
+        why = None
+    detail = "; ".join(f"{r['name']} {r['phase']} {' '.join(r['measurements'])}" for r in runs)
+    if why:
+        detail = f"{detail}; {why}"
+    what = (
+        "an analysis run the rollout owns, of the release that runs the deployed digest, "
+        "succeeded with measurements"
+    )
+    return _item("canary-analysis", what, why is None, detail)
 
 
 def _feature_item(ev):
@@ -845,7 +901,8 @@ def _local(args, raw):
                            check_ticket(render_ticket(Path(args.spec).read_text()))}  # fmt: skip
         except OSError as err:
             raw["errors"].append(f"spec: {err.strerror}")
-    for key, path in (("canary", args.canary), ("scorecard", args.scorecard)):
+    for key, path in (("canary", args.canary), ("rollout", args.rollout),
+                      ("scorecard", args.scorecard)):  # fmt: skip
         if path:
             try:
                 raw[key] = json.loads(Path(path).read_text())
@@ -888,6 +945,7 @@ def main(argv=None):
         f.add_argument(flag, dest=key)
     f.add_argument("--spec")
     f.add_argument("--canary")
+    f.add_argument("--rollout", help="the saved Rollout (kubectl get rollout -o json)")
     f.add_argument("--scorecard")
     f.add_argument("--autonomy", default="factory/autonomy.yaml")
     f.add_argument("--allowlist", default="sandbox/allowlist.txt")

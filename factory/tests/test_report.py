@@ -8,6 +8,7 @@ Run from the root of your repository:
     uv run python -m pytest factory/tests/test_report.py -q
 """
 
+import argparse
 import copy
 import json
 import subprocess
@@ -92,6 +93,7 @@ CANARY = {
         {
             "metadata": {
                 "name": "courseflow-7d9f-2-1",
+                "labels": {"rollouts-pod-template-hash": "7d9f"},
                 "ownerReferences": [{"kind": "Rollout", "name": "courseflow"}],
             },
             "status": {
@@ -114,6 +116,27 @@ CANARY = {
         },
     ]
 }
+
+DIGEST = "sha256:" + "1" * 64
+OLD_DIGEST = "sha256:" + "2" * 64
+
+
+def rollout(digest=DIGEST, pod_hash="7d9f"):
+    return {
+        "spec": {"template": {"spec": {"containers": [{"image": f"ghcr.io/o/r@{digest}"}]}}},
+        "status": {"currentPodHash": pod_hash},
+    }
+
+
+def deploy_files(digest=DIGEST):
+    return [
+        {
+            "filename": "deploy/courseflow/kustomization.yaml",
+            "status": "modified",
+            "patch": f"@@ -9,4 +9,4 @@\n-    digest: {OLD_DIGEST}\n+    digest: {digest}",
+        }
+    ]
+
 
 SCORECARD = {
     "gate_first_pass_yield": {"value": 0.5},
@@ -248,8 +271,10 @@ def raw_bundle():
             "number": 147,
             "pull": {"title": f"Deliver {MERGE[:12]} to the cluster", "merged": True},
             "comments": [comment("<!-- rollout-watcher -->\n### Rollout watcher: **GO**\n")],
+            "files": deploy_files(),
         },
         "canary": CANARY,
+        "rollout": rollout(),
         "scorecard": SCORECARD,
         "autonomy": {"ok": True, "grants": AUTONOMY_GRANTS},
         "report_text": REPORT_FILLED,
@@ -346,8 +371,9 @@ def test_the_token_permissions_are_read_from_the_job_log():
 def test_canary_reads_only_analysis_runs_a_rollout_owns():
     runs = report.parse_canary(CANARY)
     assert runs == [
-        {"name": "courseflow-7d9f-2-1", "phase": "Successful", "measurements": ["[1]", "[0.998]"]}
-    ]
+        {"name": "courseflow-7d9f-2-1", "phase": "Successful", "measurements": ["[1]", "[0.998]"],
+         "pod_hash": "7d9f"}
+    ]  # fmt: skip
 
 
 # --- the rubric ---------------------------------------------------------------------------------
@@ -676,14 +702,13 @@ def test_fetch_twice_into_the_same_folder_reads_the_artifacts_again(tmp_path):
 
 def test_the_local_files_are_read_into_the_bundle(tmp_path):
     # Found live: fetch crashed on the autonomy file (a private attribute of the loader).
-    import argparse
-
     (tmp_path / "canary.json").write_text(json.dumps(CANARY))
     (tmp_path / "card.json").write_text(json.dumps(SCORECARD))
     (tmp_path / "REPORT.md").write_text(REPORT_FILLED)
     args = argparse.Namespace(
         spec=None,
         canary=str(tmp_path / "canary.json"),
+        rollout=None,
         scorecard=str(tmp_path / "card.json"),
         autonomy=str(FACTORY / "autonomy.yaml"),
         allowlist=str(FACTORY.parent / "sandbox" / "allowlist.txt"),
@@ -816,3 +841,65 @@ def test_l8_fetch_reads_the_evaluator_name_and_whether_it_is_private(tmp_path):
     table.pop("repos/o/ev")
     raw = report.fetch("o/r", {"ticket": 140}, run=FakeGh(table), download_dir=tmp_path)
     assert raw["evaluator_private"] is None
+
+
+# --- the canary record must be of the release this change's deploy wrote -------------------------
+
+
+def canary_item(raw):
+    result = report.score(evidence(raw))
+    line = next(x for x in result["lines"] if x["key"] == "rollout")
+    return next(i for i in line["items"] if i["key"] == "canary-analysis")
+
+
+def test_the_canary_of_the_deployed_digest_is_found_and_reads_as_before():
+    item = canary_item(raw_bundle())
+    assert item["found"]
+    assert item["detail"] == "courseflow-7d9f-2-1 Successful [1] [0.998]"
+
+
+def test_a_canary_record_of_an_earlier_release_is_refused():
+    raw = raw_bundle()
+    raw["rollout"] = rollout(digest=OLD_DIGEST)
+    item = canary_item(raw)
+    assert not item["found"]
+    assert "not the digest the deploy pull request wrote" in item["detail"]
+
+
+def test_an_analysis_of_another_pod_template_hash_is_refused():
+    raw = raw_bundle()
+    raw["rollout"] = rollout(pod_hash="5bf7")
+    item = canary_item(raw)
+    assert not item["found"]
+    assert "no successful analysis of the release 5bf7" in item["detail"]
+
+
+def test_a_canary_record_with_no_rollout_record_is_refused():
+    raw = raw_bundle()
+    del raw["rollout"]
+    item = canary_item(raw)
+    assert not item["found"]
+    assert "pass --rollout" in item["detail"]
+
+
+def test_a_deploy_pull_request_with_no_digest_line_is_refused():
+    raw = raw_bundle()
+    raw["deploy"]["files"] = []
+    item = canary_item(raw)
+    assert not item["found"]
+    assert "no digest" in item["detail"]
+
+
+def test_fetch_takes_the_rollout_record_from_a_file(tmp_path):
+    saved = tmp_path / "rollout.json"
+    saved.write_text(json.dumps(rollout()))
+    args = argparse.Namespace(spec=None, canary=None, scorecard=None, rollout=str(saved),
+                              autonomy=None, allowlist=None, report=None)  # fmt: skip
+    raw = {"errors": []}
+    report._local(args, raw)
+    assert raw["rollout"] == rollout()
+    done = subprocess.run(
+        [sys.executable, str(FACTORY / "report.py"), "fetch", "--help"],
+        capture_output=True, text=True, check=True,
+    )  # fmt: skip
+    assert "--rollout" in done.stdout
