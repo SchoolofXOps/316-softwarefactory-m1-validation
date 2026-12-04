@@ -1,3 +1,5 @@
+from typing import Any
+
 from app.db import Database
 
 
@@ -7,7 +9,7 @@ class BookingError(Exception):
         self.detail = detail
 
 
-def _book_seat(conn, workshop_id: int, user_id: str) -> dict:
+def _book_seat(conn: Any, workshop_id: int, user_id: str) -> dict[str, Any]:
     workshop = conn.execute("SELECT * FROM workshops WHERE id = ?", (workshop_id,)).fetchone()
     if workshop is None:
         raise BookingError(404, "Workshop not found")
@@ -35,7 +37,7 @@ def _book_seat(conn, workshop_id: int, user_id: str) -> dict:
     return dict(conn.execute("SELECT * FROM bookings WHERE id = ?", (cur.lastrowid,)).fetchone())
 
 
-def _join_waitlist(conn, workshop_id: int, user_id: str) -> dict:
+def _join_waitlist(conn: Any, workshop_id: int, user_id: str) -> dict[str, Any]:
     workshop = conn.execute("SELECT * FROM workshops WHERE id = ?", (workshop_id,)).fetchone()
     if workshop is None:
         raise BookingError(404, "Workshop not found")
@@ -57,7 +59,7 @@ def _join_waitlist(conn, workshop_id: int, user_id: str) -> dict:
     return dict(conn.execute("SELECT * FROM bookings WHERE id = ?", (cur.lastrowid,)).fetchone())
 
 
-def _cancel(conn, workshop_id: int, user_id: str) -> dict:
+def _cancel(conn: Any, workshop_id: int, user_id: str) -> dict[str, Any]:
     workshop = conn.execute("SELECT id FROM workshops WHERE id = ?", (workshop_id,)).fetchone()
     if workshop is None:
         raise BookingError(404, "Workshop not found")
@@ -86,15 +88,22 @@ def _cancel(conn, workshop_id: int, user_id: str) -> dict:
     return {"booking": booking, "promoted": promoted}
 
 
-async def join_waitlist(db: Database, workshop_id: int, user_id: str) -> dict:
-    return await db.transaction(lambda conn: _join_waitlist(conn, workshop_id, user_id))
+async def join_waitlist(db: Database, workshop_id: int, user_id: str) -> dict[str, Any]:
+    result: dict[str, Any] = await db.transaction(
+        lambda conn: _join_waitlist(conn, workshop_id, user_id)
+    )
+    return result
 
 
-async def cancel_booking(db: Database, workshop_id: int, user_id: str) -> dict:
+async def cancel_booking(db: Database, workshop_id: int, user_id: str) -> dict[str, Any]:
     """Cancel and promote the first waiting learner in one write transaction."""
-    return await db.transaction(lambda conn: _cancel(conn, workshop_id, user_id))
+    result: dict[str, Any] = await db.transaction(lambda conn: _cancel(conn, workshop_id, user_id))
+    return result
 
 
-async def book_seat(db: Database, workshop_id: int, user_id: str) -> dict:
+async def book_seat(db: Database, workshop_id: int, user_id: str) -> dict[str, Any]:
     # Check and insert run in one write transaction, so concurrent requests are serialized.
-    return await db.transaction(lambda conn: _book_seat(conn, workshop_id, user_id))
+    result: dict[str, Any] = await db.transaction(
+        lambda conn: _book_seat(conn, workshop_id, user_id)
+    )
+    return result
