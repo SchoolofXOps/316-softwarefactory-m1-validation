@@ -39,3 +39,9 @@
 - `GET /api/bookings` answers `404` for a user that does not exist.
 - `GET /api/feedback` answers `401` for an unknown `X-User` and `403` when that user is not an organizer.
 - `POST /api/feedback` answers `413` when the body is too large.
+
+## Health
+
+- `GET /healthz` answers `200` with `{"status":"ok"}` while the app is up.
+- `GET /api/feedback` answers `401` for an unknown `X-User` and `403` when that user is not an organizer.
+- `POST /api/feedback` answers `413` when the body is too large.
