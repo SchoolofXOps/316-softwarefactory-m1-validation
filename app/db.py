@@ -2,6 +2,8 @@
 
 import asyncio
 import sqlite3
+from collections.abc import Callable
+from typing import Any
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS users (
@@ -66,7 +68,7 @@ class Database:
         conn.row_factory = sqlite3.Row
         return conn
 
-    def _run(self, sql: str, params: tuple, write: bool):
+    def _run(self, sql: str, params: tuple[Any, ...], write: bool) -> Any:
         conn = self._connect()
         try:
             with conn:
@@ -75,17 +77,17 @@ class Database:
         finally:
             conn.close()
 
-    async def fetch_all(self, sql: str, *params) -> list[dict]:
+    async def fetch_all(self, sql: str, *params: Any) -> list[dict[str, Any]]:
         return await asyncio.to_thread(self._run, sql, params, False)
 
-    async def fetch_one(self, sql: str, *params) -> dict | None:
+    async def fetch_one(self, sql: str, *params: Any) -> dict[str, Any] | None:
         rows = await self.fetch_all(sql, *params)
         return rows[0] if rows else None
 
-    async def execute(self, sql: str, *params) -> int:
+    async def execute(self, sql: str, *params: Any) -> int:
         return await asyncio.to_thread(self._run, sql, params, True)
 
-    def _run_transaction(self, fn):
+    def _run_transaction(self, fn: Callable[[sqlite3.Connection], Any]) -> Any:
         conn = self._connect()
         conn.isolation_level = None  # explicit BEGIN/COMMIT below
         try:
@@ -100,6 +102,6 @@ class Database:
         finally:
             conn.close()
 
-    async def transaction(self, fn):
+    async def transaction(self, fn: Callable[[sqlite3.Connection], Any]) -> Any:
         """Run fn(conn) in a worker thread as one write transaction (check and write together)."""
         return await asyncio.to_thread(self._run_transaction, fn)
